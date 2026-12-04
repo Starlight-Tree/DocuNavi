@@ -38,7 +38,7 @@ jobs:
           # 実行を始めた時点のコミット（github.sha）をデプロイする。承認を待つ間に main が進んでも、別のコミットは出さない
           ref: ${{ github.sha }}
           persist-credentials: false  # 後続のステップで git の認証は使わない
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
       # CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID を、このジョブの環境変数に入れる（値は伏せ字になる）
