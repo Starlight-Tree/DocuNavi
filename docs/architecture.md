@@ -48,7 +48,7 @@ flowchart LR
 | `app/search/` | 資料の検索。`pipeline.py`（入口。フラグでハイブリッド・リランカー・GraphRAG を重ねる）、`vector.py`（質問の埋め込みと pgvector のコサイン類似度検索、起動時の DB の検査。設計: [search-design.md](search-design.md)）、`keyword.py`（BM25）、`rerank.py`、`graph.py`、`types.py`（`Hit` と `VectorSearchError`） |
 | `app/ingestion/` | PDF の取り込み（`python -m app.ingestion`）と埋め込み（`python -m app.ingestion.embed`）。資料ごとの「続けて聞く」の質問は `python -m app.ingestion.suggest`（既定は確認だけ。`--apply` で実 API を 1 資料 1 回呼び、`documents.suggested_questions` に保存。PDF が変わった資料だけ作り直す。2026-11-17 に本番の全 80 資料を作成済み）。取り込みの後（`sync`・`queue_worker`）に `--if-enabled` つきで呼ぶ組み込みを実装済み（2026-11-17。**本番に配備済みで有効**〔2026-11-18 に gcloud の読み取りで確認（A）: 取り込み Job 2 本 `docunavi-ingest-sync`・`docunavi-ingest-queue` は `SUGGEST_ENABLED=true` で、配信中のリビジョン `docunavi-00091-juj` と同じ画像。設定後に Job は一度も実行されておらず、Job 経由の生成は未確認。2026-11-20 に gcloud の読み取りで再確認（A）: Job 2 本は `SUGGEST_ENABLED=true` のまま、配信中のリビジョンも `docunavi-00091-juj` のまま、Job の最終実行は `docunavi-ingest-sync` が 2026-11-15 00:01 JST、`docunavi-ingest-queue` が 2026-11-16 00:27 JST のまま〕。環境変数 `SUGGEST_ENABLED=true` のときだけ動く）。失敗は `documents.suggestions_failure` に残し、資料の側の失敗は 1 時間・6 時間待って 3 回で諦め、API 全体の障害は実行を止める。1 回の上限は 10 資料・10 回・300 秒、24 時間で 30 資料。PDF が入れ替わって再生成を待つ質問は、検索の SQL が隠す（`SUGGESTED_QUESTIONS_SQL`）。列は `db/migrations/0005_suggestion_failures.sql`（本番への適用は 2026-11-17 の記録。DB が Prisma の上限で読めず、2026-11-18 の再確認は未了）。資料の版（`documents.revision`）は、資料群のディレクトリ（R2 なら `<資料群>/`）に並べた `revisions.csv`（`source,revision` の 2 列）から取り込みが入れる（`revisions.py`。一覧があれば一覧が正で、載っていない資料は版なしに戻す。一覧が無ければ版に触れない。形が悪い一覧は何も保存せず終了コード 2。版だけの変更は UPDATE 1 本）。列は `db/migrations/0006_document_revision.sql`（検証環境〔下の「検証環境（AlloyDB Express）」〕には 2026-11-19 に適用済み。**本番への適用の記録は無く、本番の DB は読んでいないので、未適用とみられる（未確認）**。適用は Prisma の上限が解けてから別の承認で。API の資料一覧・資料の詳細と、取り込み（`sync`・`queue_worker`）の SQL が `revision` 列を読み書きするので、**API と取り込み Job の配備より先に適用する**）。`corpus.py` は評価の BM25 基準線用。ページは通し番号（`page`）と PDF のページラベル（`page_label`）を分けて持つ（下の「ページの番号とラベル」） |
 | `db/` | `migrations/`（SQL を番号順に。`migrate.py` が適用する。`0002` は `chunks.page_label` `page_end_label`）、`seeds/`、`local-init/` |
-| `frontend/` | チャット画面（Next.js + React + TypeScript）。Cloudflare の Worker `docunavi-web`（OpenNext）が配信する（FastAPI は配信しない）。E2E もここ |
+| `frontend/` | チャット画面（Next.js + React + TypeScript）。Cloudflare の Worker `docunavi`（OpenNext）が配信する（FastAPI は配信しない）。E2E もここ |
 | `storage/pdf/<名前>/` | PDF の資料（取り込みの元。検索は Postgres を読む。ディレクトリ名は整理用。Git に入れているのは zahard・cafe・guides。`synthetic-test/` は Git 管理外〔`.gitignore`〕のローカル用の合成資料） |
 | `scripts/` | 評価の道具。`bm25_baseline.py` は、以前アプリが使った BM25（評価の基準線。アプリは使わない） |
 | `tests/` | pytest（モックモード固定） |
@@ -88,7 +88,7 @@ flowchart TB
     browser["ブラウザー"]
 
     subgraph cfweb["Cloudflare Workers（本番フロントエンド）"]
-        frontend["Next.js（frontend/）<br/>https://docunavi-web.wataru-apps.workers.dev"]
+        frontend["Next.js（frontend/）<br/>https://docunavi.starlight-tree.workers.dev"]
     end
 
     subgraph gcp["GCP Cloud Run（本番バックエンド）"]
@@ -151,7 +151,7 @@ flowchart TB
     devc -.-> gemini
 ```
 
-- 本番環境では、Cloud Run 上で複数のサービス（FastAPI 本体、Go SSE 中継、MCP 検索、各種バッチ Job）と Cloudflare の Worker `docunavi-web` 上の Next.js 画面が稼働し、Cloudflare の認証用 Worker（Better Auth）、Prisma Postgres（資料・チャンク・履歴・認証）、Cloudflare R2（PDF 原本・バックアップ）、Gemini API（回答の生成。キーの経路。主: gemini-3.1-flash-lite〔コード既定〕、副: gemini-3.5-flash-lite）、Vertex AI（docunavi の質問の埋め込み: gemini-embedding-2。`EMBEDDING_USE_VERTEXAI=true`、ADC。上の説明のとおり実動作は未確認）と連携しています（デプロイ実績と運用手順は [deploy.md](deploy.md)）。
+- 本番環境では、Cloud Run 上で複数のサービス（FastAPI 本体、Go SSE 中継、MCP 検索、各種バッチ Job）と Cloudflare の Worker `docunavi` 上の Next.js 画面が稼働し、Cloudflare の認証用 Worker（Better Auth）、Prisma Postgres（資料・チャンク・履歴・認証）、Cloudflare R2（PDF 原本・バックアップ）、Gemini API（回答の生成。キーの経路。主: gemini-3.1-flash-lite〔コード既定〕、副: gemini-3.5-flash-lite）、Vertex AI（docunavi の質問の埋め込み: gemini-embedding-2。`EMBEDDING_USE_VERTEXAI=true`、ADC。上の説明のとおり実動作は未確認）と連携しています（デプロイ実績と運用手順は [deploy.md](deploy.md)）。
 - ローカル開発でのアプリ実行は 3 通りです。ホストでの `docker compose up`（`docunavi-api`。DB につながず、モックモードで動く。ポートは公開せず、`docunavi-frontend`（next dev）の 3000 番経由で使う。
   8000 番は `docker-compose.api-port.yml` を重ねたときだけ）、開発コンテナの `.venv` での `uvicorn`（8000 番）、そしてローカルの Postgres と認証までそろえる標準構成（`scripts/dev-local.sh`。本番の DB には接続しない。
   [development.md](development.md) の「ローカルの標準構成」）です。開発コンテナには Docker が無いので、compose はホスト側で実行します。
@@ -161,7 +161,7 @@ flowchart TB
   無いとモックモード（キー未設定）か、起動の失敗になります（[search-design.md](search-design.md)）。
 - 秘密情報の置き場所は、実行時の環境変数だけです。値は文書にも画像にも書きません。
   - `GEMINI_API_KEY`、`DATABASE_URL`: ホストのリポジトリ直下の `.env`（Git 管理外。雛形は `.env.example`）。compose が `env_file` で渡します。本番では Secret Manager を利用します。
-  - `NEXT_PUBLIC_AUTH_ENABLED`、`NEXT_PUBLIC_AUTH_BASE_URL`: 画面（Worker `docunavi-web`）のビルド時に渡す公開用の値で、秘密ではありません。Cloud Run のイメージには入りません。
+  - `NEXT_PUBLIC_AUTH_ENABLED`、`NEXT_PUBLIC_AUTH_BASE_URL`: 画面（Worker `docunavi`）のビルド時に渡す公開用の値で、秘密ではありません。Cloud Run のイメージには入りません。
   - gh の読み取り専用トークン: 開発コンテナの名前付きボリューム（`~/.gh-config`）。gcloud のログインは残しません（[.devcontainer/README.md](../.devcontainer/README.md)）。
 
 ## 検証環境（AlloyDB Express）
@@ -176,7 +176,7 @@ flowchart TB
 - **起動:** 20 分あけたあとの最初のアクセスでも、DB の応答は 0.3 秒ほどで、再開の遅れは見られませんでした。
 - **未検証・制限:** PSC と AlloyDB の課金は Console での確認待ちです。クレジットの期限後に費用が変わるため、この構成を続けるかは別に判断します。アクセス制御は、`ACCESS_MODE` が `off`、`MEMBERSHIP_MODE` が `enforce`（`app_members` にいる人だけが使える）です（2026-11-18 に `docunavi-gcp-00004-dtp` で確認）。
 - **API の更新（2026-11-19）:** `docunavi-gcp` を main の `402f3ed`（`docunavi-gcp-00007-mzw`）に更新しました。`scripts/preview.sh build` でイメージを作り、`docunavi-gcp-migrate` の画像を差し替えて 0006 を適用し、`gcloud run deploy docunavi-gcp --image …:402f3ed` を利用者本人の権限で実行しました（`agent-deployer` はこのプロジェクトに無い）。`/health` 200、無認証の `/chat` 401。認証サービス（`8f16111`）と画面の Worker は更新していません。戻し先は `docunavi-gcp-00006-rt4` です。
-- **画面の配備（2026-11-18）:** ホストで行います（開発コンテナには Cloudflare の資格情報が無い）。`frontend/deploy-web.sh` の既定値は本番なので使わず、環境変数を検証用に置き換えて `npm run build:cf` のあと `wrangler deploy --name docunavi-gcp-web` を実行します（`--name` で本番の `docunavi-web` には触れません）。`NEXT_PUBLIC_AUTH_ENABLED=1`、`NEXT_PUBLIC_API_BASE_URL` と `NEXT_PUBLIC_STREAM_BASE_URL` はどちらも Cloud Run `docunavi-gcp` の URL（中継なし）、`AUTH_PROXY_TARGET` は `docunavi-gcp-auth` の URL です。`FILE_PROXY_TARGET`（PDF の中継 `/api/documents/*/file` が API を呼ぶ先。ビルド時に埋め込む。空だと 404）は、`NEXT_PUBLIC_API_BASE_URL` と同じ `docunavi-gcp` の URL です（この変数は 2026-11-18 の記述から抜けていた。2026-11-20 に、ホストの報告で分かった）。実行前に `wrangler whoami` でアカウントを確かめます。`frontend/node_modules` は開発コンテナと共有する Linux 用なので、`npm ci` はそこでせず、コピーしてビルドします。値は、配備済みの画面の中身から割り出した推定です（以前の配備の記録は無い）。配備後、`/`・`/api/auth/ok`・`/api/auth/get-session` が 200、ビルドに検証用 API の URL だけが入っていることを確認しました（2026-11-18、A）。ログイン後の画面で、会話の時刻表示が新しい表記になっていることを、ユーザーが確認しました（2026-11-18、A）。
+- **画面の配備（2026-11-18）:** ホストで行います（開発コンテナには Cloudflare の資格情報が無い）。`frontend/deploy-web.sh` の既定値は本番なので使わず、環境変数を検証用に置き換えて `npm run build:cf` のあと `wrangler deploy --name docunavi-gcp-web` を実行します（`--name` で本番の `docunavi` には触れません）。`NEXT_PUBLIC_AUTH_ENABLED=1`、`NEXT_PUBLIC_API_BASE_URL` と `NEXT_PUBLIC_STREAM_BASE_URL` はどちらも Cloud Run `docunavi-gcp` の URL（中継なし）、`AUTH_PROXY_TARGET` は `docunavi-gcp-auth` の URL です。`FILE_PROXY_TARGET`（PDF の中継 `/api/documents/*/file` が API を呼ぶ先。ビルド時に埋め込む。空だと 404）は、`NEXT_PUBLIC_API_BASE_URL` と同じ `docunavi-gcp` の URL です（この変数は 2026-11-18 の記述から抜けていた。2026-11-20 に、ホストの報告で分かった）。実行前に `wrangler whoami` でアカウントを確かめます。`frontend/node_modules` は開発コンテナと共有する Linux 用なので、`npm ci` はそこでせず、コピーしてビルドします。値は、配備済みの画面の中身から割り出した推定です（以前の配備の記録は無い）。配備後、`/`・`/api/auth/ok`・`/api/auth/get-session` が 200、ビルドに検証用 API の URL だけが入っていることを確認しました（2026-11-18、A）。ログイン後の画面で、会話の時刻表示が新しい表記になっていることを、ユーザーが確認しました（2026-11-18、A）。
 - **画面の更新（2026-11-19）:** 画面の Worker `docunavi-gcp-web` を main の `2da7f13` の `frontend/` で更新しました（Version ID `88af04d6-a4cc-4202-b499-6c1697b5e158`）。上の手順どおりホストで配備し、コピーに `frontend/.env.local` を持ち込まないよう `.env*` を除きました。API（`402f3ed`）以降に `app/` `db/` `ops/` `workers/` の変更は無いので、API・認証・Job は更新していません。配備後、`/`・`/api/auth/ok`・`/api/auth/get-session` が 200、配信されたバンドルに今回の CSS（資料名の省略、チェックボックス）があり、埋め込まれた API の URL は検証用の 1 つだけで、`localhost` の URL は無いことを確認しました（A）。ログイン後の画面の表示は未確認です。戻し先の Version ID は控えていません（`wrangler deployments list --name docunavi-gcp-web` で前の版を確かめる）。
 - **画面の更新（2026-11-20）:** 画面の Worker `docunavi-gcp-web` を main の `edc80aa` の `frontend/` で更新しました（Version ID `fa495a69-82bb-46a2-9e32-bba5a5fc3375`、100%。戻し先は `88af04d6-a4cc-4202-b499-6c1697b5e158`、その前は `9a75d7ad-ba3c-4987-b005-add16b9d770f`）。ホストで、`git archive edc80aa` の `frontend/` を一時ディレクトリへ展開し、`npm ci`（`overrides` の `glob`・`minimatch` で通った）→ `npm run build:cf` → `wrangler deploy --name docunavi-gcp-web` を実行しました。`FILE_PROXY_TARGET` は、検証用 API の URL を渡しています。以下は**ホストの Claude の報告**で、私（コンテナ）は再確認していません（証拠等級 A 相当の実機の確認）。`/`・`/?tab=documents`・`/api/auth/ok`・`/api/auth/get-session` が 200。配信中の JS 7 本は、手元のビルドとバイト単位で同一。埋め込まれた URL は検証用の API と認証だけで、本番の URL は 0 件、`localhost` の URL もありません（ライブラリの文字列を除く）。**未確認:** ログイン後の画面と、PDF ビューア（連続スクロール）の見た目（コードがビルドに入っていることだけ確認）。API は、`402f3ed` 以降の `app/` の差分を抽象構文木（AST）で比べると、コードの違いはエラー・ログの文言だけ（8 ファイル。ほかは docstring・コメントのみ）で、`db/migrations` の差分も無いので、更新していません（ホストの判断）。`db/seeds/classification.sql` は変わっていますが手で流す種で、検証 DB に適用済みかは未確認です。
 - **認証サービスの更新（2026-11-21）:** `docunavi-gcp-auth` を main の `c60c509` に更新しました（リビジョン `docunavi-gcp-auth-00002-sad`、100%。戻し先は `docunavi-gcp-auth-00001-rvj`〔`8f16111`〕）。`SERVICE=docunavi-gcp-auth BUILD_CONFIG=cloudbuild-auth.yaml ./scripts/preview.sh build` → `SERVICE=docunavi-gcp-auth ./scripts/preview.sh deploy c60c509 auth-check`（`--no-traffic --tag`）→ タグの URL で確認 → `promote auth-check -y`。`8f16111` からの差は、`createAuth` の設定検査（`authConfigProblem`。Secret 等の欠落・公開の既定 Secret で起動を拒否）、`Dockerfile.node` の `--ignore-scripts` と `esbuild` の固定です。**`Dockerfile.node` の実起動（これまで未確認）は、新リビジョンの起動と下の確認で確かめました。** タグの URL で `/health`・`/api/auth/ok`・`/api/auth/get-session`（null）・`/api/auth/jwks`（鍵が返る＝DB に届く）が 200、切り替え後に画面の Worker 経由の `/api/auth/ok`・`/api/auth/get-session`・`/?tab=documents` が 200（利用者の指示による配備、実行はホストの Claude。ログインの操作は未確認）。同じ読み取りで、API `docunavi-gcp` は `docunavi-gcp-00009-mxt`（イメージ `docunavi:edc80aa-synth`）、画面の Worker は `edc80aa` のままで、それ以降の `app/` `workers/` `frontend/` の変更はテストの 1 コミットだけです。
@@ -198,7 +198,7 @@ flowchart LR
 
 `AUTH_MODE=required` のときの流れです（仕様は [configuration.md](configuration.md) の「ログイン（認証）」）。ブラウザーが Better Auth でログインして
 アクセストークン（JWT）を受け取り、API にはそのトークンだけを送ります。バックエンドは、Better Auth が公開する鍵（`{AUTH_BASE_URL}/api/auth/jwks`）で署名を検証します。
-`/api/auth/*` は、画面の Worker `docunavi-web` が認証用 Worker へ中継するので、Cookie は画面と同じオリジンに置かれます。PDF も、画面の Worker の `/api/documents/{id}/file` が、その Cookie から取った JWT で Cloud Run の API を呼んで中継します（PDF を取る側（以前は iframe、2026-11-19 から PDF.js）は Authorization を送れないため。保存名を資料名にできる。[ADR 0013](decisions/0013-pdf-via-same-origin-relay.md)。実装済み。手動の `deploy.yml` の実行（2026-11-18 21:46 JST〔12:46 UTC〕、対象コミット `a3474e8`）は成功し、画面の Worker の配備のステップも成功した（`gh run view`、2026-11-20、A）。ただし、いま本番の Worker がその版かは未確認〔その後の巻き戻しと、ほかの経路での配備は、閲覧権限では確かめられない〕。本番での動作確認〔Cookie・保存名・`#page=N`〕は未了）。画面は PDF を PDF.js（`pdfjs-dist`）で描き、日本語の CMap などは同じオリジンの `/pdfjs/` から読む（[ADR 0014](decisions/0014-pdfjs-viewer.md)。実装は 2026-11-19 のコミットで、最後の `deploy.yml` の実行〔2026-11-18。`gh run list`、2026-11-20〕より後なので、本番にはまだ出ていないとみられる。別の経路での配備は未確認）。
+`/api/auth/*` は、画面の Worker `docunavi` が認証用 Worker へ中継するので、Cookie は画面と同じオリジンに置かれます。PDF も、画面の Worker の `/api/documents/{id}/file` が、その Cookie から取った JWT で Cloud Run の API を呼んで中継します（PDF を取る側（以前は iframe、2026-11-19 から PDF.js）は Authorization を送れないため。保存名を資料名にできる。[ADR 0013](decisions/0013-pdf-via-same-origin-relay.md)。実装済み。手動の `deploy.yml` の実行（2026-11-18 21:46 JST〔12:46 UTC〕、対象コミット `a3474e8`）は成功し、画面の Worker の配備のステップも成功した（`gh run view`、2026-11-20、A）。ただし、いま本番の Worker がその版かは未確認〔その後の巻き戻しと、ほかの経路での配備は、閲覧権限では確かめられない〕。本番での動作確認〔Cookie・保存名・`#page=N`〕は未了）。画面は PDF を PDF.js（`pdfjs-dist`）で描き、日本語の CMap などは同じオリジンの `/pdfjs/` から読む（[ADR 0014](decisions/0014-pdfjs-viewer.md)。実装は 2026-11-19 のコミットで、最後の `deploy.yml` の実行〔2026-11-18。`gh run list`、2026-11-20〕より後なので、本番にはまだ出ていないとみられる。別の経路での配備は未確認）。
 
 ```mermaid
 sequenceDiagram
@@ -224,7 +224,7 @@ sequenceDiagram
 
 ## 画面はどう配信されるか
 
-画面（`frontend/`、Next.js）は Cloudflare の Worker `docunavi-web`（OpenNext）が配信します。FastAPI は画面を配信せず、API だけを持ちます（2026-10-24 に、Vite の画面の配信を外した）。
+画面（`frontend/`、Next.js）は Cloudflare の Worker `docunavi`（OpenNext）が配信します。FastAPI は画面を配信せず、API だけを持ちます（2026-10-24 に、Vite の画面の配信を外した）。
 ブラウザーは、Worker の画面から API を呼ぶ別オリジンの構成なので、API は `CORS_ORIGINS` に画面のオリジンを持ちます。
 Cloud Run の `/` は 404 です。ローカルの開発では、Next.js の開発サーバーが `next.config.ts` の rewrites で API を同じオリジンに見せます。構成の決定は [target-architecture.md](target-architecture.md) です。
 本番への画面（と、認証用の Worker `docunavi-api`）のデプロイは、`main` へのプッシュでは行われません。ユーザーが GitHub の Actions で手動の `.github/workflows/deploy.yml`（`workflow_dispatch` だけ）を実行して出ます。

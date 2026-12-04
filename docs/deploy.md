@@ -2,7 +2,7 @@
 
 **本番環境で実行済みです（2026-10-20 に初回公開）。** Cloud Run のサービス配備・公開、Cloud Build でのビルド、Secret Manager とサービスアカウントの連携、バッチ Job と予算ガードが本番で稼働しています。
 日々の配備は、タグ push（下の「タグ push で 0% 配備する」）と `scripts/preview.sh`（「タグ付きプレビュー」）で行い、最初の構築の手順（準備・A〜G）は、新しい環境を作るときの参照です。
-この文書の対象は Cloud Run（API・Job）です。画面（Worker `docunavi-web`）と認証の Worker `docunavi-api` は、手動の `.github/workflows/deploy.yml` で出します（末尾の「GitHub Actions のデプロイ用の秘密」、[architecture.md](architecture.md)）。
+この文書の対象は Cloud Run（API・Job）です。画面（Worker `docunavi`）と認証の Worker `docunavi-api` は、手動の `.github/workflows/deploy.yml` で出します（末尾の「GitHub Actions のデプロイ用の秘密」、[architecture.md](architecture.md)）。
 
 - **本物の LLM のデプロイに要るもの:** `DB_BACKEND=pg` と `DATABASE_URL`（C）、`GEMINI_API_KEY`（B。LLM はキーで呼ぶ）。埋め込み（取り込みと質問）は、`EMBEDDING_USE_VERTEXAI=true` なら Vertex AI（ADC）で呼び、その場合は埋め込みにキーは要らない（[configuration.md](configuration.md) の「埋め込みを Vertex AI で呼ぶ」）。
   **本番の Cloud Run サービスと取り込み Job 2 本（`docunavi-ingest-sync` `docunavi-ingest-queue`）は、`EMBEDDING_USE_VERTEXAI=true` です**（2026-11-20 に gcloud の読み取りで確認、証拠等級 A。確認できたのは設定だけで、切り替えた日付と、実際の呼び出しが Vertex AI で通っているかは未確認）。
@@ -211,7 +211,7 @@ as_me gcloud scheduler jobs create http "${JOB}-weekly" \
 | 費用の上限 | `--max-instances 2`（A に入っている） | |
 | 予算アラート | 下の `budgets create` | 通知だけで、使用は止まらない。止めるのは G |
 | ログイン | `AUTH_MODE=required` と `AUTH_BASE_URL`・`AUTH_AUDIENCE`（[configuration.md](configuration.md) の「ログイン（認証）」） | 起動時に JWKS を取得する。取れなければリビジョンが Ready にならない |
-| CORS | `CORS_ORIGINS` | 画面（Worker `docunavi-web`）のオリジンだけにする。`*` のままにしない（画面と API は別オリジン） |
+| CORS | `CORS_ORIGINS` | 画面（Worker `docunavi`）のオリジンだけにする。`*` のままにしない（画面と API は別オリジン） |
 
 ```bash
 # 予算アラート（請求先アカウントの管理者の権限。as_me で実行）。金額としきい値は例
@@ -221,12 +221,12 @@ as_me gcloud billing budgets create --billing-account=<請求先アカウント 
   --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
 ```
 
-デプロイのコマンドの `--set-env-vars` に足す: `AUTH_MODE=required,AUTH_BASE_URL=<画面（Worker `docunavi-web`）のオリジン>,AUTH_AUDIENCE=docunavi,CORS_ORIGINS=<同じオリジン>`（どちらも公開してよい値）。
+デプロイのコマンドの `--set-env-vars` に足す: `AUTH_MODE=required,AUTH_BASE_URL=<画面（Worker `docunavi`）のオリジン>,AUTH_AUDIENCE=docunavi,CORS_ORIGINS=<同じオリジン>`（どちらも公開してよい値）。
 画面のログインは、画面側（Worker のビルドで `NEXT_PUBLIC_AUTH_ENABLED=1`）で有効にします。Cloud Run のイメージに画面の設定は入りません。画面にログイン設定が無いと、`AUTH_MODE=required` では質問できません（`/chat/stream` が 401）。トークンの期限切れ後の更新は未確認です。
 
 ### F. イメージのビルド（`cloudbuild.yaml`）
 
-イメージは API だけです（画面は Worker `docunavi-web` が配信するので、ビルド引数も画面の設定もありません）。`--source .` でも同じイメージができますが、Artifact Registry に置くイメージの名前（コミットの短縮 SHA）を決めるために、`cloudbuild.yaml` を使います（`scripts/preview.sh build` も同じ）。
+イメージは API だけです（画面は Worker `docunavi` が配信するので、ビルド引数も画面の設定もありません）。`--source .` でも同じイメージができますが、Artifact Registry に置くイメージの名前（コミットの短縮 SHA）を決めるために、`cloudbuild.yaml` を使います（`scripts/preview.sh build` も同じ）。
 開発コンテナには Docker が無く、`docker build` はローカルでは実行していません。`cloudbuild.yaml` の内容は `tests/test_cloudbuild.py` が確かめます。
 
 ```bash

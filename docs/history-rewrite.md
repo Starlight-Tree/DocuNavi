@@ -7,7 +7,7 @@ Git の履歴を、3 回整理し直し、`main` を強制プッシュで置き�
 ### 何を変えたか
 
 - 公開に向けて、履歴の中の識別子を置き換えた（`git filter-repo` の `--replace-text` `--replace-message` `--mailmap`）。置換の対象は、旧アカウント名と旧名義、旧メールアドレスのユーザー名の部分、Infisical のプロジェクト ID、GCP のプロジェクト番号、Cloudflare のアカウント ID、ホストの絶対パス、Claude のスクラッチパス。置換の規則は、リポジトリの外に置いた（語そのものを、この文書に書かない）。
-- 置き換えなかったもの: `workers.dev` のサブドメイン（本番の URL に使っている）、テスト用の固定値（UUID・トレース ID）、`wrangler.jsonc` の Hyperdrive の ID。
+- 置き換えなかったもの: `workers.dev` のサブドメイン（本番の URL に使っている）、テスト用の固定値（UUID・トレース ID）、`wrangler.jsonc` の Hyperdrive の ID。（追記 2026-12-04: `workers.dev` のサブドメインは、`starlight-tree` へ変更した。）
 - GitHub の画面から行った Dependabot の PR のマージコミットは、作者名が GitHub のプロフィール名になっていた。前回と同じく、作者名を `Starlight-Tree` にそろえた。
 - コミットは 414 件から 412 件になった。内容が置換だけだった 2 件が空になって消えた。残りの日時（作者・コミッター）は、すべて元のまま。
 - 最終ツリーは、書き換え前の `main` と同一（ツリーのハッシュが一致）。このコミットだけが、`CLAUDE.md` の `git diff` のハッシュの付け替えと、この節の差分を持つ。

@@ -40,7 +40,7 @@ description: コミット・amend・プッシュの承認依頼・CI の確認�
 
 - `.github/workflows/ci.yml` が、`main` へのプッシュと PR でテスト・ビルド・静的検査を行う（内訳は [docs/testing.md](../../../docs/testing.md)）。**CI 自体にデプロイは含まない。**
 - `.github/workflows/deploy.yml` は**手動の実行だけ**（`workflow_dispatch`。自動では起動しない）。`main` の CI の成功を確かめたうえで、利用者の明示の承認を得て実行し（GitHub MCP で私が起動してもよい。承認は会話で取る）、
-  Cloudflare の Worker（`workers/api` = `docunavi-api`、`frontend` = `docunavi-web`）を本番へデプロイする。
+  Cloudflare の Worker（`workers/api` = `docunavi-api`、`frontend` = `docunavi`）を本番へデプロイする。
   Cloudflare の資格情報は GitHub に置かず、OIDC で Infisical（`docunavi-deploy`）から取る（詳細は [docs/deploy.md](../../../docs/deploy.md)、方針は [.claude/rules/secrets.md](../../rules/secrets.md)）。Cloud Run（FastAPI・中継）は自動デプロイしない。
 - CI の結果の扱い: プッシュのたびに待たない。設定・文書・拡張だけの変更は、見にも行かない。アプリ本体・テスト・Docker・`ci.yml`・`frontend/` を変えたら、
   プッシュ後に一度だけ `gh run list` で確認し、未確認でも次の独立した作業へ進む。次の作業が前のコミットの CI に依存するとき、デプロイや公開の前、

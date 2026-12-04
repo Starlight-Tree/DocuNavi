@@ -2,7 +2,7 @@
 
 全体の方針・禁止事項は、ルートの [CLAUDE.md](../CLAUDE.md)。使い方・環境変数・E2E・仕様メモは [README.md](README.md)。UI/UX の変更は、ルートの CLAUDE.md の「UI/UX」の節と `.claude/rules/ui-review.md`（モックの承認が先）。
 
-Cloudflare の Worker `docunavi-web`（OpenNext）が配信する画面。本番へは、`main` へのプッシュでは出ない（ユーザーが手動の `deploy.yml` を実行する）。API は別オリジン（Cloud Run の FastAPI。`/chat/stream` だけは Go の SSE 中継 `ops/sse-relay/`）。**画面はブラウザーだけで描く SPA**（`app/client-app.tsx` が `src/Root.tsx` を `ssr: false` で読む）。サーバー側の処理（Server Components の取得、Route Handlers、Server Actions）を足さない（例外は 2 本だけ: `app/api/auth/[...all]/route.ts`＝`/api/auth/*` をデータ用 Worker へ中継するだけ。`app/api/documents/[id]/file/route.ts`＝PDF を、Cookie から取った JWT を Bearer にして API から取り、本文をそのまま返すだけ。権限は API が決める。[ADR 0013](../docs/decisions/0013-pdf-via-same-origin-relay.md)）。
+Cloudflare の Worker `docunavi`（OpenNext）が配信する画面。本番へは、`main` へのプッシュでは出ない（ユーザーが手動の `deploy.yml` を実行する）。API は別オリジン（Cloud Run の FastAPI。`/chat/stream` だけは Go の SSE 中継 `ops/sse-relay/`）。**画面はブラウザーだけで描く SPA**（`app/client-app.tsx` が `src/Root.tsx` を `ssr: false` で読む）。サーバー側の処理（Server Components の取得、Route Handlers、Server Actions）を足さない（例外は 2 本だけ: `app/api/auth/[...all]/route.ts`＝`/api/auth/*` をデータ用 Worker へ中継するだけ。`app/api/documents/[id]/file/route.ts`＝PDF を、Cookie から取った JWT を Bearer にして API から取り、本文をそのまま返すだけ。権限は API が決める。[ADR 0013](../docs/decisions/0013-pdf-via-same-origin-relay.md)）。
 
 ## 層の境界（依存は上から下の一方向）
 

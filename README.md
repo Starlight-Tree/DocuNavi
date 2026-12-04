@@ -25,7 +25,7 @@ Production (Prisma Postgres):
 
 ```mermaid
 flowchart LR
-    B[Browser] --> W["Cloudflare Worker<br/>docunavi-web (Next.js)"]
+    B[Browser] --> W["Cloudflare Worker<br/>docunavi (Next.js)"]
     B -->|"/chat/stream (SSE)"| R["Go SSE relay<br/>Cloud Run"]
     B -->|"/chat etc."| A
     R --> A["FastAPI + LangGraph<br/>Cloud Run"]

@@ -25,7 +25,7 @@
 
 ```mermaid
 flowchart LR
-    B[ブラウザー] --> W["Cloudflare Worker<br/>docunavi-web (Next.js)"]
+    B[ブラウザー] --> W["Cloudflare Worker<br/>docunavi (Next.js)"]
     B -->|"/chat/stream (SSE)"| R["Go の SSE 中継<br/>Cloud Run"]
     B -->|"/chat ほか"| A
     R --> A["FastAPI + LangGraph<br/>Cloud Run"]

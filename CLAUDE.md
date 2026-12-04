@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 資料（架空の惑星「ザーハード」の設定資料と、PDF の資料）に答える RAG チャットボット。FastAPI + LangGraph + Gemini のバックエンドと、
-Next.js + React + TypeScript のフロントエンド（Cloudflare の Worker `docunavi-web` が配信。FastAPI は配信しない）。入口は [README.md](README.md)、
+Next.js + React + TypeScript のフロントエンド（Cloudflare の Worker `docunavi` が配信。FastAPI は配信しない）。入口は [README.md](README.md)、
 詳細は [docs/](docs/)（構成は `architecture.md`、API は `api.md`、環境変数と LLM の挙動は `configuration.md`、計画は `roadmap.md`、決定の記録は `decisions/`）。領域ごとの規約は `app/` `frontend/` `tests/` `docs/` `evals/` `ops/django-saas/`（学習用の試作。製品には入っていない）`ops/sse-relay/` の各 `CLAUDE.md`、パス別の規則は `.claude/rules/`。
 手順の詳細は、必要なときに呼ぶスキル（`.claude/skills/`）: `git-workflow`（コミット・amend・プッシュの承認依頼・CI・deploy.yml）、`cloud-ops`（gcloud・gh・GitHub MCP・MCP・Infisical・Google の Secret）ほか。
 
@@ -19,7 +19,7 @@ Next.js + React + TypeScript のフロントエンド（Cloudflare の Worker `d
 
 ## 構成
 
-コードの置き場所・処理の流れ・どこで動くかは [docs/architecture.md](docs/architecture.md)（本番は 2026-11-08 から、画面は Worker `docunavi-web`、API は Cloud Run の FastAPI、DB は Prisma Postgres、認証は Worker `docunavi-api` の Better Auth）。
+コードの置き場所・処理の流れ・どこで動くかは [docs/architecture.md](docs/architecture.md)（本番は 2026-11-08 から、画面は Worker `docunavi`、API は Cloud Run の FastAPI、DB は Prisma Postgres、認証は Worker `docunavi-api` の Better Auth）。
 読み取り API の Go 化（速度が目的。画面が直接呼ぶ。チャットと解析は Python）は [ADR 0017](docs/decisions/0017-go-read-api-for-speed.md)、実装は [ops/read-api/](ops/read-api/README.md)（`/chunks` `/file` `/hero` `/threads` まで実装済み・未配備。配備と本番の書き込みは Prisma の上限が解ける 2026-12 以降）。
 目標構成と、Go・Django などを採用する条件は [docs/target-architecture.md](docs/target-architecture.md)。**新しいサービス・言語・フレームワーク・DB・インフラを足す前に、それを読んで、ユーザーに確認する。**
 `app/` の各モジュールの不変条件（失敗しても別の経路・メモリへ戻らない、`sub` 以外から利用者 ID を取らない、`scope` 必須など）は [.claude/rules/app-api.md](.claude/rules/app-api.md)（`app/**` を触るときに読み込まれる）と `app/CLAUDE.md`。
@@ -30,7 +30,7 @@ Next.js + React + TypeScript のフロントエンド（Cloudflare の Worker `d
   `Read(./.env)` の拒否ルールの対象で、Bash でも開かない。拒否されたら回避せず（別の書き方・スクリプト経由で同じことをしない）、
   ユーザーに伝える。実キーの値の照合はせず、`AIza…` 形式のパターンで検査する。
 - **エラー本文は固定メッセージ。** 例外の文字列やサーバーのパスを API の応答に含めない。
-- **API に画面を配信させない。** 画面は Workers の `docunavi-web`（`frontend`）。`/{path}` のような全捕捉ルートも足さない（API の 405 やリダイレクトが壊れる）。
+- **API に画面を配信させない。** 画面は Workers の `docunavi`（`frontend`）。`/{path}` のような全捕捉ルートも足さない（API の 405 やリダイレクトが壊れる）。
 - 次の 5 点の詳細は [.claude/rules/app-api.md](.claude/rules/app-api.md)。
   - **LLM の呼び出し（ヘッジ・フォールバック・有料キー）は、追加の試行がトークンを増やし、モデルの変更も料金と品質に響くので、変える前に確認する。** フォールバックと有料キーへの切り替えは任意で、既定は無効。
   - **`temperature` は指定しない。**

@@ -42,7 +42,7 @@
 | `SUGGEST_ENABLED` | （空 = 動かない） | `true` のときだけ、取り込みの後（`sync`・`queue_worker`）に `python -m app.ingestion.suggest --if-enabled` が、資料ごとの「続けて聞く」の質問を作る。**取り込み Job 2 本は `true`**（2026-11-20、gcloud の読み取り、A。Job 経由での生成の実行は未確認）。API のサービスには設定しない |
 | `SUGGEST_MODEL` | `gemini-3.1-flash-lite` | 質問の生成に使うモデル。経路は埋め込みと同じ（`EMBEDDING_USE_VERTEXAI=true` なら Vertex AI の ADC、そうでなければ `GEMINI_API_KEY`） |
 | `AUTH_MODE` | `off` | `required` で、`/chat`・`/chat/stream`・`/documents` にログイン（Better Auth が発行した JWT）を要求する。`off` は匿名のまま動く（**自分だけが使うローカル開発用**）。**他の人が届く環境では `required` にする**。知らない値は起動を失敗させる。下の「ログイン（認証）」 |
-| `AUTH_BASE_URL` | （空） | `AUTH_MODE=required` のとき必須。Better Auth の公開オリジン（画面の Worker `docunavi-web` の URL。`https://<ホスト>` の形で、パスは付けない。`http` はローカルだけ）。JWT の公開鍵（`{AUTH_BASE_URL}/api/auth/jwks`）の取得先と、発行元（`iss`）の確認に使う |
+| `AUTH_BASE_URL` | （空） | `AUTH_MODE=required` のとき必須。Better Auth の公開オリジン（画面の Worker `docunavi` の URL。`https://<ホスト>` の形で、パスは付けない。`http` はローカルだけ）。JWT の公開鍵（`{AUTH_BASE_URL}/api/auth/jwks`）の取得先と、発行元（`iss`）の確認に使う |
 | `AUTH_AUDIENCE` | `docunavi` | JWT の対象（`aud`）として受け付ける値 |
 | `AUTH_JWKS_URL` | （空） | 公開鍵の取得先を上書きする（通常は使わない） |
 | `ACCESS_MODE` | `off` | 利用者のロールごとに、見える資料グループを制限するか（下の「資料グループのアクセス制御」）。`off` は制限なし（DB も読まない）、`shadow` は制限せずに絞り込まれる件数をログに出す、`enforce` は実際に制限する。知らない値は起動を失敗させる。`shadow` と `enforce` は `DATABASE_URL` と、マイグレーション `20261026045921` の適用が要る |
@@ -96,7 +96,7 @@
   **サーバー側でセッションを失効させても、最大 5 分は有効に見える**（利用者自身のログアウトは Cookie も消すので、すぐ効く）。`refreshCache` は使わない。**配備は Worker のデプロイ（`deploy.yml`）が要る。** 2026-11-14 の実行（対象 `66e5ded`。この変更の `e74819f` を含む）で、認証用 Worker の配備のステップが成功している（`gh run view`、2026-11-20、A）ので、コードは配備済みとみられる。**未確認:** 5 分の写しが実際に効いていること（DB 操作の減り方）。
 - ログにトークンは出しません。出すのは失敗の種類（例外のクラス名）だけです。
 
-ブラウザー側は、`frontend` のビルド時に `NEXT_PUBLIC_AUTH_ENABLED` と `NEXT_PUBLIC_AUTH_BASE_URL` を渡すと有効になります（Worker `docunavi-web` のビルド時の環境変数。[frontend/README.md](../frontend/README.md)）。
+ブラウザー側は、`frontend` のビルド時に `NEXT_PUBLIC_AUTH_ENABLED` と `NEXT_PUBLIC_AUTH_BASE_URL` を渡すと有効になります（Worker `docunavi` のビルド時の環境変数。[frontend/README.md](../frontend/README.md)）。
 有効でなければログイン画面は出ず、認証なしで動きます（その状態でバックエンドが `required` だと、チャットは 401）。
 自動テスト（`tests/test_auth.py`、`frontend/src/auth/`）は、手元で作った鍵と偽の JWKS を使います。**未確認:** トークンの期限切れ後の更新（Better Auth のクライアントの実際の動作）の、記録に残る確認。
 
@@ -248,7 +248,7 @@ update chatbot.documents set target = 'minato-coffee' where id = 6;
 
 **旧版（`target` を知らないバックエンド）へ戻すと危険です**（2026-11-03 に、一時 Postgres 17 で確認）。`target` 付きの会話を旧コードで続けると、(1) 検索に `target` が渡らず**全資料を探す**（範囲が広がる）、(2) その 1 ターンで保存されていた `target` が**チェックポイントから消える**。
 
-- 新しい画面の公開を止める（Worker `docunavi-web` を前の版へ戻す）ことは安全です（バックエンドは旧 UI の `collection` だけの送信も受ける）。**バックエンドを旧版へ戻す**ことは別の操作です。
+- 新しい画面の公開を止める（Worker `docunavi` を前の版へ戻す）ことは安全です（バックエンドは旧 UI の `collection` だけの送信も受ける）。**バックエンドを旧版へ戻す**ことは別の操作です。
 - 旧版へ戻してよいのは、`target` 付きの会話が 0 件のときだけです。戻す前に読み取りで確かめます: `select count(distinct thread_id) from chatbot.checkpoints where checkpoint->'channel_values'->>'target' is not null;` → 0 のときだけ。
   0 でないときは「`target` 対応の 1 つ前のリビジョン」へ戻すか、新しいリビジョンを直して出します。
 - 配備の順序: ① DB のマイグレーション → ② バックエンド（Cloud Run。`GET /documents` が `target` 列を読むので①が先）→ ③ バックフィル（承認ごとに 1 回）→ ④ 画面（`/targets` が 404 の間は、画面は対象の機能を出さない）。

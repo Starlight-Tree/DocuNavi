@@ -26,7 +26,7 @@ Go の SSE 中継、Django、gRPC、組織・権限・課金は、いまの製�
 ## 目標構成（2026-11-09 に改訂）
 
 ```
-ブラウザー → Cloudflare Worker `docunavi-web`（Next.js の画面）
+ブラウザー → Cloudflare Worker `docunavi`（Next.js の画面）
           → Cloud Run（FastAPI。`*.run.app`。`/chat/stream` は Go の中継 `docunavi-sse-relay` 経由）→ Prisma Postgres / R2
           → Worker `docunavi-api`（認証。Better Auth）
 ```
@@ -39,8 +39,8 @@ Go の SSE 中継、Django、gRPC、組織・権限・課金は、いまの製�
 |---|---|---|---|
 | Cloud Run の FastAPI | 実装済み | 本番で稼働 | - |
 | Cloudflare R2（原本） | 実装済み | 本番で稼働 | - |
-| Next.js（Worker `docunavi-web`） | 実装済み（2026-11-08 から） | 本番で稼働。Cloud Run は 2026-10-25 に API のみのリビジョンを promote した（FastAPI は画面を配信しない） | 状態は roadmap の①（完了、2026-10-25）。配信は [architecture.md](architecture.md) の「画面はどう配信されるか」 |
-| Cloudflare Worker + プロキシ（`api.` の前段） | **廃止**（2026-11-09、利用者の決定。[decisions/0009](decisions/0009-drop-custom-domain-and-worker-front.md)） | 廃止前の測定: SSE の通過は測定済み（A、プローブ。下記） | 独自ドメインを使わないので置かない。画面の Worker `docunavi-web` と、認証の Worker `docunavi-api` は別物で、残る |
+| Next.js（Worker `docunavi`） | 実装済み（2026-11-08 から） | 本番で稼働。Cloud Run は 2026-10-25 に API のみのリビジョンを promote した（FastAPI は画面を配信しない） | 状態は roadmap の①（完了、2026-10-25）。配信は [architecture.md](architecture.md) の「画面はどう配信されるか」 |
+| Cloudflare Worker + プロキシ（`api.` の前段） | **廃止**（2026-11-09、利用者の決定。[decisions/0009](decisions/0009-drop-custom-domain-and-worker-front.md)） | 廃止前の測定: SSE の通過は測定済み（A、プローブ。下記） | 独自ドメインを使わないので置かない。画面の Worker `docunavi` と、認証の Worker `docunavi-api` は別物で、残る |
 | Cloud Run の `--use-http2` + h2c 対応サーバー（hypercorn） | **本番に適用済み**（2026-10-25） | 切断の伝わりをプローブで測定（A）。本番（`docunavi-00016-ces`）で、ブラウザーの停止ボタンによる取り消しを確認済み（A。roadmap の②） | 適用済み。旧リビジョン（HTTP/1.1）へ戻すと取り消しは効かなくなる |
 | Hono | コードにある（本番は未確認） | 認証の Worker `docunavi-api` の `workers/api/src/index.ts` が使う（Hono 4.13.17。`workers/api/package.json`。2026-11-20 にコードで確認） | 本番に出ている版が Hono かは未確認（確認できたら「実装済み」） |
 | Go の SSE 中継 | **本番に配備済み**（2026-10-25） | 開発コンテナ内の疑似 SSE 測定（A）を経て、Cloud Run（`docunavi-sse-relay`、h2c）へ配備。`/chat/stream` を中継（[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)） | 画面の `NEXT_PUBLIC_STREAM_BASE_URL` 経由で稼働中 |

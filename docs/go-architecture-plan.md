@@ -22,7 +22,7 @@
 ```mermaid
 flowchart LR
     browser["ブラウザー"]
-    web["Cloudflare Worker<br/>docunavi-web（Next.js）"]
+    web["Cloudflare Worker<br/>docunavi（Next.js）"]
     relay["Cloud Run: docunavi-sse-relay<br/>Go（main.go 662 行）<br/>POST /chat/stream だけ"]
     api["Cloud Run: docunavi<br/>FastAPI + LangGraph（h2c, hypercorn）"]
     pg[("Prisma Postgres<br/>+ pgvector")]
