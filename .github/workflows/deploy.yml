@@ -1,6 +1,6 @@
 name: Deploy
 
-# Cloudflare の 2 つの Worker（データ用 docunavi-api と画面用 docunavi-web）を、手動の実行で本番へデプロイする。
+# Cloudflare の 2 つの Worker（データ用 docunavi-api と画面用 docunavi）を、手動の実行で本番へデプロイする。
 # ・自動では起動しない（workflow_dispatch だけ）。main の CI が成功したことは、実行する人が確かめる。
 # ・Environment「production」の必須レビュアーは外してある（許可するブランチは main だけ）。非公開の無料プランでは効かず（2026-11-09 に、起動の 3 秒後に承認なしで始まった）、
 #   公開後の 2026-11-15 に設定して承認待ちで止まることを確認したが、毎回の承認が煩雑なので外した。
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy to Cloudflare (docunavi-api, docunavi-web)
+    name: Deploy to Cloudflare (docunavi-api, docunavi)
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20

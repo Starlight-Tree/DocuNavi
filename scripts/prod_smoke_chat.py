@@ -4,7 +4,7 @@
 手順は docs/testing.md の「本番の /chat の自動テスト」。秘密は環境変数で渡す（Infisical の `infisical sm run` など）。値は表示しない。
 
     TEST_LOGIN_EMAIL / TEST_LOGIN_PASSWORD / TEST_LOGIN_TOKEN   必須（パスワードは 24 文字以上）
-    AUTH_WEB_ORIGIN   既定 https://docunavi-web.wataru-apps.workers.dev（Better Auth の公開オリジン）
+    AUTH_WEB_ORIGIN   既定 https://docunavi.starlight-tree.workers.dev（Better Auth の公開オリジン）
     API_URL           既定 https://docunavi-xe42miq4da-an.a.run.app（Cloud Run の docunavi）
 
     python scripts/prod_smoke_chat.py                       # ログインして JWT を取るだけ（/chat は呼ばない）
@@ -29,7 +29,7 @@ import time
 import urllib.error
 import urllib.request
 
-DEFAULT_WEB = "https://docunavi-web.wataru-apps.workers.dev"
+DEFAULT_WEB = "https://docunavi.starlight-tree.workers.dev"
 DEFAULT_API = "https://docunavi-xe42miq4da-an.a.run.app"
 TIMEOUT = 60
 USER_AGENT = "docunavi-prod-smoke/1.0 (+https://github.com/Starlight-Tree/DocuNavi)"

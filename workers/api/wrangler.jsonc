@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "vars": {
-    "BETTER_AUTH_URL": "https://docunavi-web.wataru-apps.workers.dev",
+    "BETTER_AUTH_URL": "https://docunavi.starlight-tree.workers.dev",
     "JWT_AUDIENCE": "docunavi"
   },
   // Postgres（Prisma Postgres）への Hyperdrive。Better Auth の保存先。

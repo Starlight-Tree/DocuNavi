@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright-core');
 
-const WEB = (process.env.WEB || 'https://docunavi-web.wataru-apps.workers.dev').replace(/\/$/, '');
+const WEB = (process.env.WEB || 'https://docunavi.starlight-tree.workers.dev').replace(/\/$/, '');
 const SHOT_DIR = process.env.SHOT_DIR || '/workspaces/docunavi/.playwright-mcp';
 const SCENARIO = process.env.SCENARIO || '';
 const THEME = process.env.THEME === 'dark' ? 'dark' : 'light';

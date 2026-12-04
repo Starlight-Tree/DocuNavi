@@ -204,7 +204,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # キーを渡さないので、アプリはモックモードで起動する。固定した依存で実際に動くことと、
-      # /health と /chat が、イメージの中で応答することを確かめる（画面は Cloudflare の Worker `docunavi-web`（frontend）が配信する）。
+      # /health と /chat が、イメージの中で応答することを確かめる（画面は Cloudflare の Worker `docunavi`（frontend）が配信する）。
       - name: Start the image and check it responds
         run: |
           docker run -d --name docunavi -p 8000:8000 docunavi:ci

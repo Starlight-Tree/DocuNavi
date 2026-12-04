@@ -225,4 +225,4 @@ echo
 echo "=== 完了 ==="
 echo "本番: ${new_rev}（100%）。戻し先: ${cur_rev}（0%）"
 echo "戻すコマンド: $rollback_cmd"
-echo "残り: 本番の画面での確認（画面は Worker docunavi-web 側）。メモリ・文書の更新は Claude に頼む"
+echo "残り: 本番の画面での確認（画面は Worker docunavi 側）。メモリ・文書の更新は Claude に頼む"

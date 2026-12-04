@@ -553,7 +553,7 @@ func TestRelayRejectsBeyondLimitAndFreesSlotOnDisconnect(t *testing.T) {
 	waitActive(t, l, limit)
 
 	req, _ := http.NewRequest("POST", relay.URL+"/chat/stream", strings.NewReader("{}"))
-	req.Header.Set("Origin", "https://docunavi-web.wataru-apps.workers.dev")
+	req.Header.Set("Origin", "https://docunavi.starlight-tree.workers.dev")
 	start := time.Now()
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -577,7 +577,7 @@ func TestRelayRejectsBeyondLimitAndFreesSlotOnDisconnect(t *testing.T) {
 	if resp.Header.Get("Retry-After") != rejectRetryAfter {
 		t.Fatalf("Retry-After = %q", resp.Header.Get("Retry-After"))
 	}
-	if resp.Header.Get("Access-Control-Allow-Origin") != "https://docunavi-web.wataru-apps.workers.dev" {
+	if resp.Header.Get("Access-Control-Allow-Origin") != "https://docunavi.starlight-tree.workers.dev" {
 		t.Fatalf("許可リストのオリジンには、ブラウザーが読めるよう値を返す: %q", resp.Header.Get("Access-Control-Allow-Origin"))
 	}
 	if resp.Header.Get("Access-Control-Allow-Credentials") != "" {
@@ -753,7 +753,7 @@ func TestMaxStreamsFromEnv(t *testing.T) {
 // 断る応答の CORS は許可リスト方式。リストのオリジンだけ値を返し、許可外・Origin なしには CORS ヘッダーを返さない。"*" は返さない。
 func TestRejectCORSAllowlist(t *testing.T) {
 	l := newStreamLimiter(1, t.Logf)
-	l.setAllowedOrigins([]string{"https://docunavi-web.wataru-apps.workers.dev", "http://localhost:3000"})
+	l.setAllowedOrigins([]string{"https://docunavi.starlight-tree.workers.dev", "http://localhost:3000"})
 	relay := relayWithLimiter(t, holdStreams(nil), l)
 	resp, cancel := openStream(t, relay.URL)
 	defer cancel()
@@ -766,11 +766,11 @@ func TestRejectCORSAllowlist(t *testing.T) {
 		origin string
 		want   string // 空なら Access-Control-Allow-Origin が無いこと
 	}{
-		{"https://docunavi-web.wataru-apps.workers.dev", "https://docunavi-web.wataru-apps.workers.dev"},
+		{"https://docunavi.starlight-tree.workers.dev", "https://docunavi.starlight-tree.workers.dev"},
 		{"http://localhost:3000", "http://localhost:3000"},
 		{"https://evil.example", ""},
-		{"https://docunavi-web.wataru-apps.workers.dev.evil.example", ""}, // 前方一致で通さない
-		{"http://docunavi-web.wataru-apps.workers.dev", ""},               // スキームが違う
+		{"https://docunavi.starlight-tree.workers.dev.evil.example", ""}, // 前方一致で通さない
+		{"http://docunavi.starlight-tree.workers.dev", ""},               // スキームが違う
 		{"null", ""},
 		{"", ""}, // Origin なし（curl など）
 	}

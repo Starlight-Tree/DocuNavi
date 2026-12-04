@@ -12,7 +12,7 @@
 #   - 最後の prune-old-revisions は、配備の後始末だけ。新しい順に 3 つと、トラフィックが向いている・タグが付いたリビジョンは消さない。
 #     失敗しても配備の結果は変えない。KEEP を減らす・保護の条件を外す変更は、戻し先を消す恐れがあるので、事前に確認する
 #
-# 置換変数: ユーザー定義（_ で始まる）は下の既定のままでよく、トリガーで渡すものは無い。画面は Cloudflare の Worker `docunavi-web`（frontend）が配信するので、
+# 置換変数: ユーザー定義（_ で始まる）は下の既定のままでよく、トリガーで渡すものは無い。画面は Cloudflare の Worker `docunavi`（frontend）が配信するので、
 # このイメージは API だけ（ビルド引数は無い）。
 # 組み込み: PROJECT_ID、SHORT_SHA、TAG_NAME（タグの push で起動したときに入る）
 substitutions:
