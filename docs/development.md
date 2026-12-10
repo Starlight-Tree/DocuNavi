@@ -39,7 +39,7 @@
 ### LLM のモードと Gemini キー
 
 - **モードの決め方（`start` と `autostart` で同じ）:** 引数 `--llm real|mock` > 環境変数 `DEV_LOCAL_LLM` > 既定 `real`。
-- **`real` の中身:** Gemini Developer API。モデルは `app/agents/graph.py` の `DEFAULT_MODEL`（`gemini-3.1-flash-lite`。変えない）、質問の埋め込みは `gemini-embedding-2`。
+- **`real` の中身:** Gemini Developer API。モデルは `app/agents/llm.py` の `DEFAULT_MODEL`（`gemini-3.1-flash-lite`。変えない）、質問の埋め込みは `gemini-embedding-2`。
   有料キー・Vertex AI・フォールバックのモデル・`GEMINI_MODEL` の上書き・LangSmith への送信は、空・無効にして渡します（`.env` に値があっても使わない）。課金の有効化・Vertex AI への変更・モデル変更はしません。
 - **キーの保存先（正本）:** Infisical `docunavi-local` / `dev` / `/` の `GEMINI_API_KEY`（7 つ目。`.dev.vars` には入れない）。**まず Infisical を参照して再利用する。** 新しいキーは発行せず、本番のキーや設定は変えません。
   `register-gemini` が、`.env` の既存のキーを値を表示せずに写し、取得し直して一致を確かめます（登録済みなら何もしない。上書きは `--overwrite` で、承認が要る）。
