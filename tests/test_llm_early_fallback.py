@@ -1,4 +1,4 @@
-"""hedged_call の early_fallback と deadline（app/agents/resilience.py）、その環境変数（app/agents/graph.py）。
+"""hedged_call の early_fallback と deadline（app/agents/resilience.py）、その環境変数（app/agents/llm.py）。
 
 実際の API は呼ばない。待ち時間は数十ミリ秒にする。確かめるのは次の点。
 - 主モデルが 503 で終わったら、主モデルを投げ直さず、すぐフォールバックを投げる（失敗を試行の数だけ待たない）

@@ -18,6 +18,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, Huma
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 from app.agents import graph as graph_module
+from app.agents import llm as llm_module
 from app.agents.graph import (
     STREAM_TOKENS_KEY,
     MockChatModel,
@@ -1087,7 +1088,7 @@ def gemini_env(monkeypatch):
     for name in ("GEMINI_MODEL", "GEMINI_FALLBACK_MODEL", "GOOGLE_GENAI_USE_VERTEXAI"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GEMINI_API_KEY", "real-looking-key")
-    monkeypatch.setattr(graph_module, "ChatGoogleGenerativeAI", RecordingLLM)
+    monkeypatch.setattr(llm_module, "ChatGoogleGenerativeAI", RecordingLLM)
     return monkeypatch
 
 

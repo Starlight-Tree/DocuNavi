@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from app.agents import graph as graph_module
+from app.agents import llm as llm_module
 from app.agents.graph import build_graph, create_paid_llm
 from app.agents.resilience import (
     KeySwitch,
@@ -271,7 +271,7 @@ def test_the_paid_llm_uses_the_paid_key_and_the_same_model(monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "some-model")
     monkeypatch.delenv("GOOGLE_GENAI_USE_VERTEXAI", raising=False)
     monkeypatch.setattr(
-        graph_module, "_create_gemini", lambda model, api_key=None: created.append((model, api_key)) or object()
+        llm_module, "_create_gemini", lambda model, api_key=None: created.append((model, api_key)) or object()
     )
     assert create_paid_llm() is not None
     assert created == [("some-model", "paid-key")]

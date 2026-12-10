@@ -1,12 +1,12 @@
 """LLM の選択（モック / Gemini API キー / Vertex AI）の切り替え。
 
-実際の LLM クライアントは作らず、graph.ChatGoogleGenerativeAI を記録用の偽物に差し替える。
+実際の LLM クライアントは作らず、llm.ChatGoogleGenerativeAI を記録用の偽物に差し替える。
 """
 
 import pytest
 from langchain_google_genai import ChatGoogleGenerativeAI as RealChatGoogleGenerativeAI
 
-from app.agents import graph
+from app.agents import llm as llm_module
 from app.agents.graph import MockChatModel, create_llm, is_mock_mode, use_vertex_ai
 
 _ENV_NAMES = (
@@ -27,7 +27,7 @@ class RecordingLLM:
 def clean_env(monkeypatch):
     for name in _ENV_NAMES:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(graph, "ChatGoogleGenerativeAI", RecordingLLM)
+    monkeypatch.setattr(llm_module, "ChatGoogleGenerativeAI", RecordingLLM)
 
 
 @pytest.mark.parametrize("key", ["", "   ", "your_api_key_here", " your_api_key_here "])

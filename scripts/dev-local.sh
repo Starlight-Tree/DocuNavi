@@ -19,7 +19,7 @@
 #
 # 何をするか: DB・認証・履歴は本物の実装を動かす。LLM は、real（実 API。既定）か mock（固定の返答。明示したときだけ）。
 #   real: GEMINI_API_KEY を Infisical（docunavi-local / dev / /）から取り、API のプロセスの環境変数にだけ渡す（画面・Worker・.dev.vars・ログ・引数には出さない）。
-#         有料キー（GEMINI_API_KEY_PAID）・Vertex AI・モデルの変更・フォールバックのモデルは使わない（空にする。モデルは app/agents/graph.py の DEFAULT_MODEL）。
+#         有料キー（GEMINI_API_KEY_PAID）・Vertex AI・モデルの変更・フォールバックのモデルは使わない（空にする。モデルは app/agents/llm.py の DEFAULT_MODEL）。
 #         キーが取れない、または ack-gemini の承認が無いときは、理由を出して止まる（モックには戻らない。.dev.vars も既存のプロセスも変えない）。
 #   mock: GEMINI_API_KEY を空にするので、API は MockChatModel（固定の返答）になる。
 #   どちらも、.env に実キーや本番の DATABASE_URL があっても、起動時の環境変数が優先される。
@@ -236,7 +236,7 @@ resolve_llm_mode() {
 }
 
 llm_model_name() { # アプリの既定のモデル名（GEMINI_MODEL は空にして渡すので、これが使われる）
-  sed -n 's/^DEFAULT_MODEL = "\(.*\)"/\1/p' app/agents/graph.py | head -n1
+  sed -n 's/^DEFAULT_MODEL = "\(.*\)"/\1/p' app/agents/llm.py | head -n1
 }
 
 key_fp() { # キーの値の SHA-256 の先頭 12 桁（承認の記録の照合用。値は復元できない）。引数ではなく、標準入力で渡す
