@@ -18,8 +18,8 @@
   新しいキーに切り替わる（app/r2_store.py）が、動いているインスタンスが古いキーを持っている間は取り消さない。
 - 失敗したときに取り消すのは、そのとき作った新しいトークンだけ。記録された有効なキーには触れない。
 - `check` は、親トークンの残りが `PARENT_WARN_DAYS`（21）日を切ると（または使えないと）、固定の文言 `PARENT_TOKEN_EXPIRING` を出す
-  （Cloud Monitoring のログベースのアラートが拾う）。記録したキーが `OVERDUE_DAYS`（100）日より古ければ `KEY_ROTATION_OVERDUE` を出す
-  （Scheduler や `rotate-if-due` が止まっていることの検知。`check` 自身が止まったことは、Job の完了数の欠落アラートが拾う）。
+  （通知は作っていない。Job のログに出るだけ）。記録したキーが `OVERDUE_DAYS`（100）日より古ければ `KEY_ROTATION_OVERDUE` を出す
+  （Scheduler や `rotate-if-due` が止まっていることの検知。`check` 自身が止まったことは、通知されない。Job の実行履歴を見る）。
 
 終了コード: 0 成功 / 1 `check` で問題あり / 2 設定・入力の誤り（何も作っていない）/ 3 作成の結果が不明 /
 4 作ったトークンの動作確認に失敗、または取り消しに失敗 / 5 保存または読み出しに失敗。
@@ -427,7 +427,7 @@ def check(*, cfg: Config, api: Cloudflare, secrets: Secrets, probe: Probe) -> in
                 log.error("%s", e)
         tokens = {t["id"]: t for t in managed_tokens(api, str(info.get("id", "")))}
     except CloudflareError as e:
-        # 自動ローテーションでは、親トークンが使えないと次の入れ替えができない。終了コードは変えず、アラート用の文言で知らせる
+        # 自動ローテーションでは、親トークンが使えないと次の入れ替えができない。終了コードは変えず、固定の文言をログに出す
         log.warning(
             "PARENT_TOKEN_EXPIRING: parent token is not usable (status=%s codes=%s): issue/rotate/revoke need a new one; "
             "checking the recorded keys only",

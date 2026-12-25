@@ -58,7 +58,7 @@
 <th width="15%">詳細</th>
 </tr>
 <tr><td>ベクトル検索</td><td>質問の埋め込みと pgvector で近いチャンクを探す</td><td><code>ready</code> の PDF が対象。LLM に渡すのは上位 2 件が基本</td><td><a href="search-design.md">検索設計</a></td></tr>
-<tr><td>検索の重ね</td><td>BM25 との統合、語の一致での並べ直し、「第N条」の参照先の追加</td><td><b>設定</b>。コードの既定は 3 つとも on。本番の環境変数に <code>SEARCH_HYBRID</code> などは無く、コードの既定が効くとみられる（2026-11-20、gcloud の読み取り、A）</td><td><a href="decisions/README.md">決定記録</a></td></tr>
+<tr><td>検索の重ね</td><td>BM25 との統合、語の一致での並べ直し、「第N条」の参照先の追加</td><td><b>設定</b>。コードの既定は 3 つとも on。本番の環境変数に <code>SEARCH_HYBRID</code> などは無く、コードの既定が効くとみられる（2026-12-26、gcloud の読み取り、A）</td><td><a href="decisions/README.md">決定記録</a></td></tr>
 </table>
 
 ## 安全対策・アクセス制御

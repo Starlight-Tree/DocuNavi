@@ -117,7 +117,7 @@ def ingest_file(
     content_current = stored == new_hashes and _is_current(state, file_hash, len(pages), title, collection)
     if apply and not content_current:
         # 変更があるとき（チャンク・ファイル・ページ数・題名・資料群のどれか）と、直前に failed と記録されていたとき（ready に戻す）だけ保存する。
-        # 変更のない文書を毎回書き直すと、毎時の突き合わせが全チャンクの UPDATE を流す（2026-11-10 のログから推計で約 2,700 本 / 回。実測は --watch）
+        # 変更のない文書を毎回書き直すと、突き合わせのたびに全チャンクの UPDATE が流れる（2026-11-10 のログから推計で約 2,700 本 / 回。実測は --watch）
         # 題名は PDF の /Title をそのまま渡す。PDF に題名が無ければ None で、保存済みの題名も消える（PDF が正）
         # 資料群は、決まっているときだけ上書きする（None なら、保存済みの値を残す）
         # 版は、一覧（revisions.csv）があるときだけ渡す。渡さなければ、保存済みの版に触れない

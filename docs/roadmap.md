@@ -26,9 +26,9 @@
 | 日付 | 内容 | 場所 |
 |---|---|---|
 | 2026-12-01（過ぎた） | Prisma Free の更新。更新後の使用量の測定は、2026-12-26 の時点で未確認 | [decisions/0012](decisions/0012-accept-prisma-free-limit-and-cut-operations.md) |
-| 2026-12-02（過ぎた） | `playwright-auth` の Client Secret の期限切れ。ローテーションしたかは、2026-12-26 の時点で未確認 | [.claude/rules/secrets.md](../.claude/rules/secrets.md) |
 | **2027-01-19 23:59 JST** | トークン 2 つの期限切れ。① R2 の親トークン（作り直して保存する） ② Queue の pull トークン（作り直し、Secret のバージョンを増やして Job の固定を付け替える） | ① [r2-key-issuer.md](r2-key-issuer.md) ② [r2-ingest-design.md](r2-ingest-design.md) |
 | 2027-01 中 | Cloudflare の API トークンの作り直し（期限 2027-02-06） | [.claude/rules/secrets.md](../.claude/rules/secrets.md)、[deploy.md](deploy.md) |
+| 2027-05-17 ごろ | 開発コンテナのマシン ID の Client Secret の期限切れ（期限は計算。画面では未確認） | [.claude/rules/secrets.md](../.claude/rules/secrets.md) |
 | 求められたとき | 検証環境の VPC ピアリング（`servicenetworking-googleapis-com`）の削除の再試行。2026-12-26 の読み取りで、まだ ACTIVE（残っている） | [alloydb-test-env.md](alloydb-test-env.md) |
 | 未定 | `budget-guard` の `DRY_RUN` を `false` に戻す時期 | 下の「予算ガード」 |
 

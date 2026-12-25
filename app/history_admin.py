@@ -1,7 +1,7 @@
 """会話履歴（Postgres。`DB_BACKEND=d1` なら D1）の保守コマンド: 保存期間を過ぎた会話の削除と、1 件の会話の削除。
 
 アプリ本体（`app/main.py`）からは使わない。運用者が、アプリと同じ接続設定（`DB_BACKEND=pg` は `DATABASE_URL`、`d1` は `D1_API_URL` / `D1_API_TOKEN`。`.env` も読む）で手元・ジョブから実行する。
-本番は Postgres で、Cloud Run の Job `docunavi-history-cleanup` が `--older-than-days 7`（`--apply` なし）で動かしている。
+本番は Postgres で、Cloud Run の Job `docunavi-history-cleanup` が、週 1 回 `--older-than-days 7 --apply` で動かしている。
 既定は確認だけで、何も消さない。`--apply` を付けたときだけ削除する。
 
     python -m app.history_admin                                  # 7 日（既定）以上動きのない会話の数を表示する

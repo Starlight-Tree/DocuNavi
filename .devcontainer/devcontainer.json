@@ -10,7 +10,7 @@
 	// postCreateCommand では間に合わない）。ベースは同じ mcr.microsoft.com/devcontainers/base:trixie。
 	"dockerComposeFile": ["../docker-compose.yml", "docker-compose.yml"],
 	// service: VS Code が接続する先（開発コンテナ）。runServices: 一緒に起動するアプリ側のサービス（service は自動で含まれる）。
-	// 実キーの .env でも D1_API_URL が無いと、api は起動の検査に失敗して unhealthy のまま止まる（ローカルの api は D1 につながない。モックモードなら起動する）。
+	// 実キーの .env でも DB の接続先（DB_BACKEND=pg なら DATABASE_URL）が無いと、api は起動の検査に失敗して unhealthy のまま止まる（モックモードなら起動する）。
 	// それでも開発コンテナの作成が止まらないよう、./docker-compose.yml で frontend の待ちを service_started に緩めてある。
 	"service": "dev",
 	// 2026-11-11: 旧 Compose の api・frontend は起動しない（ローカルの入口は scripts/dev-local.sh の画面 3000 に一本化。
@@ -69,7 +69,7 @@
 	//   1. install-playwright.sh: Playwright MCP（user スコープの登録）用の Chromium（~/.cache/ms-playwright のボリュームに入る。所有者の修正もこのスクリプトが行う）の取得と、
 	//      起動確認（--version。ライブラリーの取りこぼしもここで分かる）。README の「開発環境のブラウザー確認」
 	//   2. ツールの存在確認: イメージに入れたツールが PATH にあるかを見て、無ければ「missing: 名前」を標準エラーに出す（導入はしない）。
-	// Vercel CLI は入れない（2026-10-31 に削除。必要なときは npx --yes vercel@63.1.2 を使う。README の「開発環境の Vercel（廃止）」）。
+	// Vercel CLI は入れない（2026-10-31 に削除。必要なときは npx --yes vercel@63.1.2 を使う）。
 	// 並列に動く別エントリにはしない（並列化は、この移設の効果を測ってから検討する）。
 	"postCreateCommand": {
 		"claude-volume": "sudo chown -R vscode:vscode /home/vscode/.claude",

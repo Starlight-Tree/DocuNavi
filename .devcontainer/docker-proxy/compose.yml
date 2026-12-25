@@ -60,5 +60,5 @@ services:
 
 networks:
   docunavi-dev:
-    # 開発コンテナの runArgs（--network=docunavi-dev）がこの名前で繋ぐ。internal にはしない（開発コンテナが外へ出られなくなる）。
+    # 開発コンテナ（.devcontainer/docker-compose.yml の networks）がこの名前で繋ぐ。internal にはしない（開発コンテナが外へ出られなくなる）。
     name: docunavi-dev

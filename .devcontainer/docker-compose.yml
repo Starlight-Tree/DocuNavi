@@ -75,12 +75,12 @@ services:
       # Infisical CLI のテレメトリー（PostHog）と更新確認を止める（2026-11-02）。
       INFISICAL_DISABLE_TELEMETRY: "true"
       INFISICAL_DISABLE_UPDATE_CHECK: "true"
-    # docunavi-dev だけに繋ぐ（docker-proxy との通信用。外へも出られる）。frontend-net・backend-net には繋がない
+    # docunavi-dev だけに繋ぐ（docker-proxy との通信用。外へも出られる）。frontend-net には繋がない
     # （api に、開発コンテナから直接届かないようにするため）。
     networks:
       - dev-net
 
-  # 実キーの .env でも D1_API_URL が無いと、api は起動の検査に失敗し、unhealthy のまま止まる（uvicorn --reload なので、コンテナは落ちない）。
+  # 実キーの .env でも DB の接続先（DB_BACKEND=pg なら DATABASE_URL）が無いと、api は起動の検査に失敗し、unhealthy のまま止まる（uvicorn --reload なので、コンテナは落ちない）。
   # service_healthy のままだと、`docker compose up -d` が frontend の待ちで失敗し、開発コンテナの作成が止まる。
   # 開発コンテナ経由の起動だけ、api が「起動した」ところまでで進める（ホストの `docker compose up` は service_healthy のまま）。
   frontend:

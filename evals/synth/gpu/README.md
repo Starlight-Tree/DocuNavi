@@ -37,7 +37,7 @@ gcloud run jobs create synth-gen --project $PROJECT --region asia-southeast1 \
 gcloud run jobs execute synth-gen --project $PROJECT --region asia-southeast1 --wait \
   --args=--engine,vllm,--model,/models/qwen3.6-35b-a3b,--requests,/work/bench/requests.jsonl,\
 --out,/work/bench/results.c04.jsonl,--meta,/work/bench/results.c04.meta.json,\
---max-num-seqs,4,--max-requests,16,--max-model-len,8192,\
+--max-num-seqs,4,--max-requests,48,--max-model-len,8192,\
 --load-format,runai_streamer,--model-loader-extra-config,{"concurrency":16,"memory_limit":17179869184}
 
 # 4. 実行の時間（起動込み）を読む → bench-ingest の --job-seconds へ
@@ -72,7 +72,7 @@ gcloud run jobs executions describe <execution> --project $PROJECT --region asia
 
 ## 測定の手順（承認後）
 
-1. `bench-prepare --sample-per-target 4`（bible が 4 本だったとき〔2026-11-04〕は 16 件）。
+1. `bench-prepare --sample-per-target 4`（bible が 12 本の今は 48 件。4 本だったとき〔2026-11-04〕は 16 件）。実行の `--max-requests` は、この件数以上にする（超えると、何も生成せずに止まる）。
 2. 同時数 4 → 8 → 16 の順に、同じ依頼を別々の実行で流す（モデルの読み込みは実行ごとに 1 回）。1 つずつ結果を見て、メモリ不足・エラーが出たら、次へ進む前に止まる。
 3. `bench-ingest` ×3 → `bench-report`。推奨の同時数を決める。
 4. 推奨の同時数で、各対象 2 件（bible が 4 本だったときは 8 件）の `prepare` → 実行 → `ingest` → `report`。合格 PDF あたりの費用と、起動込みの所要時間を実測し、80 件・1,000 件の見積もりを補正する。

@@ -28,7 +28,7 @@
 #   DATABASE_URL のホストは、ローカル（host.docker.internal / localhost / 127.0.0.1 / db）だけを許す。
 # ポート: Worker 8787、API 8000、画面 3000。3100・3101・8100 は E2E 専用（frontend/playwright.config.ts）なので使わない。
 #   画面の 3000 は、ホストの旧 Compose の frontend（docunavi-frontend）と同じ番号。ホストで `docker compose -p docunavi stop frontend api` してから使う。
-# 秘密の正本: Infisical のプロジェクト docunavi-local（環境 dev、パス /）。start が、ログイン済みのユーザー（infisical login）の権限で取り、
+# 秘密の正本: Infisical のプロジェクト docunavi-local（環境 dev、パス /）。start が、マシン ID（~/.infisical/identity。読み取り専用）で取り（無いか失敗したときは、ユーザーのログイン〔infisical login〕の権限）、
 #   workers/api/.dev.vars（Git 管理外）を権限 600 で作り直す。.dev.vars は手で書かない（次の start で上書きされる）。取れないときは、理由を出して止まる。
 #   キー: BETTER_AUTH_SECRET BETTER_AUTH_URL（= http://localhost:3000） GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TEST_LOGIN_EMAIL TEST_LOGIN_TOKEN。値は表示しない。
 #   実 API のキー GEMINI_API_KEY も同じ保存先（.dev.vars には入れない。API のプロセスだけに渡す）。.env の既存のキーを register-gemini で写す。

@@ -12,6 +12,7 @@ AI のコーディングエージェントは docs・rules・CLAUDE.md を読ん
 使い方:
   python3 scripts/check_docs.py [ファイル...]   # 引数なしは既定の対象（default_files）
 終了コード: 0 = 問題なし、1 = 問題あり。1 件ごとに `パス:行: 説明` を標準出力へ出す。
+Python 3.10 以上が要る（macOS の `/usr/bin/python3`〔3.9〕では動かない）。
 """
 
 import os

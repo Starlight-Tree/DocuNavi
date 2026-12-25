@@ -1,8 +1,7 @@
 package main
 
 // GET /documents（資料の一覧。app/api/documents.py の list_documents の移植）。
-// `/documents/{id}/chunks` と `/documents/{id}/file` `/hero` は、まだ Python の API（chunks は original_pdf の判定で R2 から PDF を読む。
-// ADR 0017 の段 C と合わせて決める）。ここは 404 を返す。
+// `/documents/{id}/chunks` と `/documents/{id}/file` `/hero` は detail.go。
 
 import (
 	"context"

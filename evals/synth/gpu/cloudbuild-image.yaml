@@ -1,4 +1,4 @@
-# ジョブのイメージを作って Artifact Registry へ置く（未実行）。
+# ジョブのイメージを作って Artifact Registry へ置く（2026-11-04 に実行）。
 #   gcloud builds submit evals/synth --config evals/synth/gpu/cloudbuild-image.yaml \
 #     --substitutions=_IMAGE=<リージョン>-docker.pkg.dev/<プロジェクト>/synth/gen:<タグ>,_VLLM_IMAGE=<土台>
 steps:
