@@ -3,7 +3,7 @@ import logging
 import uuid
 from collections.abc import Callable, Sequence
 from contextlib import aclosing
-from typing import Any
+from typing import Any, NamedTuple
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
@@ -118,6 +118,14 @@ EVENT_STATUS = "status"  # {"type": "status", "phase": PHASE_*} いま何をし�
 PHASE_ANALYZING = "analyzing"  # 質問を読み、検索が要るかを LLM が決めている（最初の LLM 呼び出し）
 PHASE_SEARCHING = "searching"  # 資料を検索している（ツールの実行）
 PHASE_GENERATING = "generating"  # 検索の結果を受けて、回答を LLM が作っている（2 回目の LLM 呼び出し）
+
+
+class FollowupContext(NamedTuple):
+    """追質問が頼っている前の話題（検索語の補完と、前の根拠の持ち越しの材料）。"""
+
+    prior: list[str]  # 前の質問（古い順）
+    last_answer: str
+    history: list[BaseMessage]  # アクセス制御で伏せた後の会話
 
 
 def _unanswered_user_messages(messages: list[BaseMessage]) -> list[HumanMessage]:
@@ -537,8 +545,8 @@ def build_graph(
         emit_status(config, PHASE_SEARCHING)
         return await run_search(state, config, state["messages"])
 
-    async def search_query_for(state: AgentState, config: RunnableConfig) -> str:
-        """今ターンの質問から、検索語を決める。通常は質問そのまま。追質問で前の話題に頼っているときだけ補う。"""
+    def followup_context(state: AgentState, config: RunnableConfig) -> tuple[str, FollowupContext | None]:
+        """今ターンの質問と、前の話題に頼る追質問のときだけ、その材料（前の質問・直前の回答・履歴）を返す。頼っていなければ None。"""
         messages = state["messages"]
         question = next((m.text.strip() for m in reversed(messages) if isinstance(m, HumanMessage)), "")
         scope = (config.get("configurable") or {}).get(ACCESS_SCOPE_KEY)
@@ -549,7 +557,14 @@ def build_graph(
         )
         # 挨拶・お礼だけの発言は、短くても前の話題に頼らない。補完の LLM を呼ばない（検索を飛ばすかは CHAT_SMALLTALK_SKIP の別の判断）
         if not prior or is_smalltalk(question) or not followup.needs_completion(question):
+            return question, None
+        return question, FollowupContext(prior, last_answer, history)
+
+    async def search_query_for(question: str, context: FollowupContext | None, config: RunnableConfig) -> str:
+        """今ターンの質問から、検索語を決める。通常は質問そのまま。追質問で前の話題に頼っているときだけ補う。"""
+        if context is None:
             return question
+        prior, last_answer = context.prior, context.last_answer
         emit_status(config, PHASE_ANALYZING)
         try:
             reply = await asyncio.wait_for(
@@ -568,26 +583,13 @@ def build_graph(
         logger.info("追質問の検索語: 前の質問を足しました")
         return followup.rule_query(question, prior)
 
-    def carried_evidence(state: AgentState, config: RunnableConfig) -> list[tuple[dict, str]]:
-        """追質問のときだけ、直前の質問の検索結果（元資料の抜粋）を、今回の根拠セットに足す材料として返す。
-
-        話題を変える質問・指示語の無い長い質問では足さない（古い根拠を持ち越さない）。履歴は、アクセス制御で伏せた後のものを使う。
-        """
-        messages = state["messages"]
-        question = next((m.text.strip() for m in reversed(messages) if isinstance(m, HumanMessage)), "")
-        scope = (config.get("configurable") or {}).get(ACCESS_SCOPE_KEY)
-        history, _ = mask_hidden_turns(messages, scope if isinstance(scope, Scope) else Scope.NONE)
-        prior, _answer = followup.prior_context(
-            history, frozenset({REDACTED_USER_TEXT, MASKED_ANSWER_TEXT, MASKED_TOOL_TEXT, INPUT_REFUSAL_REPLY})
-        )
-        if not prior or is_smalltalk(question) or not followup.needs_completion(question):
-            return []
-        return evidence.previous_evidence(history)
-
     async def retrieve(state: AgentState, config: RunnableConfig) -> dict:
         """（direct）質問ごとに、LLM を待たずに先に検索する。search_documents の呼び出しと結果を、履歴に残す。"""
-        query = await search_query_for(state, config)
-        carry = carried_evidence(state, config)
+        question, context = followup_context(state, config)
+        query = await search_query_for(question, context, config)
+        # 追質問のときだけ、直前の質問の検索結果（元資料の抜粋）を、今回の根拠セットに足す材料にする。
+        # 話題を変える質問・指示語の無い長い質問では足さない（古い根拠を持ち越さない）。履歴は、アクセス制御で伏せた後のもの
+        carry = [] if context is None else evidence.previous_evidence(context.history)
         emit_status(config, PHASE_SEARCHING)
         call = AIMessage(
             content="",
