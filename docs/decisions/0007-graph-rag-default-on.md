@@ -1,6 +1,7 @@
 # 0007 検索の GraphRAG を既定 ON にする
 
-- 状態: 実装済み（`main` に入っている。`SEARCH_GRAPH` の既定は on〔`app/search/pipeline.py`〕。2026-11-20 に `git branch -r --contains` で、`origin/main` に含まれることを確認）。本番については、[roadmap.md](../roadmap.md) が「本番で既定 on」と書く（その記述の日付は 2026-11-01。配備した日は未確認）。本番の配信中のリビジョン `docunavi-00091-juj` には `SEARCH_GRAPH` の環境変数が無く（2026-11-20、gcloud の読み取り、A）、コードの既定の on が効くとみられる（そのイメージのコードが現行と同じかは未確認）
+- 状態: 実装済み（`main`。`SEARCH_GRAPH` の既定は on。本番は `6184c12` で、環境変数 `SEARCH_GRAPH` は無く、コードの既定が効く。2026-12-26 に確認、証拠等級 A）
+- 今と違う点（2026-12-26）: 「誤追加」の表の「参照が要らない質問（ref_unneeded）に付いた追加」は、ref_unneeded と single の合計（評価の結果の `extras_on_unneeded`）。
 - 日付と決めた人: 2026-11-01（利用者。第 2 の評価セットの結果を見て、既定を on にすると決めた）
 - 置き換えるもの: [0006](0006-graph-rag-default-off.md)
 
@@ -48,3 +49,7 @@ hybrid+graph の追加チャンクの内訳（k=1・2・3・5）:
 
 ## 出典
 [app/search/pipeline.py](../../app/search/pipeline.py)、`evals/fixtures/graph_rules_ext/`、`scripts/eval_graph.py`、`evals/results/graph_rules_ext_compare.json`（Git 管理外）
+
+## 追記（2026-11-20）: 本番での確認
+
+[roadmap.md](../roadmap.md) は「本番で既定 on」と書く（その記述の日付は 2026-11-01）。はじめて配備した日は未確認。

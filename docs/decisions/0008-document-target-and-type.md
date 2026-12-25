@@ -1,6 +1,6 @@
 # 0008 資料の分類「対象」「資料種別」を足し、`collection` は保存・認可の単位のまま
 
-- 状態: 実装済み（`main`。API と、回答の対象を選ぶ画面が入っている。スキーマは `db/migrations/0001_schema.sql`、初期分類は `db/seeds/classification.sql`。2026-11-20 に `git branch -r --contains` で、`origin/main` に含まれることを確認）。画面のコードは、最後の `deploy.yml` 実行（2026-11-18）の対象に含まれる。本番の DB・Cloud Run の API への適用は**未確認**。そのシードのコメントには「本番は 2026-11-04 に適用済み」とあるが、コメントを書いたのは 2026-11-15（2bd6f32）で、書かれている適用日は、本番の DB が Prisma Postgres へ移った 2026-11-08 より前。いまの本番の DB については、確かめていない（2026-11-20）。2026-11-19 の対象のまとめ（`school`・`lune`）は、[configuration.md](../configuration.md) の記録では検証環境・本番へ未反映
+- 状態: 実装済み（`main`。API と、回答の対象を選ぶ画面。本番は 2026-12-25 に `6184c12` を配備した。いまの本番の DB に初期分類が入っているかは未確認）
 - 日付と決めた人: 2026-11-03（利用者）
 
 ## 背景
@@ -23,3 +23,8 @@
 
 ## 出典
 [configuration.md](../configuration.md) の「対象と資料種別」、[api.md](../api.md)、旧マイグレーション `20261103150000_document_classification.sql` と、初期分類の backfill `20261103150000_classify_initial_documents.sql`（2026-11-18 の注: 当時のパス。旧ディレクトリは削除済み〔Git の履歴〕。いまは、分類の表と列が `db/migrations/0001_schema.sql`、初期分類が `db/seeds/classification.sql`）
+
+## 追記（2026-11-20）: 本番での確認
+
+- スキーマは `db/migrations/0001_schema.sql`、初期分類は `db/seeds/classification.sql`。シードのコメントの「本番は 2026-11-04 に適用済み」は、本番の DB が Prisma Postgres へ移った 2026-11-08 より前のこと。
+- 2026-11-19 の対象のまとめ（`school`・`lune`）は、[configuration.md](../configuration.md) の記録では、検証環境・本番へ未反映。

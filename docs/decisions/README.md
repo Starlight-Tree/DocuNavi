@@ -5,23 +5,23 @@
 
 | 番号 | 決定 | 状態 |
 |---|---|---|
-| [0001](0001-frontend-on-vercel-api-only-backend.md) | 画面は Vercel（Next.js）、バックエンドは API だけ | 一部置き換え済み（画面の配信先は、2026-11-08 に Cloudflare の Worker `docunavi-web` へ移った。FastAPI が画面を配信しない決定は有効） |
+| [0001](0001-frontend-on-vercel-api-only-backend.md) | 画面は Vercel（Next.js）、バックエンドは API だけ | 一部置き換え済み（配信先は Cloudflare の Worker `docunavi`。FastAPI が画面を配信しない決定は有効） |
 | [0002](0002-role-based-collection-access.md) | ロール別の資料グループ制御（ロールは「グループの束」） | 実装済み（本番は `enforce`） |
-| [0003](0003-django-only-for-operator-admin.md) | Django は運用者 1 人の管理画面に限る（試作は別物） | 廃止（2026-11-08。`docunavi-admin` と `ops/access_admin/` を削除。記録として残す） |
+| [0003](0003-django-only-for-operator-admin.md) | Django は運用者 1 人の管理画面に限る（試作は別物） | 廃止（2026-11-08。記録として残す） |
 | [0004](0004-no-llm-gateway.md) | LLM ゲートウェイを使わず、耐障害性はアプリ内で持つ | 実装済み |
-| [0005](0005-go-sse-relay-without-prod-limit.md) | Go の SSE 中継は配備し、本番には同時数の上限を入れない | 配備済み（本文上限・レート制限は 2026-11-09 に配備。同時数の上限はコードにあるが、本番には適用しない） |
+| [0005](0005-go-sse-relay-without-prod-limit.md) | Go の SSE 中継は配備し、本番には同時数の上限を入れない | 配備済み（同時数の上限は、本番には適用しない） |
 | [0006](0006-graph-rag-default-off.md) | 検索の GraphRAG は既定 OFF のまま | 置き換え済み（0007） |
-| [0007](0007-graph-rag-default-on.md) | 検索の GraphRAG を既定 ON にする（`SEARCH_GRAPH_MAX_EXTRA`=1 のまま） | 実装済み（`main`。`SEARCH_GRAPH` の既定は on。本番で既定 on とは、ロードマップの記録〔2026-11-01〕による。配備した日は未確認。配信中のリビジョンに `SEARCH_GRAPH` の環境変数は無く、コードの既定が効くとみられる〔2026-11-20、A〕） |
-| [0008](0008-document-target-and-type.md) | 資料の分類「対象」「資料種別」を足し、`collection` は保存・認可の単位のまま | 実装済み（`main`。API と画面が入っている。本番の DB・Cloud Run への適用は未確認。詳細は 0008 の状態欄） |
+| [0007](0007-graph-rag-default-on.md) | 検索の GraphRAG を既定 ON にする（`SEARCH_GRAPH_MAX_EXTRA`=1 のまま） | 実装済み（本番も既定の on） |
+| [0008](0008-document-target-and-type.md) | 資料の分類「対象」「資料種別」を足し、`collection` は保存・認可の単位のまま | 実装済み（本番の DB の初期分類は未確認） |
 | [0009](0009-drop-custom-domain-and-worker-front.md) | 独自ドメインと、Cloudflare Worker の前段（段階 3・③）を廃止する | 決定（文書のみ） |
-| [0010](0010-physical-page-number-and-display-label.md) | PDF のページを「通し番号」（リンク・照合）と「表示ラベル」（画面の表示）に分ける | 実装済み（`main`。本番 DB に 0002 適用済み。Cloud Run・再取り込みは未実施） |
-| [0011](0011-db-connection-pool-limits.md) | DB の接続プールの上限を docunavi=2・docunavi-mcp=1 にする | 実装済み（本番に配備済み） |
-| [0012](0012-accept-prisma-free-limit-and-cut-operations.md) | Prisma Free の月 200,000 操作の上限は受け入れ、DB 操作は構成で減らす | 実装済み（コードでの削減は `main`。2026-11-18 の引き継ぎでは上限で停止中、12-01 まで放置。Scheduler の設定は 2026-11-20 にホストが読んだ〔ホストの報告〕。削減後の消費量と、上限に届いたときの挙動は未確認） |
-| [0013](0013-pdf-via-same-origin-relay.md) | PDF は、画面の Worker の同一オリジンの中継で iframe に渡す（保存名を資料名にするため） | 一部置き換え済み（0014 が表示の方式を置き換え。中継は有効）。実装済み（承認済み。1ac0573） |
-| [0014](0014-pdfjs-viewer.md) | PDF の表示を iframe から PDF.js に置き換える（出典の根拠を PDF 上で強調するため） | 一部置き換え済み（2026-11-20 の追記で、1 ページずつの表示を連続スクロールに改めた）。実装済み（`main`。未配備。本番での配信・Cookie 経由の取得は未確認） |
-| [0015](0015-panel-views-by-entry.md) | 資料パネルは、開いた経路で既定の表示を変え（一覧は抽出テキスト、出典は PDF）、タブをボタンに置き換える | 実装済み（`main`。画面の Worker には未配備の見込み〔最後の `deploy.yml` 実行は 2026-11-18〕。実ブラウザーでの確認は未確認） |
-| [0016](0016-auth-bff-in-web-worker.md) | 認証を、画面のサーバー側（BFF）へ寄せる。動機は XSS 対策、方向は薄い BFF（案 A）。60 秒の短命チケットを許す | 提案（2026-11-21。Cloudflare は Free のままと決定済み。キャッシュの置き場・SSE の経路・チケットの設計の案をまとめた。実装の順番は 0016 に記載。利用者の判断待ち。コード・設定は未着手） |
-| [0017](0017-go-read-api-for-speed.md) | 読み取り API を Go のサービスに移す（目的は速度。画面から直接呼び、チャットと解析は Python に残す。1 経路ずつ、旧実装と並べて測ってから切り替える） | 採用（2026-11-25。範囲・順序・`pgx` の追加・題名の補完・サービス名と設定を承認済み。コード・設定は未着手。実装・配備・本番の書き込みは別の承認） |
+| [0010](0010-physical-page-number-and-display-label.md) | PDF のページを「通し番号」（リンク・照合）と「表示ラベル」（画面の表示）に分ける | 実装済み（再取り込みは未確認） |
+| [0011](0011-db-connection-pool-limits.md) | DB の接続プールの上限を docunavi=2・docunavi-mcp=1 にする | 配備済み |
+| [0012](0012-accept-prisma-free-limit-and-cut-operations.md) | Prisma Free の月 200,000 操作の上限は受け入れ、DB 操作は構成で減らす | 実装済み（本番は 2026-12-25 に復旧） |
+| [0013](0013-pdf-via-same-origin-relay.md) | PDF は、画面の Worker の同一オリジンの中継で iframe に渡す（保存名を資料名にするため） | 一部置き換え済み（0014 が表示の方式を置き換え。中継は有効） |
+| [0014](0014-pdfjs-viewer.md) | PDF の表示を iframe から PDF.js に置き換える（出典の根拠を PDF 上で強調するため） | 一部置き換え済み（追記で、連続スクロールに改めた）。配備済み |
+| [0015](0015-panel-views-by-entry.md) | 資料パネルは、開いた経路で既定の表示を変え（一覧は抽出テキスト、出典は PDF）、タブをボタンに置き換える | 配備済み |
+| [0016](0016-auth-bff-in-web-worker.md) | 認証を、画面のサーバー側（BFF）へ寄せる | 提案（利用者の判断待ち） |
+| [0017](0017-go-read-api-for-speed.md) | 読み取り API を Go のサービスに移す（目的は速度。チャットと解析は Python に残す） | 実装済み（未配備） |
 
 ## 書き方
 
@@ -34,6 +34,7 @@
   - 配備済み: 実装済みのうち、本番へ出したことを確かめたもの。
   - 置き換え済み / 一部置き換え済み: あとの決定が、全部または一部を置き換えた（置き換えた決定の番号を括弧に書く）。置き換える決定の ADR が無く、同じ ADR の「追記」で一部を改めたときも、一部置き換え済みとし、改めた内容と日付を括弧に書く（例: 0001）。
   - 廃止: 決定の対象を取りやめた。記録としては残す。
+- 決めたあとの本文は書き換えない。今と違う点は、状態の行の下に「今と違う点（日付）」を 1 行足す。「提案」のうちは、本文を直してよい。
 - 決定を変えるときは、古いファイルを書き換えず、新しいファイルを足して「置き換え」と書く（古い方の状態も「置き換え済み」〔一部だけなら「一部置き換え済み」〕にする）。
 - 測定の数字は、質問の数・上位何件・どの構成かを添える（`evals/CLAUDE.md`）。実機で確認していないことを「確認済み」と書かない。
 - 秘密・トークン・実キーの値は書かない。

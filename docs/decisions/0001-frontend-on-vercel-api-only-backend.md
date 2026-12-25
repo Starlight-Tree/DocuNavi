@@ -1,6 +1,7 @@
 # 0001 画面は Vercel（Next.js）、バックエンドは API だけ
 
-- 状態: 一部置き換え済み（画面の配信先は、2026-11-08 に Vercel から Cloudflare の Worker `docunavi-web` へ移した。下の「追記」）
+- 状態: 一部置き換え済み（画面の配信先は、2026-11-08 に Vercel から Cloudflare の Worker へ移した。下の「追記」）
+- 今と違う点（2026-12-26）: Worker の名前は `docunavi`（2026-12-04 に `docunavi-web` から改名）。
 - 日付と決めた人: 2026-10（利用者）。FastAPI からの画面の配信を外したのは 2026-10-24。Next.js 版への置き換えと `frontend-next/` → `frontend/` の改名は 2026-10-26。
 
 ## 背景
