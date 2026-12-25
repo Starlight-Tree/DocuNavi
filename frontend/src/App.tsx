@@ -120,10 +120,15 @@ function ChatScreen() {
     if (settledCount) reloadThreads();
   }, [settledCount, reloadThreads]);
 
+  // 削除を待つ間に別の会話へ移れるので、消し終わった時点で開いている会話を見る
+  const openThreadId = useRef(chat.threadId);
+  useEffect(() => {
+    openThreadId.current = chat.threadId;
+  }, [chat.threadId]);
   const removeThread = async (threadId: string) => {
     const failure = await threads.remove(threadId);
-    // 開いていた会話を消したら、画面も最初の状態に戻す
-    if (failure === null && threadId === chat.threadId) chat.reset();
+    // 開いている会話を消したら、画面も最初の状態に戻す
+    if (failure === null && threadId === openThreadId.current) chat.reset();
     return failure;
   };
 
