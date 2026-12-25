@@ -65,8 +65,6 @@ _VERIFY_SQL = (
 # app/startup_checks.py が、アクセス制御の検査と 1 本の SQL にまとめるときの元（列名は id / source / status / heading / content / has_vector / model / dims / input_hash）
 VERIFY_SQL = _VERIFY_SQL
 
-# d1 の Vectorize は $in が 100 件まで（pg でも同じ値が使われる。pg 側に 100 件の制約は無い）。それを超える絞り込みはフィルターに載せず、`_CHUNKS_SQL` の条件だけで絞る
-_VECTORIZE_IN_LIMIT = 100
 # 絞り込みで落ちる分を見込んで、top_k より多く取る（上限 100 は d1 の Vectorize の上限。pg でも同じ値が使われる）
 _OVERFETCH = 3
 _VECTORIZE_MAX_TOP_K = 100
@@ -75,18 +73,19 @@ _VECTORIZE_MAX_TOP_K = 100
 def _vector_filter(
     collection: str | None, allowed: list[str] | None, target: str | None, doc_ids: list[int] | None
 ) -> dict[str, Any]:
-    """ベクトル検索（`vectors_query`）に渡す絞り込み（collection / target / document_id）。載せられない条件は `_CHUNKS_SQL` で絞る。
+    """ベクトル検索（`vectors_query`）に渡す絞り込み（collection / target / document_id）。件数にかかわらず、全部の条件を載せる。
 
+    載せないと、全資料の上位だけを取ってから `_CHUNKS_SQL` で絞ることになり、範囲の中に答えがあっても見つからないことがある。
     pg では `app/pg.py` の `_filter_sql` が SQL の WHERE に直す（d1 では Vectorize のメタデータフィルター）。
     """
     flt: dict[str, Any] = {}
     if collection is not None:
         flt["collection"] = collection
-    elif allowed is not None and len(allowed) <= _VECTORIZE_IN_LIMIT:
+    elif allowed is not None:
         flt["collection"] = {"$in": allowed}
     if target is not None:
         flt["target"] = target
-    if doc_ids is not None and len(doc_ids) <= _VECTORIZE_IN_LIMIT:
+    if doc_ids is not None:
         flt["document_id"] = {"$in": doc_ids}
     return flt
 
