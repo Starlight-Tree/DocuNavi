@@ -20,6 +20,7 @@ from collections.abc import Sequence
 from dotenv import load_dotenv
 
 from app.d1 import D1Error, SyncD1
+from app.env import PLACEHOLDER_KEYS
 from app.history import database_url
 from app.ingestion.embedding import (
     DEFAULT_MAX_CALLS,
@@ -38,8 +39,6 @@ from app.ingestion.embedding import (
     use_vertex,
 )
 from app.pg import sync_client
-
-_PLACEHOLDER_KEYS = {"", "your_api_key_here"}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -89,7 +88,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if args.apply and api_key in _PLACEHOLDER_KEYS and not use_vertex():
+    if args.apply and api_key in PLACEHOLDER_KEYS and not use_vertex():
         print(
             f"--apply には GEMINI_API_KEY が要ります（未設定です）。Vertex AI で呼ぶなら {VERTEX_ENV}=true と ADC が要ります。",
             file=sys.stderr,

@@ -30,13 +30,14 @@ import asyncio
 import enum
 import importlib
 import logging
-import math
 import os
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 from typing import TypeVar
+
+from app.env import PLACEHOLDER_KEYS, env_float
 
 logger = logging.getLogger(__name__)
 
@@ -715,7 +716,7 @@ async def stream_with_fallback(
 def paid_api_key() -> str:
     """GEMINI_API_KEY_PAID。空（既定）なら、有料キーへの切り替えは使わない。値は、ログにも例外にも入れない。"""
     key = os.environ.get("GEMINI_API_KEY_PAID", "").strip()
-    return "" if key in {"", "your_api_key_here"} else key
+    return "" if key in PLACEHOLDER_KEYS else key
 
 
 def key_switch_hold_seconds() -> float:
@@ -723,11 +724,7 @@ def key_switch_hold_seconds() -> float:
 
     0 で無効（毎回、無料キーから試す）。不正値・負数は既定値に戻す。
     """
-    try:
-        value = float(os.environ.get("GEMINI_KEY_SWITCH_HOLD_SECONDS", ""))
-    except ValueError:
-        return DEFAULT_KEY_SWITCH_HOLD_SECONDS
-    return value if math.isfinite(value) and value >= 0 else DEFAULT_KEY_SWITCH_HOLD_SECONDS
+    return env_float("GEMINI_KEY_SWITCH_HOLD_SECONDS", DEFAULT_KEY_SWITCH_HOLD_SECONDS, allow_zero=True)
 
 
 class KeySwitch:

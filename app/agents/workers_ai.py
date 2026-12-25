@@ -14,7 +14,6 @@ Free プランの無料枠（1 日 10,000 Neurons。UTC の 0 時にリセット
 
 import json
 import logging
-import math
 import os
 import threading
 import time
@@ -44,6 +43,8 @@ from langchain_core.messages.tool import tool_call_chunk
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ConfigDict, Field, SecretStr
+
+from app.env import env_float, env_int
 
 logger = logging.getLogger(__name__)
 
@@ -152,20 +153,12 @@ class NeuronBudget:
 
 def daily_budget() -> float:
     """WORKERS_AI_DAILY_NEURON_BUDGET（既定 8,000）。無料枠の 10,000 を超える値は、10,000 にする。不正値・0 以下は既定に戻す。"""
-    try:
-        value = float(os.environ.get("WORKERS_AI_DAILY_NEURON_BUDGET", ""))
-    except ValueError:
-        return DEFAULT_DAILY_BUDGET
-    return min(value, FREE_DAILY_NEURONS) if math.isfinite(value) and value > 0 else DEFAULT_DAILY_BUDGET
+    return min(env_float("WORKERS_AI_DAILY_NEURON_BUDGET", DEFAULT_DAILY_BUDGET), FREE_DAILY_NEURONS)
 
 
 def max_tokens() -> int:
     """WORKERS_AI_MAX_TOKENS（既定 1500）。1 回の回答の最大トークン数。不正値・1 未満は既定に戻す。"""
-    try:
-        value = int(os.environ.get("WORKERS_AI_MAX_TOKENS", "").strip())
-    except ValueError:
-        return DEFAULT_MAX_TOKENS
-    return value if value >= 1 else DEFAULT_MAX_TOKENS
+    return env_int("WORKERS_AI_MAX_TOKENS", DEFAULT_MAX_TOKENS)
 
 
 def thinking_mode() -> str:

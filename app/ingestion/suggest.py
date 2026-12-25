@@ -30,6 +30,7 @@ from typing import Any, Protocol
 from dotenv import load_dotenv
 
 from app.d1 import D1Error, SyncD1
+from app.env import PLACEHOLDER_KEYS
 from app.history import database_url
 from app.ingestion.embedding import VERTEX_ENV, ApiBudget, BudgetExceeded, make_client, use_vertex
 from app.pg import sync_client
@@ -54,7 +55,6 @@ HOOK_DAILY_DOCS = 30
 MAX_CHUNKS = 12
 MAX_SOURCE_CHARS = 6000
 REQUEST_TIMEOUT_MS = 60_000
-_PLACEHOLDER_KEYS = {"", "your_api_key_here"}
 
 _PROMPT = """あなたは、資料を調べるチャットの「続けて聞く」候補を作ります。
 下の「資料」だけを読み、その本文だけで答えられる質問を {count} 問作ってください。
@@ -466,7 +466,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("D1_API_URL と D1_API_TOKEN（または DATABASE_URL）が要ります（未設定です）。", file=sys.stderr)
         return 2
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if args.apply and api_key in _PLACEHOLDER_KEYS and not use_vertex():
+    if args.apply and api_key in PLACEHOLDER_KEYS and not use_vertex():
         print(
             f"--apply には GEMINI_API_KEY が要ります（未設定です）。Vertex AI で呼ぶなら {VERTEX_ENV}=true と ADC が要ります。",
             file=sys.stderr,

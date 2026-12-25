@@ -4,7 +4,6 @@
 """
 
 import logging
-import math
 import os
 from typing import Any
 
@@ -15,12 +14,11 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.agents.resilience import HedgePolicy, paid_api_key
+from app.env import PLACEHOLDER_KEYS, env_float, env_int
 
 # ロガー名は、graph.py にあったときの `app.agents.graph` のまま（ログに出る名前を変えない）
 logger = logging.getLogger("app.agents.graph")
 
-# .env.example のままコピーされた場合もキー未設定として扱う
-_PLACEHOLDER_KEYS = {"", "your_api_key_here"}
 # モックモード（GEMINI_API_KEY が未設定）の固定の返答。資料の検索も回答もしない（DB も API も使わずに、画面と API の動きだけを確かめるためのもの）
 MOCK_REPLY = (
     "【モックモード】GEMINI_API_KEY が未設定のため、資料の検索と回答は行いません。"
@@ -74,7 +72,7 @@ def is_mock_mode() -> bool:
     """
     if use_vertex_ai():
         return False
-    return os.environ.get("GEMINI_API_KEY", "").strip() in _PLACEHOLDER_KEYS
+    return os.environ.get("GEMINI_API_KEY", "").strip() in PLACEHOLDER_KEYS
 
 
 class MockChatModel(BaseChatModel):
@@ -103,11 +101,7 @@ def llm_hedge_delay_seconds() -> float:
 
     0 でヘッジを無効にする（失敗時の再試行だけ SDK に任せる）。不正値・負数は既定値に戻す。
     """
-    try:
-        value = float(os.environ.get("LLM_HEDGE_DELAY_SECONDS", ""))
-    except ValueError:
-        return DEFAULT_LLM_HEDGE_DELAY_SECONDS
-    return value if math.isfinite(value) and value >= 0 else DEFAULT_LLM_HEDGE_DELAY_SECONDS
+    return env_float("LLM_HEDGE_DELAY_SECONDS", DEFAULT_LLM_HEDGE_DELAY_SECONDS, allow_zero=True)
 
 
 def llm_attempt_timeout_seconds() -> float:
@@ -120,11 +114,7 @@ def llm_attempt_timeout_seconds() -> float:
         if llm_hedge_delay_seconds() > 0
         else DEFAULT_LLM_ATTEMPT_TIMEOUT_SECONDS_SEQUENTIAL
     )
-    try:
-        value = float(os.environ.get("LLM_ATTEMPT_TIMEOUT_SECONDS", ""))
-    except ValueError:
-        return default
-    return value if math.isfinite(value) and value > 0 else default
+    return env_float("LLM_ATTEMPT_TIMEOUT_SECONDS", default)
 
 
 def llm_max_attempts() -> int:
@@ -134,11 +124,7 @@ def llm_max_attempts() -> int:
 
     不正値・1 未満は既定値に戻す（SDK は 0 を「既定の 5 回」と解釈するため、0 は渡さない）。
     """
-    try:
-        value = int(os.environ.get("LLM_MAX_ATTEMPTS", "").strip())
-    except ValueError:
-        return DEFAULT_LLM_MAX_ATTEMPTS
-    return value if value >= 1 else DEFAULT_LLM_MAX_ATTEMPTS
+    return env_int("LLM_MAX_ATTEMPTS", DEFAULT_LLM_MAX_ATTEMPTS)
 
 
 def _with_retry_policy(llm: ChatGoogleGenerativeAI) -> ChatGoogleGenerativeAI:
@@ -160,22 +146,14 @@ def _with_retry_policy(llm: ChatGoogleGenerativeAI) -> ChatGoogleGenerativeAI:
 
 def llm_first_chunk_deadline_seconds() -> float | None:
     """LLM_FIRST_CHUNK_DEADLINE_SECONDS（既定 20）。最初のチャンクを待つ総時間の上限。0 で上限なし（None）。不正値・負数は既定値に戻す。"""
-    try:
-        value = float(os.environ.get("LLM_FIRST_CHUNK_DEADLINE_SECONDS", ""))
-    except ValueError:
-        return DEFAULT_LLM_FIRST_CHUNK_DEADLINE_SECONDS
-    if not math.isfinite(value) or value < 0:
-        return DEFAULT_LLM_FIRST_CHUNK_DEADLINE_SECONDS
-    return value or None
+    return (
+        env_float("LLM_FIRST_CHUNK_DEADLINE_SECONDS", DEFAULT_LLM_FIRST_CHUNK_DEADLINE_SECONDS, allow_zero=True) or None
+    )
 
 
 def max_searches_per_turn() -> int:
     """LLM_MAX_SEARCHES（既定 2）。1 回の質問で検索できる最大回数（最初の検索を含む。`direct` なら再検索は 1 回まで）。不正値・1 未満は既定値に戻す。"""
-    try:
-        value = int(os.environ.get("LLM_MAX_SEARCHES", "").strip())
-    except ValueError:
-        return DEFAULT_MAX_SEARCHES_PER_TURN
-    return value if value >= 1 else DEFAULT_MAX_SEARCHES_PER_TURN
+    return env_int("LLM_MAX_SEARCHES", DEFAULT_MAX_SEARCHES_PER_TURN)
 
 
 def llm_early_fallback() -> bool:
@@ -236,11 +214,7 @@ def retrieval_mode() -> str:
 
 def query_rewrite_timeout_seconds() -> float:
     """LLM_QUERY_REWRITE_TIMEOUT_SECONDS（既定 3）。追質問の検索語の補完を待つ上限。不正値・0 以下は既定値に戻す。"""
-    try:
-        value = float(os.environ.get("LLM_QUERY_REWRITE_TIMEOUT_SECONDS", ""))
-    except ValueError:
-        return DEFAULT_QUERY_REWRITE_TIMEOUT_SECONDS
-    return value if math.isfinite(value) and value > 0 else DEFAULT_QUERY_REWRITE_TIMEOUT_SECONDS
+    return env_float("LLM_QUERY_REWRITE_TIMEOUT_SECONDS", DEFAULT_QUERY_REWRITE_TIMEOUT_SECONDS)
 
 
 def llm_thinking_level(variable: str) -> str | None:
@@ -335,11 +309,7 @@ def llm_fallback_hold_seconds() -> float:
     0 で無効（毎回、主モデルから試す。同じ質問の中でフォールバックを覚えるのは、これとは別に常に効く）。
     不正値・負数は既定値に戻す。
     """
-    try:
-        value = float(os.environ.get("GEMINI_FALLBACK_HOLD_SECONDS", ""))
-    except ValueError:
-        return DEFAULT_FALLBACK_HOLD_SECONDS
-    return value if math.isfinite(value) and value >= 0 else DEFAULT_FALLBACK_HOLD_SECONDS
+    return env_float("GEMINI_FALLBACK_HOLD_SECONDS", DEFAULT_FALLBACK_HOLD_SECONDS, allow_zero=True)
 
 
 def create_fallback_llm() -> BaseChatModel | None:
