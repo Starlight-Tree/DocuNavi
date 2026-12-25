@@ -273,6 +273,8 @@ function ChatScreen() {
             onSelect={(threadId) => {
               // 資料一覧を見ていても、選んだ会話はチャットで開く
               if (view !== 'chat') navigate({ tab: 'chat' });
+              // 生成中に、いまの会話を開き直さない（resume は生成を止め、途中の回答を捨てる）
+              if (chat.pending && threadId === chat.threadId) return;
               chat.resume(threadId);
             }}
             onDelete={removeThread}

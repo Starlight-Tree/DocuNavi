@@ -8,7 +8,17 @@ import { THREAD_ID_STORAGE_KEY } from './lib/storage';
 import { fakeAuth } from './test/auth';
 import type { FakeAuth } from './test/auth';
 import { MSG_HISTORY_FAILED } from './hooks/useChat';
-import { DEFAULT_REPLY, deferred, errorResponse, installFetch, jsonResponse, replyResponse } from './test/helpers';
+import {
+  DEFAULT_REPLY,
+  controlledSse,
+  deferred,
+  errorResponse,
+  installFetch,
+  jsonResponse,
+  replyChunks,
+  replyResponse,
+} from './test/helpers';
+import { openKnowledge } from './test/navigation';
 import { openSources } from './test/sources';
 
 const UPDATED = '2026-10-19T05:30:00+00:00';
@@ -352,6 +362,27 @@ describe('会話の一覧', () => {
 
     expect(screen.queryByText('最初の会話の発言')).not.toBeInTheDocument();
     expect(screen.getByText('二つ目の会話の発言')).toBeInTheDocument();
+  });
+
+  it('回答の生成中に、開いている会話を一覧で押しても、生成を止めずにチャットへ戻るだけ', async () => {
+    const server = threadsServer([thread('t1', '最初の質問')]);
+    const sse = controlledSse();
+    const { chatInits } = installFetch(() => sse.response, server.handler);
+    const { user } = setup(fakeAuth());
+    await user.click(await screen.findByTitle('最初の質問'));
+    await user.type(screen.getByRole('textbox', { name: 'メッセージ' }), '続きの質問');
+    await user.click(screen.getByRole('button', { name: '送信' }));
+    await screen.findByText('続きの質問');
+    await openKnowledge(user);
+
+    await user.click(screen.getByTitle('最初の質問'));
+
+    expect(screen.getByRole('textbox', { name: 'メッセージ' })).toBeVisible(); // チャットに戻っている
+    expect(chatInits()[0]?.signal?.aborted).toBe(false);
+    replyChunks({ thread_id: 't1' }).forEach(sse.push);
+    sse.finish();
+    expect(await screen.findByText(DEFAULT_REPLY)).toBeInTheDocument();
+    expect(screen.getByText('続きの質問')).toBeInTheDocument();
   });
 
   it('回答が届いたあと、新しい会話を一覧に反映する', async () => {
