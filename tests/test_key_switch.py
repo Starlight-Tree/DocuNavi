@@ -111,6 +111,18 @@ def test_after_a_switch_the_paid_key_goes_first_until_the_hold_ends():
     assert switch_call(free, paid, switch) == "free"
 
 
+def test_each_paid_success_during_the_hold_extends_it_and_is_counted():
+    clock = Clock()
+    switch = KeySwitch(60, clock=clock)
+    switch_call(Calls(RateLimited("429")), Calls("paid"), switch)
+    clock.now += 30
+    switch_call(Calls("free"), Calls("paid"), switch)
+    clock.now += 40  # 切り替えから 70 秒。最後に有料キーが成功してからは 40 秒
+    free = Calls("free")
+    assert switch_call(free, Calls("paid"), switch) == "paid"
+    assert (free.count, switch.paid_used) == (0, 3)
+
+
 def test_a_failing_paid_key_during_the_hold_ends_the_hold_and_tries_the_free_key():
     clock = Clock()
     switch = KeySwitch(60, clock=clock)

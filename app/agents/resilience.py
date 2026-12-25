@@ -793,10 +793,13 @@ async def call_with_key_switch(
     """
     if switch.use_paid():
         try:
-            return await paid()
+            result = await paid()
         except Exception as exc:
             logger.warning("%s: 有料キーが失敗しました（%s）。無料キーを試します", name, type(exc).__name__)
             switch.clear()
+        else:
+            switch.paid_ok()
+            return result
     try:
         result = await free()
     except Exception as exc:
