@@ -4,10 +4,9 @@
  */
 import { CLASSIFICATION_NAME_PATTERN } from './classifications';
 import { COLLECTION_NAME_PATTERN } from './collections';
-import { ChatApiError, MSG_BAD_BODY, endpoint, isRecord, readThreadsEndpoint } from './chat';
-import type { chatFetch } from './chat';
-
-type Fetcher = typeof chatFetch;
+import { ChatApiError, endpoint, isRecord, readThreadsEndpoint } from './chat';
+import { bad, getJson } from './json';
+import type { Fetcher } from './json';
 
 export interface ThreadSummary {
   threadId: string;
@@ -27,15 +26,12 @@ function parseThread(value: unknown): ThreadSummary | null {
 }
 
 export async function fetchThreads(fetcher: Fetcher, signal?: AbortSignal): Promise<ThreadSummary[]> {
-  const init: RequestInit = { headers: { Accept: 'application/json' } };
-  if (signal) init.signal = signal;
-  const response = await fetcher(readThreadsEndpoint('/threads'), init);
-  const body: unknown = await response.json().catch(() => null);
-  if (!isRecord(body) || !Array.isArray(body.threads)) throw new ChatApiError(response.status, MSG_BAD_BODY);
+  const [status, body] = await getJson(fetcher, readThreadsEndpoint('/threads'), signal);
+  if (!isRecord(body) || !Array.isArray(body.threads)) throw bad(status);
   const threads: ThreadSummary[] = [];
   for (const item of body.threads) {
     const parsed = parseThread(item);
-    if (!parsed) throw new ChatApiError(response.status, MSG_BAD_BODY);
+    if (!parsed) throw bad(status);
     threads.push(parsed);
   }
   return threads;
@@ -68,15 +64,12 @@ export async function fetchThreadMessages(
   threadId: string,
   signal?: AbortSignal,
 ): Promise<ThreadHistory> {
-  const init: RequestInit = { headers: { Accept: 'application/json' } };
-  if (signal) init.signal = signal;
-  const response = await fetcher(endpoint(`/threads/${encodeURIComponent(threadId)}/messages`), init);
-  const body: unknown = await response.json().catch(() => null);
-  if (!isRecord(body) || !Array.isArray(body.messages)) throw new ChatApiError(response.status, MSG_BAD_BODY);
+  const [status, body] = await getJson(fetcher, endpoint(`/threads/${encodeURIComponent(threadId)}/messages`), signal);
+  if (!isRecord(body) || !Array.isArray(body.messages)) throw bad(status);
   const messages: ThreadMessage[] = [];
   for (const item of body.messages) {
     if (!isRecord(item) || (item.role !== 'user' && item.role !== 'assistant') || typeof item.text !== 'string') {
-      throw new ChatApiError(response.status, MSG_BAD_BODY);
+      throw bad(status);
     }
     const message: ThreadMessage = { role: item.role, text: item.text };
     if (item.role === 'user' && typeof item.sent_at === 'string' && !Number.isNaN(Date.parse(item.sent_at))) {

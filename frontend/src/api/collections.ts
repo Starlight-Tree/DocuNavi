@@ -3,10 +3,9 @@
  * 認証のために、fetch は呼び出し側から受け取る（createAuthedFetch で包んだもの）。
  * 本文はサーバーの値なので信用せず、形を確かめる。形が違えば MSG_BAD_BODY。
  */
-import { ChatApiError, MSG_BAD_BODY, isRecord, readEndpoint } from './chat';
-import type { chatFetch } from './chat';
-
-type Fetcher = typeof chatFetch;
+import { isRecord, readEndpoint } from './chat';
+import { bad, getJson, isCount } from './json';
+import type { Fetcher } from './json';
 
 /** 資料グループの名前の形（DB の制約・API と同じ）。検索範囲として `POST /chat` の `collection` に渡す値。 */
 export const COLLECTION_NAME_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
@@ -32,8 +31,6 @@ export interface CollectionCatalog {
   collections: CollectionInfo[];
 }
 
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
-
 function parseCollection(value: unknown): CollectionInfo | null {
   if (!isRecord(value)) return null;
   const { name, label, description, sort_order: sortOrder, registered, document_count, ready_count } = value;
@@ -55,17 +52,14 @@ function parseCollection(value: unknown): CollectionInfo | null {
 }
 
 export async function fetchCollections(fetcher: Fetcher, signal?: AbortSignal): Promise<CollectionCatalog> {
-  const init: RequestInit = { headers: { Accept: 'application/json' } };
-  if (signal) init.signal = signal;
-  const response = await fetcher(readEndpoint('/collections'), init);
-  const body: unknown = await response.json().catch(() => null);
+  const [status, body] = await getJson(fetcher, readEndpoint('/collections'), signal);
   if (!isRecord(body) || typeof body.configured !== 'boolean' || !Array.isArray(body.collections)) {
-    throw new ChatApiError(response.status, MSG_BAD_BODY);
+    throw bad(status);
   }
   const collections: CollectionInfo[] = [];
   for (const item of body.collections) {
     const parsed = parseCollection(item);
-    if (!parsed) throw new ChatApiError(response.status, MSG_BAD_BODY);
+    if (!parsed) throw bad(status);
     collections.push(parsed);
   }
   return { configured: body.configured, collections };
