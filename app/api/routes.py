@@ -71,7 +71,7 @@ _DETAIL_SCOPE_CHANGED = (
 )
 # 検索対象（資料のグループ）の識別名。documents.collection と同じ形（db/migrations/0001_schema.sql）
 COLLECTION_PATTERN = r"^[A-Za-z0-9_-]{1,40}$"
-# 質問の対象（documents.target）の識別名。document_targets.name と同じ形（db/migrations/0001_schema.sql）
+# 質問の対象（documents.target）の識別名。document_targets.name と同じ形（db/migrations/0008_classification_name_check.sql）
 TARGET_PATTERN = r"^[a-z0-9][a-z0-9-]{0,39}$"
 _DETAIL_BOTH_SCOPES = "target と collection は同時に指定できません。"
 _DETAIL_DOCUMENTS_AND_SCOPE = "document_ids は target・collection と同時に指定できません。"
