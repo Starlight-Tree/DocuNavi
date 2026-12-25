@@ -282,14 +282,6 @@ def summarize_originals(checked: Sequence[tuple[Mapping[str, Any], Any]]) -> tup
     return lines, problems
 
 
-def verify_originals(documents: Sequence[Mapping[str, Any]], find: Any) -> tuple[list[str], int]:
-    """DB の資料ごとに、R2 に PDF が（名前とハッシュで）見つかるかを確かめる。(表示する行, 問題の件数) を返す。
-
-    `find` は `pdf_originals.find_original_in_r2` と同じ形（source, content_hash → 結果）。本番の `/documents/{id}/file` と同じ規則。
-    """
-    return summarize_originals(check_originals(documents, find))
-
-
 def record_originals(db: Any, checked: Sequence[tuple[Mapping[str, Any], Any]]) -> tuple[int, int]:
     """確かめた結果を、DB の `documents.original_verified_at` に書く。(記録した件数, 消した件数) を返す。
 

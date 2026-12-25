@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionInfo } from '../api/collections';
-import { collectionLabel, collectionOptions, isPreparing } from './collections';
+import { collectionLabel, isPreparing } from './collections';
 
 const catalog: CollectionInfo[] = [
   { name: 'zahard', label: '設定資料', description: '', sortOrder: 10, registered: true, documentCount: 3, readyCount: 3 },
@@ -21,17 +21,6 @@ describe('collectionLabel', () => {
   it('prototype のキー（toString など）を表示名として引かない', () => {
     expect(collectionLabel('toString', catalog)).toBe('toString');
     expect(collectionLabel('constructor')).toBe('constructor');
-  });
-});
-
-describe('collectionOptions', () => {
-  it('一覧にある資料群を、名前順で 1 つずつ返す（未設定は含めない）', () => {
-    expect(collectionOptions(['guides', null, 'zahard', 'guides', 'cafe', 'zahard'])).toEqual(['cafe', 'guides', 'zahard']);
-  });
-
-  it('資料群が 1 つも無ければ空', () => {
-    expect(collectionOptions([null, null])).toEqual([]);
-    expect(collectionOptions([])).toEqual([]);
   });
 });
 

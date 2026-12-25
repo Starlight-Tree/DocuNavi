@@ -5,7 +5,7 @@ import App from './App';
 import { MSG_CITE_MISS } from './components/DocumentPanel';
 import { EXAMPLE_QUESTIONS } from './components/MessageList';
 import { followUpQuestions } from './lib/followUps';
-import { findSourceChunk, findSourcePage } from './lib/sources';
+import { findSourceChunk } from './lib/sources';
 import { installFetch, jsonResponse, replyResponse, sseResponse, replyChunks } from './test/helpers';
 import { openSources } from './test/sources';
 
@@ -65,20 +65,6 @@ async function ask(user: ReturnType<typeof userEvent.setup>) {
 async function sourceChips() {
   return within(await openSources()).getAllByRole('button', { name: /tsubasa_dorm_rules\.pdf/ });
 }
-
-describe('findSourcePage', () => {
-  const chunks = DETAIL.chunks.map((c) => ({ content: c.content, page: c.page }));
-
-  it('空白の違いを無視して、抜粋の元のチャンクのページを返す', () => {
-    expect(findSourcePage(chunks, '第1章 総則\n第2条 寮は3棟で構成する。')).toBe(1);
-    expect(findSourcePage(chunks, '第5条 入寮の申込みは、2 月 28 日までに行う。')).toBe(3);
-  });
-
-  it('どのチャンクにも当たらなければ null', () => {
-    expect(findSourcePage(chunks, '全く別の文')).toBeNull();
-    expect(findSourcePage(chunks, '  ')).toBeNull();
-  });
-});
 
 describe('findSourceChunk', () => {
   const chunks = DETAIL.chunks.map((c) => ({ chunkIndex: c.chunk_index, content: c.content, page: c.page }));

@@ -477,19 +477,23 @@ def _ready_docs() -> list[dict]:
     ]
 
 
+def _verify(docs: list[dict]) -> tuple[list[str], int]:
+    return r2_store.summarize_originals(r2_store.check_originals(docs, pdf_originals.find_original_in_r2))
+
+
 def test_verify_uses_the_same_rule_as_the_file_endpoint(r2) -> None:
     docs = _ready_docs() + [
         {"id": 3, "source": "a.pdf", "content_hash": sha(b"other bytes")},  # 名前は有るが中身が違う
         {"id": 4, "source": "nowhere.pdf", "content_hash": sha(PDF_A)},  # 無い
     ]
-    lines, problems = r2_store.verify_originals(docs, pdf_originals.find_original_in_r2)
+    lines, problems = _verify(docs)
     assert [line.split()[0] for line in lines] == ["ok", "ok", "mismatch", "missing"]
     assert problems == 2
 
 
 def test_verify_reports_an_unreadable_store_as_unavailable(r2) -> None:
     r2.error = client_error("AccessDenied", 403)
-    lines, problems = r2_store.verify_originals(_ready_docs(), pdf_originals.find_original_in_r2)
+    lines, problems = _verify(_ready_docs())
     assert {line.split()[0] for line in lines} == {"unavailable"} and problems == 2
 
 
