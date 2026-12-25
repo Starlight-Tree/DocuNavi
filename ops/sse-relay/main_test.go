@@ -166,6 +166,44 @@ func TestRelayOnlyServesChatStream(t *testing.T) {
 	}
 }
 
+// 上流が 1xx（103 や、Expect に答える 100）を先に返しても、そのあとの最終のステータスと、SSE の ping が届く。
+func TestRelayKeepsTheFinalStatusAfterInformationalResponses(t *testing.T) {
+	for _, tc := range []struct{ name, expect string }{{"103", ""}, {"100-continue", "100-continue"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			relay := relayWithHeartbeat(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.expect == "" {
+					w.WriteHeader(http.StatusEarlyHints)
+				}
+				io.Copy(io.Discard, r.Body) // Expect があるときは、ここでサーバーが 100 を返す
+				if r.Header.Get("Authorization") == "" {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				sseHeaders(w)
+				w.(http.Flusher).Flush()
+				<-r.Context().Done()
+			}), false, 20*time.Millisecond)
+			hdr := map[string]string{}
+			if tc.expect != "" {
+				hdr["Expect"] = tc.expect
+			}
+			resp := post(t, relay.URL, strings.NewReader("{}"), hdr)
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("status = %d、期待 401", resp.StatusCode)
+			}
+
+			hdr["Authorization"] = "Bearer x"
+			resp = post(t, relay.URL, strings.NewReader("{}"), hdr)
+			defer resp.Body.Close()
+			line, err := bufio.NewReader(resp.Body).ReadString('\n')
+			if err != nil || !strings.HasPrefix(line, ": ping") {
+				t.Errorf("最初の行 = %q（%v）、期待 : ping", line, err)
+			}
+		})
+	}
+}
+
 // SSE の応答には X-Accel-Buffering: no が付く。SSE でない応答には付けない。
 func TestRelaySetsAccelBufferingOnlyForEventStream(t *testing.T) {
 	relay := relayTo(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

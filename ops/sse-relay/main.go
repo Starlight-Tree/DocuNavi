@@ -493,8 +493,12 @@ func (h *heartbeatWriter) writeHeaderLocked(code int) {
 	if h.started {
 		return
 	}
+	// 1xx（情報。101 を除く）は応答の始まりではない。流すだけにして、このあとの最終のステータスを待つ
+	if code >= 100 && code < 200 && code != http.StatusSwitchingProtocols {
+		h.w.WriteHeader(code)
+		return
+	}
 	h.started = true
-	// 1xx（情報）は本文の始まりではない。ここでは最終のステータスだけを扱う
 	sse := code == http.StatusOK && isEventStream(h.w.Header())
 	h.w.WriteHeader(code)
 	h.lastWrite = time.Now()
