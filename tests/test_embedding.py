@@ -351,13 +351,19 @@ def test_a_failure_in_a_concurrent_window_keeps_the_others_and_stops(monkeypatch
     assert store.count_pending() == 15  # 13 と 17〜30。次の実行はここから続ける
 
 
-def test_concurrency_keeps_the_call_cap_check_before_any_call(monkeypatch):
+def test_the_call_cap_is_kept_with_concurrency_and_reruns_finish_the_rest(monkeypatch):
+    # Vertex は 1 回 1 本なので、チャンクが --max-calls より多い資料は 1 回では終わらない。上限の分だけ進み、再実行で最後まで進む
     monkeypatch.setenv("EMBEDDING_USE_VERTEXAI", "true")
-    store, budget = FakeStore(20), ApiBudget(10)
-    embedder = NumberedEmbedder(budget)
-    report = embed_pending(store, embedder, budget, max_chunks=300, apply=True, concurrency=8)
-    assert embedder.sent == [] and budget.calls == 0 and store.done == {}
-    assert report.error and "上限" in report.error
+    store = FakeStore(25)
+    progress = []
+    for _ in range(3):
+        budget = ApiBudget(10)
+        embedder = NumberedEmbedder(budget)
+        report = embed_pending(store, embedder, budget, max_chunks=300, apply=True, concurrency=8)
+        assert len(embedder.sent) == report.calls == report.saved <= 10
+        progress.append((report.saved, report.error is None, store.count_pending()))
+    assert progress == [(10, False, 15), (10, False, 5), (5, True, 0)]
+    assert all(store.done[i][0] == float(i) for i in range(1, 26))
 
 
 def test_the_cli_sends_eight_at_a_time_on_vertex_unless_told_otherwise(monkeypatch):
@@ -383,12 +389,14 @@ def test_max_chunks_caps_the_selection():
     assert store.count_pending() == 60
 
 
-def test_a_plan_that_exceeds_the_call_cap_is_refused_before_any_call():
+def test_a_plan_that_exceeds_the_call_cap_sends_only_what_the_cap_allows():
     store, budget = FakeStore(100), ApiBudget(2)  # 100 件は 4 回要る
     embedder = FakeEmbedder(budget)
     report = embed_pending(store, embedder, budget, max_chunks=300, apply=True)
-    assert embedder.sent == [] and budget.calls == 0 and store.done == {}
-    assert report.error and "上限" in report.error
+    assert [len(batch) for batch in embedder.sent] == [BATCH_SIZE, BATCH_SIZE]
+    assert (report.calls_needed, report.calls, report.saved) == (4, 2, 2 * BATCH_SIZE)
+    assert store.count_pending() == 100 - 2 * BATCH_SIZE
+    assert report.error and "上限 2 回" in report.error  # 残りがあるので成功にはしない（キューの通知が retry される）
 
 
 def test_a_failure_keeps_earlier_batches_and_the_next_run_continues():

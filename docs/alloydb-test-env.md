@@ -54,7 +54,7 @@ API の `AUTH_BASE_URL`・`CORS_ORIGINS` は画面の origin、`AUTH_JWKS_URL` �
 - **`docunavi-gcp-psql`:** `postgres:18-alpine`、`PGPASSWORD` は Secret。`--args` は `-c` の重複を拒否するので、`sh -c 'psql … -c … -c …'` の 1 本に包みます。
 - **区切り:** `--args` はカンマ区切りです。引数にカンマ（SQL など）があれば、先頭で区切りを宣言します（`--args='^@^…@…'`。本文に `@` があれば `^#^`）。
 - **`-` で始まる値:** `--args -m,…` は別フラグと解釈されます。`--command=python '--args=-m,app.ingestion.embed,…'` と `=` 形式にします。
-- `docunavi-gcp-migrate` は `db/migrate.py --apply`。`docunavi-gcp-ingest` は `-m app.ingestion.embed --apply --max-calls N`、続けて `-m app.ingestion.suggest --apply`。**埋め込みは 1 件 1 回の呼び出しなので、`--max-calls` は件数以上に**（20 では止まった）。Vertex の 429 は途中で止まり、再実行で続きから入ります（原因は未確認）。
+- `docunavi-gcp-migrate` は `db/migrate.py --apply`。`docunavi-gcp-ingest` は `-m app.ingestion.embed --apply --max-calls N`、続けて `-m app.ingestion.suggest --apply`。**埋め込みは 1 件 1 回の呼び出しなので、1 回で終えるには `--max-calls` を件数以上に**（足りないときは上限の分だけ進み、再実行で続きから入る）。Vertex の 429 は途中で止まり、再実行で続きから入ります（原因は未確認）。
 
 ## 作り直す順序
 

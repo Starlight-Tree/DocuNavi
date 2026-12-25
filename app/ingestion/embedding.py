@@ -216,7 +216,8 @@ def embed_pending(
     """`concurrency` が 2 以上なら、1 回に 1 本しか送れない経路（Vertex AI）などで、その本数ずつ同時に送る。
 
     同時に送った組は、全部の結果を待ってから、成功した分を保存する（1 つでも失敗したら、その組を保存して止める。
-    次の実行は、まだ埋め込みの無い行から続ける）。呼び出しの上限は、送る前に確かめる（計画が超えるなら 1 回も送らない）。
+    次の実行は、まだ埋め込みの無い行から続ける）。呼び出しの上限は、送る前に確かめる。計画が上限を超えるなら、上限の分だけ送って保存し、
+    残りがあることを `error` で知らせる（CLI の終了コードは 1。次の実行は残りから続ける）。
     """
     pending = store.pending_embeddings(max_chunks)
     texts = [document_text(c.heading, c.content) for c in pending]
@@ -237,13 +238,11 @@ def embed_pending(
             f"入力が {MAX_INPUT_CHARS} 文字を超えるチャンクがあります（id: {too_long[:5]}）。送らずに止めました"
         )
         return report
-    if report.calls_needed > budget.max_calls:
-        report.error = (
-            f"必要な呼び出し {report.calls_needed} 回が上限 {budget.max_calls} 回を超えます（送らずに止めました）"
-        )
-        return report
     step = batch_size()
     slices = [slice(start, start + step) for start in range(0, len(pending), step)]
+    # 上限を超える分は送らず、次の実行に回す（全部を見送ると、チャンクが上限より多い資料は何度実行しても進まない）
+    over_cap = len(slices) > budget.max_calls
+    slices = slices[: budget.max_calls]
     workers = max(1, concurrency)
     pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
     try:
@@ -263,6 +262,11 @@ def embed_pending(
             if failure is not None:
                 report.error = str(failure)
                 break
+        if over_cap and report.error is None:
+            report.error = (
+                f"必要な呼び出し {report.calls_needed} 回のうち、上限 {budget.max_calls} 回まで送りました"
+                "（残りは、もう一度実行すると続きから送ります）"
+            )
     finally:
         if pool is not None:
             pool.shutdown()
