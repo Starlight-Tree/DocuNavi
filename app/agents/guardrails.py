@@ -181,18 +181,31 @@ def check_input(text: str) -> str | None:
     return None
 
 
+class _LeakDetector:
+    """`leaks_secret` の判定。secret の正規化と照合の下準備を最初の 1 回で済ませ、チャンクごとの検査で使い回す。"""
+
+    def __init__(self, secret: str, min_run: int) -> None:
+        self._target = _squash(_normalize(secret))
+        # secret が短いときは、その長さを閾値にする
+        self.threshold = min(min_run, len(self._target))
+        # SequenceMatcher は 2 番目の列（b）の下準備を持ち続けるので、変わらない secret を b に置く
+        self._matcher = SequenceMatcher(None, "", self._target, autojunk=False)
+
+    def leaks(self, text: str) -> bool:
+        reply = _squash(_normalize(text))
+        if not reply or not self._target:
+            return False
+        self._matcher.set_seq1(reply)
+        longest = self._matcher.find_longest_match(0, len(reply), 0, len(self._target))
+        return longest.size >= self.threshold
+
+
 def leaks_secret(text: str, secret: str, min_run: int = _LEAK_MIN_RUN) -> bool:
     """text が secret（SYSTEM_PROMPT）をほぼそのまま含んでいるか。
 
     空白や記号の違いを無視した最長共通部分文字列の長さで判定する。
     """
-    reply = _squash(_normalize(text))
-    target = _squash(_normalize(secret))
-    if not reply or not target:
-        return False
-    matcher = SequenceMatcher(None, reply, target, autojunk=False)
-    longest = matcher.find_longest_match(0, len(reply), 0, len(target))
-    return longest.size >= min(min_run, len(target))
+    return _LeakDetector(secret, min_run).leaks(text)
 
 
 def sanitize_output(text: str, secret: str) -> str:
@@ -225,17 +238,14 @@ class StreamingOutputGuard:
     """
 
     def __init__(self, secret: str, min_run: int = _LEAK_MIN_RUN) -> None:
-        self._secret = secret
-        self._min_run = min_run
-        target = _squash(_normalize(secret))
-        # leaks_secret と同じく、secret が短いときはその長さを閾値にする
-        self._hold = min(min_run, len(target)) + _STREAM_HOLD_MARGIN
+        self._detector = _LeakDetector(secret, min_run)
+        self._hold = self._detector.threshold + _STREAM_HOLD_MARGIN
         self._sent_tail = ""
         self._held = ""
         self.tripped = False
 
     def _leaks(self) -> bool:
-        return leaks_secret(self._sent_tail + self._held, self._secret, self._min_run)
+        return self._detector.leaks(self._sent_tail + self._held)
 
     def _trip(self) -> str:
         self.tripped = True
