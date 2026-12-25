@@ -17,7 +17,7 @@
 | 書き込み | `heartbeatWriter` | 本文が止まっている間の `: ping`。**イベントの途中には挟まない**。書き込みと Flush のたびに期限（定数 `defaultWriteStall` = 30 秒。フラグ・環境変数は無い）を付け、下流が読まずに詰まったら接続を切る（上流も取り消される。中継のバッファーは増やさない） |
 | 起動 | `main` | 待ち受け（HTTP/1.1 と h2c）、`ReadHeaderTimeout`。`WriteTimeout` は付けない |
 | ログ | `log.New(os.Stderr, "relay: ", …)` と `streamLimiter.logf` | **リクエストの本文・Authorization・質問文を出さない**。件数と原因の種類だけ。クライアントの切断（`context.Canceled`）はログに出さない |
-| テスト | `main_test.go`（35 件） | 偽の上流（`httptest`）で、流れ方・切断・ping・同時数の上限・CORS・設定・本文の上限・レート制限・即時の転送・詰まった下流を確かめる |
+| テスト | `main_test.go`（36 件） | 偽の上流（`httptest`）で、流れ方・切断・ping・同時数の上限・CORS・設定・本文の上限・レート制限・即時の転送・詰まった下流を確かめる |
 
 ## 守ること
 
@@ -28,9 +28,9 @@
 - **クライアントが切れたら上流も取り消す。** この伝播を壊さない（`TestRelayPropagatesClientDisconnect`、`TestRelayAcceptsH2CAndPropagatesCancel`）。
 - **CORS の許可は `CORS_ORIGINS` の完全一致だけ。** `*` を入れない（入れさせない検証がある）。`Allow-Credentials` を付けない。
 - **上限の 503 の `detail` は日本語の固定文。** 画面（`frontend/src/api/chat.ts` の `SERVER_DETAIL_STATUSES`）がそのまま見せる。文面や状態を変えるときは画面も確認する。
-- 本番の中継は、2026-11-09 から `bc3d297`（本文の上限・レート制限・書き込みの期限を含む。`SSE_RATE_LIMIT_TRUST_XFF=true` `SSE_RATE_LIMIT_TRUSTED_PROXIES=1`。README）。コードを変えても、**デプロイしない**。配備は承認を得て、ユーザーが実行する（戻しは README）。
-- `bench/` は、絞り込む前の中継（`GET /stream`）で測ったもの。いまの中継にはそのままでは使えない。
-- **Go の版は食い違っている（記録だけ。2026-11-09 に確認し、直していない）。** 開発コンテナ（`.devcontainer/Dockerfile` と `install-go.sh`）、`go.mod` 2 つは 1.26.10。`Dockerfile` 2 つ（中継と疑似の上流）は `golang:1.27.2`（2026-11-02〜03 に Dependabot が上げた。2026-11-01 にいったん 1.26.10 へ揃えた後）。CI は `go.mod` から読むので 1.26.10。本番の中継のイメージ（`bc3d297`）は 1.27.2 でビルドされており、テストは 1.26.10 で通した。揃えるときは、承認を得て、これらを一度に合わせる（開発コンテナのハッシュと再ビルドはホストの作業）。
+- コードを変えても、**デプロイしない**。配備は承認を得て、ユーザーが実行する。本番の版・環境変数・戻しは、README の「本番の状態」。
+- `bench/bench.py` と `bench/sse_upstream.py` は、絞り込む前の中継（`GET /stream`）で測ったもの。いまの中継にはそのままでは使えない。`bench/trial_load.py` は、いまの `POST /chat/stream` 用。
+- **Go の版は食い違っている（記録だけ。2026-12-26 に確認し、直していない）。** 開発コンテナ（`.devcontainer/Dockerfile` と `install-go.sh`）と、`go.mod` 3 つ（中継・疑似の上流・`ops/read-api`）は 1.26.10。CI は `go.mod` から読むので 1.26.10。`Dockerfile` は、中継と疑似の上流が `golang:1.27.4`、`ops/read-api` が `golang:1.27.3`（Dependabot が上げる）。2026-12-26 の本番の中継のイメージ（`6184c12`）は、そのコミットの `Dockerfile` では 1.27.4。揃えるときは、承認を得て、これらを一度に合わせる（開発コンテナのハッシュと再ビルドはホストの作業）。
 
 ## 疑似の上流（`ops/sse-fake-upstream/`）
 

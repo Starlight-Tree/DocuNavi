@@ -1,7 +1,7 @@
 # テスト用の架空資料（PDF）の一括生成
 
 資料の検索・回答を評価するための、**テスト用の架空資料**を大量に作る道具。本文は、配置したオープンモデルが書く。この道具は、
-生成の依頼を作り、結果を検証して、PDF と分類マニフェストにする。**アプリの検索対象ではない**（`evals/corpora/` には置かない。`storage/pdf/` へは、ローカルの画面で開くときに `synthetic-test/`〔Git 管理外〕へ写すだけ）。
+生成の依頼を作り、結果を検証して、PDF と分類マニフェストにする。**出力は、既定ではアプリの検索対象に入れない**（`evals/corpora/` には置かない。`storage/pdf/` へは、ローカルの画面で開くときに `synthetic-test/`〔Git 管理外〕へ写すだけ）。本番の割り当ては、下の「本番の検索との分離」。
 
 **状態（2026-12-26 に、手元の `out/`〔Git 管理外〕と Git の履歴で確認）:** 生成から PDF 化まで、一度通っている。
 
@@ -27,8 +27,8 @@ bibles/*.yaml ─ plan ─▶ prepare ─▶ requests/round-NN.jsonl ─▶ 【G
 
 ```bash
 python -m evals.synth plan                                  # 依頼票の計画。各対象 20 件（既存を含む。bible に `documents` があれば、その件数）。bible が 4 本だったとき（2026-11-04）は、新規 74 件
-python -m evals.synth prepare --sample-per-target 2         # 各対象 2 件の依頼（bible が 4 本だったときは 8 件）→ out/requests/round-01.jsonl
-python -m evals.synth.gpu_worker --engine fake --requests out/requests/round-01.jsonl \
+python -m evals.synth prepare --sample-per-target 2 --max-requests 24   # 各対象 2 件の依頼（bible が 12 本の今は 24 件。4 本だったときは 8 件）→ out/requests/round-01.jsonl
+python -m evals.synth.gpu_worker --engine fake --max-requests 24 --requests out/requests/round-01.jsonl \
     --out out/results/round-01.jsonl --meta out/results/round-01.meta.json   # 偽のエンジンで GPU ジョブの代わり
 python -m evals.synth ingest --sample-per-target 2 --round 1
 python -m evals.synth.make_fonts   # 1 回だけ: Noto Sans JP の Regular/Bold（静的な TTF）を fonts/ に作る（fonttools が要る。Git 管理外）
@@ -64,7 +64,7 @@ python -m evals.synth bench-report                       # 並べて、推奨の
 |---|---|---|
 | GPU の台数 | 1 台、1 タスク、`--parallelism=1`、`--max-retries=0` | ジョブの設定（`gpu/README.md`） |
 | 同時数 | `--max-num-seqs`（既定 4。4・8・16 を比較して決める） | `gpu_worker.py` |
-| 1 回のジョブの依頼数 | `--max-requests`（既定 16。超えたら何も生成せず止まる） | `gpu_worker.py` / `prepare --max-requests` |
+| 1 回のジョブの依頼数 | `--max-requests`。`prepare` は既定 8（超えた分は、その回の依頼に入れない）、GPU ジョブは既定 16（超えたら何も生成せず止まる） | `prepare`（`cli.py`） / `gpu_worker.py` |
 | 実行時間 | `--deadline-seconds`（既定 0 = 無効。正の値のときだけ、`--chunk-size` の切れ目で止まる。読み込みの時間も数える）と、ジョブの `--task-timeout`（GPU のジョブの最大 12 時間。無効にした今は、これだけが上限） | 両方 |
 | 再試行 | 1 つの資料の試行は `--max-attempts`（既定 2）まで。落ちた分だけ次の回へ。上限に達したら `failed` で止まり、`--retry-failed` を付けるまで作らない | `prepare` / `ingest` |
 | 費用 | `prepare --max-total-cost-usd`（累計。見積もりが収まる件数まで依頼を減らす）、逐次の `run` は `--max-docs --max-tokens --max-cost-usd`（fake 以外は 3 つとも必須）、連続の失敗で全体を止める | `batch.py` `budget.py` `pipeline.py` |
@@ -95,8 +95,9 @@ python -m evals.synth bench-report                       # 並べて、推奨の
 全 PDF のメタデータ（Subject・Keywords）に `DOCUNAVI-SYNTHETIC-TEST` を入れる（`render.py`。`verify` が確かめる）。
 ページの上の帯（「テスト用の架空資料」）は入れない（2026-11-18、ユーザーが決定。見た目で架空と分かり、帯の文が全ページの検索の文字に混ざるため）。
 
-## 本番の検索に混ざらない分離
+## 本番の検索との分離
 
+- **本番の割り当て（2026-11-09 の読み取り、証拠等級 A）:** `default` ロールに `synthetic-test` が付いていた（[decisions/0002](../../docs/decisions/0002-role-based-collection-access.md) の「追記（2026-11-20）」）。下の「どのロールにも付けない」とは違う。いまの割り当ては未確認。
 - 既定では、**本番に入れない。** 出力は `out/`（Git 管理外）。検索の評価は、ローカルの `db`（Postgres）か別の DB に入れて行う。
 - 入れる場合は、承認を取ってから: 専用の collection `synthetic-test`（マニフェストの `collection`）を作り、どのロールにも付けない
   （`ACCESS_MODE=enforce` では見えない）。ただし MCP は運用者向けに全資料を検索できるので、これだけでは混ざる。

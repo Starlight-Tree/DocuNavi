@@ -21,7 +21,7 @@ flowchart LR
 
 - `guard_input` が入力を拒否したときは、LLM もツールも呼ばずに END へ進みます。
 - 検索の進め方は `CHAT_RETRIEVAL_MODE` で決まります（[configuration.md](configuration.md) の「検索の進め方（1 回の LLM 呼び出し）」）。
-  既定の `direct`（本番の Cloud Run は未設定で、この既定が効く。2026-11-20、gcloud の読み取り、A）では、質問ごとに `retrieve` ノードが先に検索し、回答を作る LLM は 1 回だけ呼びます（上の図の `retrieve`。`CHAT_SMALLTALK_SKIP=on` のときの挨拶・お礼だけの発言は、`retrieve` を飛ばして `agent` へ進みます）。
+  既定の `direct`（本番の Cloud Run は未設定で、この既定が効く。2026-12-26、gcloud の読み取り、A）では、質問ごとに `retrieve` ノードが先に検索し、回答を作る LLM は 1 回だけ呼びます（上の図の `retrieve`。`CHAT_SMALLTALK_SKIP=on` のときの挨拶・お礼だけの発言は、`retrieve` を飛ばして `agent` へ進みます）。
   ただし、追質問で前の話題に頼るとき（会話の 2 回目以降で、挨拶・お礼でなく、質問が短い〔12 文字未満〕か「それ」「その」などの指示語を含むとき）だけは、`retrieve` の中で検索語を補う短い LLM 呼び出しが、別にもう 1 回入ります（`LLM_QUERY_REWRITE_TIMEOUT_SECONDS`〔既定 3 秒〕まで待ち、失敗・遅延のときは直前の質問を足した検索語にする。`app/agents/graph.py` の `search_query_for`、`app/agents/followup.py`）。
   `agent` は従来の経路で、LLM が検索の要否を決め、必要なら `tools` を呼んで、LLM を 2 回呼びます。`retrieve` ノードは `direct` のときだけグラフに入ります。モック LLM（キーが無いとき）は、資料を検索しないので `agent` です。
 - `agent` は Gemini（キーが無ければモック）を呼びます。ツール呼び出しがあれば `tools`（資料の検索）へ進み、結果を持って `agent` に戻ります（`direct` では、`retrieve` の結果を受けた最初の呼び出しで回答し、結果で足りないときだけ `search_documents` を呼び直します）。
@@ -68,7 +68,7 @@ flowchart LR
 - 取り込みの後（`sync`・`queue_worker`）にも、`--if-enabled` つきで呼ばれます。環境変数 `SUGGEST_ENABLED=true` のときだけ動き、1 回の上限は 10 資料・10 回・300 秒、24 時間で 30 資料です。
 - 失敗は `documents.suggestions_failure` に残します（列は `db/migrations/0005_suggestion_failures.sql`）。資料の側の失敗は 1 時間・6 時間待って 3 回で諦め、API 全体の障害は実行を止めます。
 - PDF が入れ替わって再生成を待つ質問は、検索の SQL が隠します（`SUGGESTED_QUESTIONS_SQL`）。
-- **本番:** 2026-11-17 に、全 80 資料の質問を作成済みです。取り込み Job 2 本（`docunavi-ingest-sync`・`docunavi-ingest-queue`）は `SUGGEST_ENABLED=true` です（2026-11-18 と 2026-11-20、gcloud の読み取り、A）。`docunavi-ingest-sync` の定期実行は、2026-12-06・12-13・12-20 に成功しています（2026-12-26 に読み取りで確認、A）。**未確認:** Job 経由で質問が作られたか。
+- **本番:** 2026-11-17 に、全 80 資料の質問を作成済みです。取り込み Job 2 本（`docunavi-ingest-sync`・`docunavi-ingest-queue`）は `SUGGEST_ENABLED=true` です（2026-11-18・2026-11-20・2026-12-26、gcloud の読み取り、A）。`docunavi-ingest-sync` の定期実行は、2026-12-06・12-13・12-20 に成功しています（2026-12-26 に読み取りで確認、A）。**未確認:** Job 経由で質問が作られたか。
 
 ### 資料の版（`revisions.csv`）
 
@@ -96,8 +96,8 @@ flowchart LR
 本番環境（Cloud Run + Cloudflare Workers〔画面・認証〕+ Cloudflare R2 + Prisma Postgres + Gemini）およびローカル開発環境の構成と通信経路です。いま本番で動いている版は、[deploy.md](deploy.md) の「本番のいま」にあります。
 **2026-11-08 から、本番のデータ（資料・チャンク・埋め込み・会話履歴・認証）は、Prisma Postgres（Free・東京。pgvector で検索）に置く。** FastAPI・MCP・取り込み／履歴削除の Job は `DATABASE_URL` で直接つなぐ。認証は、Worker `docunavi-api`（Better Auth）が Hyperdrive 経由で同じ Postgres を使う。
 バックアップは、R2 への週 1 回の `pg_dump` です（[pg-backup.md](pg-backup.md)）。
-本番の Cloud Run には `GOOGLE_GENAI_USE_VERTEXAI` の設定が無く（2026-10-31 と 2026-11-20 に確認。2026-11-20 は gcloud の読み取り、A。いまの版では未確認）、回答を作る LLM は API キーの経路です。
-一方、埋め込みは、API（2026-12-26）と取り込み Job 2 本（2026-11-20）の環境変数に `EMBEDDING_USE_VERTEXAI=true` があり（gcloud の読み取り、A）、Vertex AI（ADC）を呼ぶ設定です。実際に Vertex AI で動いているか（Cloud Run のサービスアカウントの権限）は未確認です（[configuration.md](configuration.md) の「埋め込みを Vertex AI で呼ぶ」）。
+本番の Cloud Run には `GOOGLE_GENAI_USE_VERTEXAI` の設定が無く（2026-12-26、gcloud の読み取り、A。2026-10-31 と 2026-11-20 の確認でも同じ）、回答を作る LLM は API キーの経路です。
+一方、埋め込みは、API と取り込み Job 2 本の環境変数に `EMBEDDING_USE_VERTEXAI=true` があり（2026-12-26、gcloud の読み取り、A）、Vertex AI（ADC）を呼ぶ設定です。実際に Vertex AI で動いているか（Cloud Run のサービスアカウントの権限）は未確認です（[configuration.md](configuration.md) の「埋め込みを Vertex AI で呼ぶ」）。
 ローカルの実 API の確認は、無料の Gemini Developer キーだけで行います（2026-11-15 の決定。[.claude/rules/dev-environment.md](../.claude/rules/dev-environment.md)）。LiteLLM などの LLM ゲートウェイは通っていません
 （LiteLLM gateway is removed and no longer used.）。Gemini CLI is not part of the docunavi runtime。
 
@@ -249,7 +249,7 @@ sequenceDiagram
 - **信頼の境界。** バックエンドが信じるのは、検証に通ったトークンの `sub` だけです。クライアントが送る `thread_id` や、画面の状態は信じません。
 - **秘密と公開の区別。** 画面に渡すのは認証の有効化フラグと認証のオリジンだけです（公開してよい値）。Gemini のキーと DB の接続文字列は、バックエンドの環境変数にだけあります。
 - **401 のとき。** 画面は、トークンの更新を 1 回試し、だめならログインを促す固定の文を出します。ログイン前の画面（`?tab=documents` など）は、ログイン後に元へ戻ります。
-- **確認の状況。** Better Auth での確認は、2026-11-08 の本番の移行時のもので、この文書では独立に確かめていません。
+- **確認の状況。** Better Auth での確認は、2026-11-08 の本番の移行時のもので、この文書では独立に確かめていません。2026-12-25 の作業の記録でも、本番の画面でログインが動きました（`6184c12` の前の版。[deploy.md](deploy.md) の「本番のいま」）。
 
 ## 画面はどう配信されるか
 

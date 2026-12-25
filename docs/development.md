@@ -29,7 +29,7 @@
 - **`workers/api/.dev.vars`**（Git 管理外）は手で書きません。正本は Infisical の `docunavi-local`（環境 `dev`、パス `/`）で、`start`（または `vars`）が、開発コンテナのマシン ID（`~/.infisical/identity`。このプロジェクトの Viewer＝読み取り専用）で取り（無い・失敗したときだけ、ログイン済みのユーザーの権限に戻る）、権限 600 で作り直します（取れないときは理由を出して止まる）。
   キーは 6 つ: `BETTER_AUTH_SECRET` `BETTER_AUTH_URL`（`http://localhost:3000`） `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` `TEST_LOGIN_EMAIL` `TEST_LOGIN_TOKEN`（ランダム 32 文字以上）。
 - **`jwks` の暗号鍵:** Better Auth の署名鍵は `BETTER_AUTH_SECRET` で暗号化して `jwks` に保存されます。DB に別の秘密で暗号化された行が残っていると、`/api/auth/token` が 500（Worker のログに `Failed to decrypt private key`）になります。その DB の `jwks` の行を消す（次のトークン発行で作り直される）か、別の DB を使います。
-- **ホストのブラウザーで会話の履歴を見る手順**（画面のログインは Google だけなので、テスト用ログインの Cookie を手で入れる）:
+- **ホストのブラウザーで会話の履歴を見る手順:** ふだんは、画面から Google でログインします。Cookie を手で入れるのは、履歴や資料の一覧が出なかったときだけです（[dev-environment.md](../.claude/rules/dev-environment.md)）。次は、テスト用ログインの Cookie を入れる手順です（画面のログインは Google だけなので、手で入れる）:
   1. 開発コンテナで `scripts/dev-local.sh start`、続けて `login`。
   2. `scripts/dev-local.sh cookie` で値を出してコピーする（値はチャット・ファイル・コミットに出さない）。
   3. ホストのブラウザーで `http://localhost:3000` を開き、DevTools の Application → Cookies に、名前 `better-auth.session_token`、値は 2 のもの、Path `/`、HttpOnly で追加する。
@@ -97,7 +97,11 @@
 | `INFISICAL_PROJECT_ID_DEV` | 開発用（Secret の原本） | `workers/api/test-login.sh`、`scripts/prod_check.sh`、`scripts/prod_membership_check.sh`、`infisical sm run --projectId …` のコマンド例 |
 | `INFISICAL_PROJECT_ID_PROD` | `docunavi-prod` | `scripts/prod_run.sh`、`scripts/prod_check.sh`、`scripts/prod_membership_check.sh` |
 
-値は、Git 管理外の `.dev-local/infisical-ids.env`（権限 600。`INFISICAL_PROJECT_ID_LOCAL=…` の形で 3 行）に書くか、環境変数で渡します。スクリプトは、環境変数が空のときだけこのファイルを読み、どちらも無ければ案内を出して止まります。
+値は、Git 管理外の `.dev-local/infisical-ids.env`（権限 600。`INFISICAL_PROJECT_ID_LOCAL=…` の形で 3 行）に書きます。読み方は、スクリプトで違います。
+
+- `scripts/dev-local.sh`・`workers/api/test-login.sh`: 環境変数が空のときだけ、このファイルを読む。どちらも無ければ、案内を出して止まる。
+- `scripts/prod_run.sh`・`scripts/prod_check.sh`・`scripts/prod_membership_check.sh`: いつもこのファイルを読む（環境変数より、ファイルの値が優先）。
+
 Infisical CLI がプロジェクトを選ぶ `.infisical.yaml` も Git 管理外です。`.infisical.yaml.example` をコピーして `<PROJECT_ID>` を直すか、`infisical init` で作ります。
 コマンド例は、`set -a; . .dev-local/infisical-ids.env; set +a` で読み込んでから実行します。
 

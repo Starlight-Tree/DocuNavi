@@ -38,7 +38,7 @@
   "reply": "…",
   "thread_id": "…",
   "context": "[1] ザーハード1.pdf\n…",
-  "mode": "mock",
+  "mode": "gemini",
   "collection": null,
   "target": null,
   "hit_count": 2
@@ -107,6 +107,7 @@
 | 500 | API キー・モデル設定の誤り、想定外の例外 |
 | 502 | その他の LLM 呼び出し失敗 |
 | 503 | 会話履歴の保存先（Postgres）に接続できない（`DATABASE_URL` を設定したときだけ）、または資料の検索（質問の埋め込み・pgvector の検索）に失敗した（「資料の検索に失敗しました。…」。別の検索経路には戻らない） |
+| 503（停止中） | サーバーの停止（SIGTERM）で、進行中の応答を打ち切った。`サーバーを入れ替えています。少し待ってから、もう一度お試しください。`。`Retry-After: 5` 付き |
 
 クライアントが切断した場合は、LLM 呼び出しを取り消して何も返しません（ステータスはクライアントに届かないため、上の表にはありません）。
 
@@ -187,7 +188,7 @@ data: [DONE]
 
 `error` チャンクは `errorText` しか運べない（AI SDK のクライアントも、これだけを読む）ので、`/chat` が HTTP で返す 429・504・503・502・500 のステータスと
 `Retry-After` は、`error` の直前の **`data-failure`**（`transient: true`）で伝えます。`data` は `{"status": 429, "retryAfterSeconds": 12}`
-（`retryAfterSeconds` は 429 で待ち時間が分かるときだけ）。画面は、これを HTTP のときと同じ案内（「約 12 秒待ってから…」）に使います。
+（`retryAfterSeconds` は、429 で待ち時間が分かるときと、停止中の 503〔`5`〕だけ）。画面は、これを HTTP のときと同じ案内（「約 12 秒待ってから…」）に使います。
 
 クライアントが切断した場合は、LLM 呼び出しを取り消して何も返しません（`/chat` と同じ。[configuration.md](configuration.md) の「クライアントの切断」）。
 

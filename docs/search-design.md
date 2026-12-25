@@ -7,7 +7,7 @@ BM25 の経路と、`SEARCH_BACKEND` の切り替えは、なくしました。�
 
 ## 現状（2026-11-18 にコードで確認）
 
-本番の設定は、3 つのフラグの環境変数が無いことだけ確かめた（2026-11-20。下の箇条書きの 1 つ目）。
+本番の設定で確かめたのは、3 つのフラグの環境変数が無いことと、`SEARCH_CORPUS_TTL_SECONDS` が 600 であること（2026-11-20。下の箇条書きの 1 つ目）。
 
 入口は `app/search/pipeline.py`（`app/agents/tools.py` の `search_documents` が呼ぶ）。**ベクトル検索は常に走り**、次の 3 段を環境変数で重ねます。**3 つとも、コードの既定は on** です（`Flags.from_env`）。
 
@@ -18,7 +18,7 @@ BM25 の経路と、`SEARCH_BACKEND` の切り替えは、なくしました。�
 | GraphRAG | `SEARCH_GRAPH`（on） | 上位のチャンクが「第N条」と参照する先のチャンクを、追加の文脈に加える（`app/search/graph.py`。追加は `SEARCH_GRAPH_MAX_EXTRA`（1）件まで） |
 
 - ほかの変数: `SEARCH_CANDIDATES`（20。1〜100）、`SEARCH_GRAPH_MAX_EXTRA`（1。0〜3）、`SEARCH_CORPUS_TTL_SECONDS`（60。0〜3600）。範囲外・数でない値は黙って既定に戻さず、503 の固定文にする。表は [configuration.md](configuration.md)。
-  これらの既定は `app/search/pipeline.py` の `Flags.from_env` が持つ。`.env.example` には `SEARCH_*` を載せていない（コードの既定のまま。2026-11-20 に、コードと `.env.example` で確認）。本番の配信中のリビジョンには、`SEARCH_HYBRID` `SEARCH_RERANK` `SEARCH_GRAPH` の環境変数が無い（2026-11-20、gcloud の読み取り、A。[configuration.md](configuration.md)）。`SEARCH_CANDIDATES` などほかの `SEARCH_*` の本番の設定と、そのイメージのコードの既定が現行と同じかは未確認。
+  これらの既定は `app/search/pipeline.py` の `Flags.from_env` が持つ。`.env.example` には `SEARCH_*` を載せていない（コードの既定のまま。2026-11-20 に、コードと `.env.example` で確認）。本番の配信中のリビジョンには、`SEARCH_HYBRID` `SEARCH_RERANK` `SEARCH_GRAPH` の環境変数が無い（2026-11-20、gcloud の読み取り、A。[configuration.md](configuration.md)）。`SEARCH_CORPUS_TTL_SECONDS` は本番で 600（2026-11-20、A）。`SEARCH_CANDIDATES` などの本番の設定と、そのイメージのコードの既定が現行と同じかは未確認。
 - 3 つとも off なら、ベクトル検索だけの経路（`search_vector.search`）をそのまま呼ぶ。MCP（`ops/mcp_search/`）は、いまもこのベクトル検索だけを呼ぶ（ハイブリッド・リランカー・GraphRAG は通らない）。
 - チャットの検索の進め方は、2026-11-05 から `CHAT_RETRIEVAL_MODE=direct`（コードの既定。`a9747bc`）で、質問ごとにアプリが先に検索する（検索語は質問そのまま。追質問だけ補完した語。結果で答えられないときだけ、LLM が検索し直せる。1 回の質問の検索は `LLM_MAX_SEARCHES`（2）回まで。[configuration.md](configuration.md) の「検索の進め方」）。下の 2026-10-19 の、LLM を通した測定（切れた 4 問・言い換え再検索）は、LLM が検索語を作る従来の経路（`agent`）のもの。2026-11-01 の構成の比較は、質問文そのままを検索語にしている（`evals/results/pipeline_compare.json`）。
 - キーワードで拾うのは、ベクトル側の候補の並べ替えと、型番・版番号・コードが質問と本文に同じ形で出るチャンクだけ。ベクトルの下限（0.65）を越えていない語だけの一致は返さない（「資料にない質問」を LLM が断る前提を崩さないため）。

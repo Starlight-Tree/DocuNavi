@@ -18,7 +18,7 @@
 ## 0. 先に断っておくこと
 
 - **性能・安定性の根拠はまだ薄い。** Go の中継について測ったのは、疑似 SSE の 1 台・ループバック（証拠等級 A、各 1 回）、Cloud Run の試験用サービスでの疑似の上流の 100 本（A、各 1 回。§8）、本番での 1 回ずつの疎通・切断の確認と、2026-11-09 の配備後のログの確認（記録は README・ADR 0005）だけ。
-  「Go の方が速い」「Go にすれば安定する」とは**言えない**。この計画が Go を置く理由は、(a) 長い接続・並行処理・小さな運用ツールという用途に Go が向くという一般的な設計判断（証拠等級 C）と、
+  中継について「Go の方が速い」「Go にすれば安定する」とは**言えない**。読み取り API は、ローカルでは Go の方が速い（`/documents` の直列 p50 が 0.87 → 0.31 ms。[decisions/0017](decisions/0017-go-read-api-for-speed.md)、2026-11-26、A）。本番では測っていない。この計画が Go を置く理由は、(a) 長い接続・並行処理・小さな運用ツールという用途に Go が向くという一般的な設計判断（証拠等級 C）と、
   (b) 利用者が決めた、学習と将来の接続数増加への備え、の 2 つ。製品として今すぐ必要になった、という根拠ではない。
 - [target-architecture.md](target-architecture.md) の「採用条件」（同時 SSE 数が測った容量を超える、など）は、**製品の必要から採用する場合**の基準で、今はどれも満たしていない。
   同文書の「目的」と「採用条件」の注記のとおり、**学習のために利用者が決めたときは、満たさなくても採用できる**。この計画はその枠で動く。条件を満たしたとは書かない。
@@ -32,7 +32,7 @@
 flowchart LR
     browser["ブラウザー"]
     web["Cloudflare Worker<br/>docunavi（Next.js）"]
-    relay["Cloud Run: docunavi-sse-relay<br/>Go（main.go 662 行）<br/>POST /chat/stream だけ"]
+    relay["Cloud Run: docunavi-sse-relay<br/>Go（main.go）<br/>POST /chat/stream だけ"]
     api["Cloud Run: docunavi<br/>FastAPI + LangGraph（h2c, hypercorn）"]
     pg[("Prisma Postgres<br/>+ pgvector")]
     authsb["Worker docunavi-api<br/>Better Auth（JWKS）"]
@@ -74,31 +74,31 @@ flowchart LR
 | Secret の参照 | `gemini-api-key` `gemini-api-key-paid` `database-url` と、ボリューム `/secrets/r2` | なし |
 | 最小台数 | 0 | 未設定（0 と思われる。未確認） |
 
-- コードの量（行数。2026-11-20 に `wc -l`）: `app/` 約 13,400 行（Python。`app/**/*.py` の合計）、`ops/sse-relay/main.go` 662 行 + テスト 1,315 行（35 件）。テストは `tests/` に pytest 多数。Go のテストは `go test` で、CI の `go` ジョブが `ops/sse-relay`・`ops/sse-fake-upstream`・`ops/read-api` の `go vet` と `go test -race -count=1` を実行する（`8312874`、2026-11-01。`ops/read-api` は `6605fef`、2026-11-25）。
+- コードの量（2026-12-26 に `wc -l`）: `app/` 約 13,800 行（Python。`app/**/*.py` の合計）、`ops/sse-relay/main.go` 666 行 + テスト 1,353 行（36 件）。ファイルごとの行数は、変わりやすいので §2 の表には書かない。テストは `tests/` に pytest 多数。Go のテストは `go test` で、CI の `go` ジョブが `ops/sse-relay`・`ops/sse-fake-upstream`・`ops/read-api` の `go vet` と `go test -race -count=1` を実行する（`8312874`、2026-11-01。`ops/read-api` は `6605fef`、2026-11-25）。
 - 取り込みの Job の頻度（図には書かない）: 2026-10-26 の記録（[r2-ingest-design.md](r2-ingest-design.md)）は、`docunavi-ingest-sync` が毎時、`docunavi-ingest-queue` は Scheduler が 5 分おき。2026-12-26 の時点では、同期が週 1 回（日曜 00:00 JST）で、`docunavi-ingest-queue-every-5min` は一時停止（[deploy.md](deploy.md) の「本番のいま」）。
 
 ## 2. 役割ごとの分解
 
-「外部」は外へ出る通信、「DB」は触る表、「Secret」は実行時に要る秘密。テスト件数は `def test_` の数（同じ語を含むファイルの合計。おおよその目安）。行数は 2026-11-20 に `wc -l` で数え直した（`app/` は並行する修正で数行ずれうる）。テスト件数は、数え直した行（認証・履歴の保守・突き合わせ・Queue・MCP と中継）だけ同日の数で、「約」の行は 2026-10-25 の数のまま。
+「外部」は外へ出る通信、「DB」は触る表、「Secret」は実行時に要る秘密。テスト件数は `def test_` の数（同じ語を含むファイルの合計。おおよその目安）。中継は 2026-12-26、認証・履歴の保守・突き合わせ・Queue・MCP は 2026-11-20 に数え直した。「約」の行は 2026-10-25 の数のまま。
 
 | # | 役割 | 実装 | 外部 | DB | Secret | テスト | 配備 |
 |---|---|---|---|---|---|---|---|
-| 1 | SSE の入口（中継） | `ops/sse-relay/main.go` 662 行（Go。同時数の上限・本文の上限・レート制限・書き込みの期限を含む） | 上流の API（h2c） | なし | なし（環境変数だけ） | Go 単体（`main_test.go` 35 件） | Cloud Run `docunavi-sse-relay` |
-| 2 | `/chat` `/chat/stream` の処理 | `app/api/routes.py` 721 行（入力検証、切断の監視、エラーの分類）、`app/api/ui_stream.py` 150 行（AI SDK の UI message stream への変換） | Gemini | チェックポイント | 2 の API と同じ | 約 60（`test_chat*`）+ `test_hedged_stream` ほか | Cloud Run `docunavi` |
-| 3 | 回答の生成（グラフ） | `app/agents/graph.py` 633、`llm.py` 356、`prompts.py` 58（2026-12-11 に `graph.py` から分けた。この 3 つの行数も同日）、`resilience.py` 874（ヘッジ・フォールバック・有料キー切り替え）、`tools.py` | Gemini（langchain-google-genai） | チェックポイント | Gemini キー（無料・有料） | `test_llm*` 約 130、`test_key_switch` 27 ほか | 同上 |
-| 4 | ガードレール | `app/agents/guardrails.py` 270（ルールベース。ストリーミング用の `StreamingOutputGuard` を含む） | なし | なし | なし | 約 30 | 同上 |
-| 5 | 認証 | `app/auth.py` 299（JWKS の取得・キャッシュ、ES256/RS256 の検証、`sub` から履歴のキー） | Better Auth の JWKS | なし | なし（公開鍵） | 40 | 同上 |
-| 6 | 会話履歴・会話の一覧 | `app/history.py` 86、`app/api/threads.py` 362（LangGraph の Postgres チェックポインタ） | なし | `checkpoints` 系（LangGraph が作る表） | `database-url` | 約 60 | 同上 |
-| 7 | 履歴の保守 CLI | `app/history_admin.py` 106（SQL のみ。LangGraph を読み込まない） | なし | `checkpoints` 系 | `database-url` | 9 | Cloud Run Job `docunavi-history-cleanup` |
-| 8 | 資料の検索 | `app/search/` 1,086 行（うち `vector.py` 344 が、質問の埋め込み → pgvector。構成は [search-design.md](search-design.md)） | Gemini（埋め込み） | `chunks` | Gemini キー、`database-url` | 約 30 | Cloud Run `docunavi` |
-| 9 | 資料の一覧・原本 | `app/api/documents.py` 336、`app/pdf_originals.py` 187、`app/r2_store.py` 357 | R2（S3 互換。boto3） | `documents` `chunks` | `database-url`、`r2-app-read` | 約 17 + R2 約 100 | Cloud Run `docunavi` |
-| 10 | 条文の関係図（実験） | `app/api/graph.py` 192、`app/relations/` 約 430 | R2 / 原本 PDF | `documents` | 同上 | 約 40 | Cloud Run `docunavi` |
-| 11 | PDF の取り込み | `app/ingestion/pdf_parser.py` 301（pypdf）、`chunker.py` 439、`service.py`、`repository.py` | なし | `documents` `chunks` | `database-url` | 約 130 | Job（下の 13） |
-| 12 | 埋め込みの生成と保存 | `app/ingestion/embedding.py` 369、`embed.py` 126 | Gemini（埋め込み、課金あり） | `chunks` | Gemini キー、`database-url` | 約 30 | Job |
-| 13 | 取り込みの制御（定期の突き合わせ） | `app/ingestion/sync.py` 145（資料群を巡り、取り込み → 埋め込みの順に呼ぶ。終了コードの判断） | R2 | 11・12 経由 | `database-url` `gemini-api-key` `r2-app-read` | 19 | Cloud Run Job `docunavi-ingest-sync` |
-| 14 | 取り込みの制御（Queue） | `app/ingestion/queue_worker.py` 432（Queue から pull、メッセージの検査、ack/retry の判断） | Cloudflare Queues の REST、R2 | 11・12 経由 | 上の 3 つ + `ingest-queue-token` | 39 関数（展開後 70 件） | Cloud Run Job `docunavi-ingest-queue`（2026-10-26 に配備。Scheduler は一時停止） |
-| 15 | 運用の Job | `ops/r2_key_issuer`（671 行）、`ops/r2_wire`（429 行）、`ops/budget_guard`（72 行） | Cloudflare / Cloud Run / Billing の API | なし | 各々 | `test_r2_key_issuer` `test_r2_wire` `test_budget_guard` | Cloud Run Job、Cloud Run functions |
-| 16 | 検索の MCP サーバー | `ops/mcp_search/main.py` 133（`app.search.vector` を使う） | Gemini | `chunks`（読み取り専用ロール） | `database-url-readonly` `gemini-api-key` | 13 | Cloud Run `docunavi-mcp`（非公開） |
+| 1 | SSE の入口（中継） | `ops/sse-relay/main.go`（Go。同時数の上限・本文の上限・レート制限・書き込みの期限を含む） | 上流の API（h2c） | なし | なし（環境変数だけ） | Go 単体（`main_test.go` 36 件） | Cloud Run `docunavi-sse-relay` |
+| 2 | `/chat` `/chat/stream` の処理 | `app/api/routes.py`（入力検証、切断の監視、エラーの分類）、`app/api/ui_stream.py`（AI SDK の UI message stream への変換） | Gemini | チェックポイント | 2 の API と同じ | 約 60（`test_chat*`）+ `test_hedged_stream` ほか | Cloud Run `docunavi` |
+| 3 | 回答の生成（グラフ） | `app/agents/graph.py`、`llm.py`、`prompts.py`（2026-12-11 に `graph.py` から分けた）、`resilience.py`（ヘッジ・フォールバック・有料キー切り替え）、`tools.py` | Gemini（langchain-google-genai） | チェックポイント | Gemini キー（無料・有料） | `test_llm*` 約 130、`test_key_switch` 27 ほか | 同上 |
+| 4 | ガードレール | `app/agents/guardrails.py`（ルールベース。ストリーミング用の `StreamingOutputGuard` を含む） | なし | なし | なし | 約 30 | 同上 |
+| 5 | 認証 | `app/auth.py`（JWKS の取得・キャッシュ、ES256/RS256 の検証、`sub` から履歴のキー） | Better Auth の JWKS | なし | なし（公開鍵） | 40 | 同上 |
+| 6 | 会話履歴・会話の一覧 | `app/history.py`、`app/api/threads.py`（LangGraph の Postgres チェックポインタ） | なし | `checkpoints` 系（LangGraph が作る表） | `database-url` | 約 60 | 同上 |
+| 7 | 履歴の保守 CLI | `app/history_admin.py`（SQL のみ。LangGraph を読み込まない） | なし | `checkpoints` 系 | `database-url` | 9 | Cloud Run Job `docunavi-history-cleanup` |
+| 8 | 資料の検索 | `app/search/`（`vector.py` が、質問の埋め込み → pgvector。構成は [search-design.md](search-design.md)） | Gemini（埋め込み） | `chunks` | Gemini キー、`database-url` | 約 30 | Cloud Run `docunavi` |
+| 9 | 資料の一覧・原本 | `app/api/documents.py`、`app/pdf_originals.py`、`app/r2_store.py` | R2（S3 互換。boto3） | `documents` `chunks` | `database-url`、`r2-app-read` | 約 17 + R2 約 100 | Cloud Run `docunavi` |
+| 10 | 条文の関係図（実験） | `app/api/graph.py`、`app/relations/` | R2 / 原本 PDF | `documents` | 同上 | 約 40 | Cloud Run `docunavi` |
+| 11 | PDF の取り込み | `app/ingestion/pdf_parser.py`（pypdf）、`chunker.py`、`service.py`、`repository.py` | なし | `documents` `chunks` | `database-url` | 約 130 | Job（下の 13） |
+| 12 | 埋め込みの生成と保存 | `app/ingestion/embedding.py`、`embed.py` | Gemini（埋め込み、課金あり） | `chunks` | Gemini キー、`database-url` | 約 30 | Job |
+| 13 | 取り込みの制御（定期の突き合わせ） | `app/ingestion/sync.py`（資料群を巡り、取り込み → 埋め込みの順に呼ぶ。終了コードの判断） | R2 | 11・12 経由 | `database-url` `gemini-api-key` `r2-app-read` | 19 | Cloud Run Job `docunavi-ingest-sync` |
+| 14 | 取り込みの制御（Queue） | `app/ingestion/queue_worker.py`（Queue から pull、メッセージの検査、ack/retry の判断） | Cloudflare Queues の REST、R2 | 11・12 経由 | 上の 3 つ + `ingest-queue-token` | 39 関数（展開後 70 件） | Cloud Run Job `docunavi-ingest-queue`（2026-10-26 に配備。Scheduler は一時停止） |
+| 15 | 運用の Job | `ops/r2_key_issuer`、`ops/r2_wire`、`ops/budget_guard` | Cloudflare / Cloud Run / Billing の API | なし | 各々 | `test_r2_key_issuer` `test_r2_wire` `test_budget_guard` | Cloud Run Job、Cloud Run functions |
+| 16 | 検索の MCP サーバー | `ops/mcp_search/main.py`（`app.search.vector` を使う） | Gemini | `chunks`（読み取り専用ロール） | `database-url-readonly` `gemini-api-key` | 13 | Cloud Run `docunavi-mcp`（非公開） |
 | 17 | 画面 | `frontend/`（Next.js） | API | なし | 公開用の値のみ | 単体 + E2E | Cloudflare Worker |
 
 Job のイメージの履歴（いまの値は [deploy.md](deploy.md) の「本番のいま」）:
@@ -233,7 +233,11 @@ Job のイメージの履歴（いまの値は [deploy.md](deploy.md) の「本�
 
 ## 5. 入口（gateway）の役割と、決めておくこと
 
-利用者の理想形では「API gateway / SSE 入口: Go」。現状の中継は `/chat/stream` だけで、gateway ではない。gateway にする前に、次を決める。**決めずに進めない。**
+利用者の理想形では「API gateway / SSE 入口: Go」。現状の中継は `/chat/stream` だけで、gateway ではない。
+
+読み取り系（資料の一覧・本文・PDF と、会話の一覧）は、2026-11-25 に決めた（[decisions/0017](decisions/0017-go-read-api-for-speed.md)）。入口は gateway にせず、画面が Go のサービスを直接呼ぶ。JWT は Go でも検証し、Python 側の検証は外さない。
+
+残るのは、中継を gateway に広げる（`/chat/stream` 以外の経路も載せる）かどうか。広げる前に、次を決める。**決めずに進めない。**
 
 1. **認証をどこで検証するか。** 今は API が全リクエストで JWT を検証する（5）。API（Cloud Run）は**公開**で、中継を通らない経路もある。入口で検証を足しても、API の検証は外せない（外すと、`*.run.app` へ直接来る経路が無防備になる）。
    外すには「API を非公開にして、入口からだけ呼べるようにする」（Cloud Run の IAM、または共有ヘッダー）が前提で、これは [target-architecture.md](target-architecture.md) の Worker の「秘密ヘッダー」の話と重なる。**重複して二重に検証するだけなら、利点は小さい**（Django の測定で、検証は 1 回約 70 µs。差は実質ない）。
@@ -293,7 +297,7 @@ Go 版を載せるときの注意（比較してから判断）: Python の取�
 | 再検討の条件（どれも未実施。始めるときは承認を取る） | 5 つ（下の ①〜⑤） |
 | 一般論（C。未検証） | Go は gateway・SSE・worker・CLI に向き、Python は AI・データ処理に向く。この計画の分担はこの考え方に沿うが、**この製品で効果があるかは測っていない** |
 | 未確認 | 中継の `: ping`。長い回答の逐次表示（本番）。Cloud Run での中継のメモリ・CPU。100 本の切断。実 API を通した負荷。詰まった下流の切断（実環境）。2 台に増えたときのレート制限の数え方。モデル提供元での生成停止・課金停止。中継を通すことでの体感遅延の差。Cloud Run が上限を超えた要求をどう扱うか。画面が 413・429・502・503 をどう見せるか |
-| 判断が済んでいない | 入口の範囲と認証の置き場（§5）。段階 3 以降をやるか。同時接続の段階目標（§4）の測定を始めるか、実際の質問での負荷試験をやるか（課金・429 を伴う）。§4 の未着手の改善（P1 の構造化ログ・上流のタイムアウトなど）に進むか |
+| 判断が済んでいない | 中継を gateway に広げるか（§5。読み取り系の入口と認証は、[decisions/0017](decisions/0017-go-read-api-for-speed.md) で決定済み）。段階 3 以降をやるか。同時接続の段階目標（§4）の測定を始めるか、実際の質問での負荷試験をやるか（課金・429 を伴う）。§4 の未着手の改善（P1 の構造化ログ・上流のタイムアウトなど）に進むか |
 
 表の補足:
 

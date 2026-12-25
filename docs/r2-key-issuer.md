@@ -68,7 +68,7 @@ Claude Code ──(gcloud run jobs execute r2-<モード>。フックが毎回�
 | `r2-key-issuer`（Job の SA） | 親トークンの Secret への `secretAccessor`、`r2-app-read` `r2-ingest-rw` `r2-backup-rw` への `secretAccessor` と `secretVersionAdder`（Secret 単位。`r2-*` のような接頭辞の一括付与はしない。`r2-backup-rw` は [pg-backup.md](pg-backup.md) の「権限」） | プロジェクト全体のロール、左の 4 つ以外の Secret、Secret の作成、Job の変更 |
 | `docunavi-viewer`（Claude の日常の ID） | Job 5 つ（`revoke-all` と `issue-ingest-rw` を除く）への `roles/run.invoker`（実行だけ） | `run.jobs.runWithOverrides`（引数・環境変数の上書き）、Secret の値、IAM の変更 |
 | `agent-deployer`（アプリのデプロイ用） | 変更なし | この SA の `serviceAccountUser`（Job の更新に必要。**付けない**） |
-| あなた | 配備、IAM、親トークンの保存、`revoke-all` | — |
+| あなた | 配備、IAM、親トークンの保存、`revoke-all`、`issue-ingest-rw` | — |
 
 Job は、下の表の 7 つに加えて、2026-11-08 に加わった DB バックアップ用の `r2-issue-backup-rw`（冒頭の状態）がある。どれも**用途ごとに引数を固定**し、実行時の上書きは使わない（`--args` の上書きには `runWithOverrides` が別に要り、`run.invoker` だけでは足りない。
 Claude に上書き権限は与えない）。

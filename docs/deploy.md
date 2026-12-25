@@ -12,9 +12,9 @@ GCP の操作は原則 gcloud CLI で行います（Cloud Code など GCP 用の
 | 対象 | 状態 |
 |---|---|
 | API（Cloud Run `docunavi`） | `docunavi-00100-viv`（イメージ `docunavi:6184c12`、タグ `v20261225-3`）が 100%。1 つ前は `docunavi-00098-fiz`（タグ `v20261225-2`）。`docunavi-00091-juj` は古い接続先を向いているので、戻しても起動しない（2026-12-25 の作業の記録） |
-| API の設定 | `AUTH_MODE=required`・`ACCESS_MODE=enforce`・`MEMBERSHIP_MODE=enforce`・`PDF_STORE=r2`・`DB_BACKEND=pg`・`EMBEDDING_USE_VERTEXAI=true` |
-| LLM | キー（「デプロイ」の B）で呼ぶ。`GOOGLE_GENAI_USE_VERTEXAI` の設定が無い（2026-10-31 に確認、2026-11-20 に再確認） |
-| 埋め込み | Vertex AI（ADC）で呼ぶ設定。サービスのほか、取り込み Job 2 本（`docunavi-ingest-sync` `docunavi-ingest-queue`）も `EMBEDDING_USE_VERTEXAI=true`（Job は 2026-11-20 に確認）。**未確認:** 切り替えた日付と、実際の呼び出しが Vertex AI で通っているか |
+| API の設定 | `AUTH_MODE=required`・`ACCESS_MODE=enforce`・`MEMBERSHIP_MODE=enforce`・`PDF_STORE=r2`・`DB_BACKEND=pg`・`EMBEDDING_USE_VERTEXAI=true`・`SEARCH_CORPUS_TTL_SECONDS=600`・`GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`。`CHAT_RETRIEVAL_MODE`・ほかの `SEARCH_*`・`LLM_*` は設定が無い |
+| LLM | キー（「デプロイ」の B）で呼ぶ。`GOOGLE_GENAI_USE_VERTEXAI` の設定が無い（2026-10-31 と 2026-11-20 の確認でも同じ） |
+| 埋め込み | Vertex AI（ADC）で呼ぶ設定。サービスのほか、取り込み Job 2 本（`docunavi-ingest-sync` `docunavi-ingest-queue`）も `EMBEDDING_USE_VERTEXAI=true`。Job は、ほかに `SUGGEST_ENABLED=true`・`DB_BACKEND=pg`。**未確認:** 切り替えた日付と、実際の呼び出しが Vertex AI で通っているか |
 | 中継（Cloud Run `docunavi-sse-relay`） | `docunavi-sse-relay-00006-66b`（イメージ `docunavi-sse-relay:6184c12`）が 100% |
 | 画面と認証の Worker | `deploy.yml` の実行 `51761750485`（`6184c12`、2026-12-25 18:18 JST）が成功。画面の URL は 200 |
 | DB（Prisma Postgres） | マイグレーションは `0008` まで適用済み。Prisma の上限による停止は解けていた（どちらも 2026-12-25 の作業の記録） |
@@ -35,7 +35,9 @@ GCP の操作は原則 gcloud CLI で行います（Cloud Code など GCP 用の
 |---|---|---|
 | 読み取り（ログ、状態の確認） | `docunavi-viewer` | 何も付けない。Cloud Build の閲覧だけ `--billing-project=docunavi-app` を付ける（付けないと API が `docunavi-ops` に数えられて失敗する） |
 | 一度きりの準備、公開、削除 | あなた自身 | コマンドの先頭に `as_me`（「準備」で定義） |
-| デプロイ、ロールバック | `agent-deployer` | `--impersonate-service-account="$DEPLOYER"` |
+| 日々の配備（タグ push） | `docunavi-build` | タグを push すると、Cloud Build のトリガーがこの SA で動く（「タグ push で 0% 配備する」） |
+| `scripts/preview.sh`・`scripts/release.sh`（配備・切り替え・ロールバック） | あなた自身 | スクリプトを、ホストで実行する |
+| 最初の構築のデプロイ（「デプロイ」の A）と、gcloud での直接のロールバック（「公開する・戻す」） | `agent-deployer` | `--impersonate-service-account="$DEPLOYER"` |
 
 ## タグ push で 0% 配備する（Cloud Build トリガー）
 
@@ -209,7 +211,7 @@ IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}
 1. いまの予算額が ¥3,000 であること（途中で 1000 から 3000 に変更した。ログの 1000.0 は変更前）と、通貨・対象の範囲を、Console で確かめる。
 2. 止まる影響を受け入れる。課金が外れると、Cloud Run の API・MCP と埋め込み（Vertex）が止まる（画面と認証の Worker、Prisma Postgres は GCP の外）。復旧は手動で、リソースが消えることがある（公式の警告）。
 3. 課金を外す権限が、本番のプロジェクトで通ること（`docunavi-app` でも 2026-11-01 00:31 に一度は外れた）。
-4. 止まったあとの戻し方（`budget-guard-disarm`、または課金の再紐づけ）が実際に通ること（`budget-guard-disarm` の動作確認は利用者の報告だけ）。
+4. 止まったあとの戻し方（課金の再紐づけ）が実際に通ること。`budget-guard-disarm` は、2026-12-19 に `imagen-app-2026` と一緒に削除したので使えない（[access-separation.md](access-separation.md)）。
 5. 月の費用が予算に十分届かない状態で切り替える（届いた状態で切り替えると、すぐ止まる）。
 
 **戻す前の確認:** `gcloud run services describe budget-guard`（`DRY_RUN` と PROJECT_ID）、予算の 50・90・100% の通知先 `budget-alerts` に届くこと、直近の月の費用（Console）。切り替えは、G の手順 5 のコマンド（`--update-env-vars "DRY_RUN=false"`）。**Pub/Sub への手動の publish はしません**（本物の停止になる）。

@@ -71,7 +71,7 @@
 <th width="15%">詳細</th>
 </tr>
 <tr><td>ガードレール</td><td>指示の上書きなどを拒否し、回答の漏洩を逐次検査する</td><td>ルールベース。インジェクションを完全には防がない</td><td><a href="guardrails.md">ガード</a></td></tr>
-<tr><td>ロール制御</td><td>ロールごとに、見える資料グループを制限する</td><td>本番は <code>enforce</code>。限定ロールでの動作は未確認。変更の反映に最大 60 秒</td><td><a href="configuration.md">設定</a></td></tr>
+<tr><td>ロール制御</td><td>ロールごとに、見える資料グループを制限する</td><td>本番は <code>enforce</code>。限定ロールで範囲が絞られることは、テスト用ログインで確認済み（2026-11-09、<a href="decisions/0002-role-based-collection-access.md">決定 0002</a>）。Google ログインの利用者では未確認。変更の反映に最大 60 秒</td><td><a href="configuration.md">設定</a></td></tr>
 <tr><td>ログイン</td><td>Google ログイン。サーバーが JWT を検証する</td><td>本番は必須。期限切れ後の更新は未確認</td><td><a href="configuration.md">設定</a></td></tr>
 <tr><td>利用資格</td><td>ログインした利用者のうち、許可された人（<code>app_members</code>）だけに使わせる</td><td>本番は <code>enforce</code>（2026-11-20 に環境変数で確認、A）。許可外は 403 で、画面は「利用許可がありません」を出す。申請・承認の仕組みは無く、運用者が追加する（反映に最大 60 秒）</td><td><a href="configuration.md">設定</a></td></tr>
 </table>

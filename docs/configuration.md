@@ -7,12 +7,12 @@
 | 環境変数 | 既定値 | 説明 |
 |---|---|---|
 | `GEMINI_API_KEY` | （空） | 空または `your_api_key_here` のときはモックモード（資料を検索せず、固定の返答）。本物の LLM では、質問の埋め込み（資料の検索）にも使う。Vertex AI で LLM を使う場合も、埋め込みのために要る（埋め込みも Vertex AI で呼ぶ `EMBEDDING_USE_VERTEXAI=true` なら要らない） |
-| `GOOGLE_GENAI_USE_VERTEXAI` | （空） | `true` で、回答を作る LLM を Vertex AI で呼ぶ。キー不要で ADC（Cloud Run ならサービスアカウント）で認証し、キーの有無にかかわらずモックにならない。**ローカルの実 API の確認・測定では使わない**（無料の Gemini Developer キーだけ。2026-11-15 の決定。[dev-environment.md](../.claude/rules/dev-environment.md)・[development.md](development.md) の「LLM のモードと Gemini キー」）。**本番の Cloud Run には設定が無い**（配信中のリビジョンの環境変数、2026-11-20、gcloud の読み取り、A） |
+| `GOOGLE_GENAI_USE_VERTEXAI` | （空） | `true` で、回答を作る LLM を Vertex AI で呼ぶ。キー不要で ADC（Cloud Run ならサービスアカウント）で認証し、キーの有無にかかわらずモックにならない。**ローカルの実 API の確認・測定では使わない**（無料の Gemini Developer キーだけ。2026-11-15 の決定。[dev-environment.md](../.claude/rules/dev-environment.md)・[development.md](development.md) の「LLM のモードと Gemini キー」）。**本番の Cloud Run には設定が無い**（配信中のリビジョンの環境変数、2026-12-26、gcloud の読み取り、A） |
 | `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_LOCATION` | （空） | Vertex AI 利用時のプロジェクトとロケーション。未設定なら SDK が ADC やメタデータサーバーから解決する |
-| `EMBEDDING_USE_VERTEXAI` | （空） | `true` で、埋め込み（取り込みと質問の両方。`gemini-embedding-2`・768 次元のまま）を Vertex AI で呼ぶ。ADC 認証でキーは使わず、有料キーへの切り替えも無い。`GOOGLE_GENAI_USE_VERTEXAI` とは独立。**コードの既定は空 = API キー**。**本番の Cloud Run（2026-12-26）と取り込み Job 2 本（2026-11-20）は `true`**（gcloud の読み取り、A）。ローカルでは使わない（無料の Gemini Developer キーだけ。2026-11-15 の決定。[dev-environment.md](../.claude/rules/dev-environment.md)。例外は、2026-11-20 に利用者が明示して承認した埋め込みの 1 回だけの実行で、リポジトリに記録は無い。下の「埋め込みを Vertex AI で呼ぶ」） |
+| `EMBEDDING_USE_VERTEXAI` | （空） | `true` で、埋め込み（取り込みと質問の両方。`gemini-embedding-2`・768 次元のまま）を Vertex AI で呼ぶ。ADC 認証でキーは使わず、有料キーへの切り替えも無い。`GOOGLE_GENAI_USE_VERTEXAI` とは独立。**コードの既定は空 = API キー**。**本番の Cloud Run と取り込み Job 2 本は `true`**（2026-12-26、gcloud の読み取り、A）。ローカルでは使わない（無料の Gemini Developer キーだけ。2026-11-15 の決定。[dev-environment.md](../.claude/rules/dev-environment.md)。例外は、2026-11-20 に利用者が明示して承認した埋め込みの 1 回だけの実行で、リポジトリに記録は無い。下の「埋め込みを Vertex AI で呼ぶ」） |
 | `EMBEDDING_VERTEX_LOCATION` | `global` | 上の Vertex AI のロケーション。`gemini-embedding-2` は global・us・eu で提供 |
 | `GEMINI_MODEL` | `gemini-3.1-flash-lite` | モデル名の上書き（Vertex AI はリージョンごとに提供モデルが違う） |
-| `GEMINI_FALLBACK_MODEL` | （空） | 主モデルの試行が一時的な失敗で尽きたときだけ、このモデルで 1 回試す（下の「主モデルが落ちたとき」）。空なら使わない。**本番では 2026-10-21 から `gemini-3.5-flash-lite` で有効** |
+| `GEMINI_FALLBACK_MODEL` | （空） | 主モデルの代わりに 1 回だけ試すモデル。切り替えの条件は、下の「主モデルが落ちたとき」。空なら使わない。**本番では 2026-10-21 から `gemini-3.5-flash-lite` で有効**（配信中のリビジョンの環境変数でも同じ、2026-12-26、gcloud の読み取り、A） |
 | `GEMINI_FALLBACK_HOLD_SECONDS` | `60` | フォールバックに切り替えたあとの何秒間、主モデルを飛ばして最初からフォールバックを呼ぶか。`0` で無効。不正値・負数は既定値に戻る |
 | `GEMINI_API_KEY_PAID` | （空） | 有料キー（予算ガード付きのプロジェクトのキー）。空なら使わない。無料キーが 429 で尽きたときだけ、同じモデルを有料キーで 1 回試す（下の「無料キーが 429 のとき」）。LLM と質問の埋め込みの両方に効く。Vertex AI では使わない |
 | `GEMINI_KEY_SWITCH_HOLD_SECONDS` | `60` | 有料キーへ切り替えたあとの何秒間、最初から有料キーで呼ぶか。`0` で無効。不正値・負数は既定値に戻る |
@@ -25,7 +25,7 @@
 | `CHAT_SMALLTALK_SKIP` | （空 = off） | `on` で、挨拶・お礼だけの発言（`app/agents/smalltalk.py` の閉じた一覧に全体が一致したものだけ）のとき、検索を飛ばして専用のプロンプトで答える（`direct` のみ）。**既定は off。回答の質を実 API で確かめてから on にする（2026-11-08 時点で未確認）** |
 | `LLM_FIRST_CHUNK_DEADLINE_SECONDS` | `20` | LLM の 1 回の呼び出しで、最初のチャンクを待つ総時間の上限（ヘッジ・再試行・フォールバックを含む）。超えたら全ての試行を取り消して 504。`0` で上限なし。**20 秒は実測した値ではなく暫定値** |
 | `LLM_MAX_SEARCHES` | `2` | 1 回の質問で検索できる最大回数（`direct` の最初の検索を含む。再検索は 1 回まで）。超えて求められたら、ツール呼び出しを外し、本文があればそれを、無ければ固定の回答にする。これが無いと、ツールを呼び続けるモデルは `LLM_TIMEOUT_SECONDS` まで検索を繰り返す（2026-11-05 にローカルの偽 LLM で確認） |
-| `LLM_EARLY_FALLBACK` | 有効 | `GEMINI_FALLBACK_MODEL` があるとき、主モデルの試行が一時的な失敗（5xx・接続）で終わったら、主モデルを投げ直さず、すぐフォールバックを投げる。`0`・`off`・`false` で、従来の「主モデルを `LLM_MAX_ATTEMPTS` 本まで再試行してから」に戻る。429 には効かない |
+| `LLM_EARLY_FALLBACK` | 有効 | `GEMINI_FALLBACK_MODEL` があるとき、主モデルの試行が一時的な失敗（5xx・接続）で終わったら、主モデルを投げ直さず、すぐフォールバックを投げる。`0`・`off`・`false` で、従来の「主モデルを `LLM_MAX_ATTEMPTS` 本まで再試行してから」に戻る。**`/chat/stream` だけに効き、`/chat` では効かない。** `LLM_HEDGE_DELAY_SECONDS=0` のときと、429 にも効かない |
 | `LLM_QUERY_REWRITE_TIMEOUT_SECONDS` | `3` | 追質問の検索語の補完（LLM の短い 1 回）を待つ上限。超えたら前の質問を足した検索語にする（2026-11-09 に 6 から変更。実測の補完 11 回の最大は 1.37 秒） |
 | `CHAT_ANSWER_BACKEND` | `gemini` | 回答の生成だけを切り替える試験用の設定。`workers_ai` で Cloudflare Workers AI に切り替える（下の「回答だけ Workers AI に切り替える（試験）」）。不正な値は起動を失敗させる。**本番では設定しない** |
 | `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | （空） | `CHAT_ANSWER_BACKEND=workers_ai` のとき必須（Workers AI の権限だけのトークン）。値はログ・応答に出さない |
@@ -40,7 +40,7 @@
 | `PDF_STORE` | `local` | PDF 原本の置き場（`app/pdf_originals.py`）。`local` は `storage/pdf/`、`r2` は Cloudflare R2。`r2` で R2 を読めないときは、ローカルへは切り替えず 503 の固定文。**本番は `r2`**（配信中のリビジョンの環境変数、2026-12-26、gcloud の読み取り、A）。`GET /documents/{id}/chunks` の `original_pdf` は、取り込み側が DB に記録した確認（`documents.original_verified_at`。`python -m app.r2_store verify --record`）があれば R2 に聞かず、無いときだけその場で確かめる（`r2` では、照合結果をプロセス内にも控える。`app/pdf_originals.py` の `original_available`。環境変数は無く、定数。詳細は [api.md](api.md)） |
 | `R2_ACCOUNT_ID` / `R2_BUCKET` / `R2_CREDENTIALS_FILE` | （空） | R2 を読むときに要る（`PDF_STORE=r2` の API、取り込み Job、`python -m app.r2_store`）。`R2_CREDENTIALS_FILE` は、Secret をボリュームで渡したキーの JSON のファイルで、呼ぶたびに読み直す（キーの入れ替えに追従）。`R2_CREDENTIALS_JSON`（または `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`）でも渡せる。**秘密情報**なので、値はログ・応答に出さず、コミットしない（`app/r2_store.py`） |
 | `INGEST_QUEUE_ID` / `INGEST_QUEUE_TOKEN` | （空） | 取り込み Job `docunavi-ingest-queue`（`python -m app.ingestion.queue_worker`）だけが読み、そこでは両方が必須（無ければ終了コード 2）。R2 の通知を受ける Queue の ID と、Queues の read + write の API トークン。トークンは**秘密情報**なので、値はログ・応答に出さず、コミットしない |
-| `SUGGEST_ENABLED` | （空 = 動かない） | `true` のときだけ、取り込みの後（`sync`・`queue_worker`）に `python -m app.ingestion.suggest --if-enabled` が、資料ごとの「続けて聞く」の質問を作る。**取り込み Job 2 本は `true`**（2026-11-20、gcloud の読み取り、A。Job 経由での生成の実行は未確認）。API のサービスには設定しない |
+| `SUGGEST_ENABLED` | （空 = 動かない） | `true` のときだけ、取り込みの後（`sync`・`queue_worker`）に `python -m app.ingestion.suggest --if-enabled` が、資料ごとの「続けて聞く」の質問を作る。**取り込み Job 2 本は `true`**（2026-12-26、gcloud の読み取り、A。Job 経由での生成の実行は未確認）。API のサービスには設定しない |
 | `SUGGEST_MODEL` | `gemini-3.1-flash-lite` | 質問の生成に使うモデル。経路は埋め込みと同じ（`EMBEDDING_USE_VERTEXAI=true` なら Vertex AI の ADC、そうでなければ `GEMINI_API_KEY`） |
 | `AUTH_MODE` | `off` | `required` で、`/health` 以外の全経路（`/chat`・`/chat/stream`・`/documents`・`/collections`・`/targets`・`/doc-types`・`/threads`）にログイン（Better Auth が発行した JWT）を要求する。`off` は匿名のまま動く（**自分だけが使うローカル開発用**）。**他の人が届く環境では `required` にする**。知らない値は起動を失敗させる。下の「ログイン（認証）」 |
 | `AUTH_BASE_URL` | （空） | `AUTH_MODE=required` のとき必須。Better Auth の公開オリジン（画面の Worker `docunavi` の URL。`https://<ホスト>` の形で、パスは付けない。`http` はローカルだけ）。JWT の公開鍵（`{AUTH_BASE_URL}/api/auth/jwks`）の取得先と、発行元（`iss`）の確認に使う |
@@ -54,14 +54,14 @@
 | `SEARCH_GRAPH` | `on` | 上位のチャンクが「第N条」と参照する先のチャンクを、追加の文脈に加える（GraphRAG。`app/search/graph.py`）。2026-11-01 に既定を on にした（[decisions/0007](decisions/0007-graph-rag-default-on.md)）。値の書き方は `SEARCH_HYBRID` と同じ |
 | `SEARCH_CANDIDATES` | `20` | 1 次検索の候補の数（ベクトル・キーワードそれぞれ）。1〜100 の数。`top_k` より小さくはならない。範囲外・数でない値は 503 |
 | `SEARCH_GRAPH_MAX_EXTRA` | `1` | `SEARCH_GRAPH` で加えるチャンクの上限。0〜3 の数（0 で加えない）。範囲外・数でない値は 503 |
-| `SEARCH_CORPUS_TTL_SECONDS` | `60` | キーワード側・GraphRAG が読む資料の写し（範囲ごと）を持つ秒数。0〜3600 の数。範囲外・数でない値は 503。**本番は 600**（ロードマップの記録は 2026-11-01。配信中のリビジョンの環境変数でも 600、2026-11-20、gcloud の読み取り、A） |
+| `SEARCH_CORPUS_TTL_SECONDS` | `60` | キーワード側・GraphRAG が読む資料の写し（範囲ごと）を持つ秒数。0〜3600 の数。範囲外・数でない値は 503。**本番は 600**（ロードマップの記録は 2026-11-01。配信中のリビジョンの環境変数でも 600、2026-12-26、gcloud の読み取り、A） |
 | `SEARCH_SCOPE` | （空） | `scripts/bm25_baseline.py`（評価の基準線）だけが読む。アプリは読まない |
 
 `SEARCH_HYBRID` `SEARCH_RERANK` `SEARCH_GRAPH` の 3 つが全部 `off` なら、`search_vector.search`（ベクトル検索だけ）をそのまま呼ぶ。上の `SEARCH_*` の 6 つ（`SEARCH_SCOPE` を除く）は `app/search/pipeline.py` が、検索のたびに読む。既定は、2026-11-18 に、そのファイルの `Flags.from_env` で確かめた。
 
 ## 資料の検索
 
-チャットの検索（`search_documents`）の入口は `app/search/pipeline.py` です。**DB の `chunks` へのベクトル検索（`app/search/vector.py`）に、ハイブリッド（BM25 + RRF）・リランカー（語の一致）・GraphRAG（「第N条」の参照先）を、環境変数 `SEARCH_*`（上の表）で重ねます。3 つとも既定は on です**（コードの既定。2026-11-18 に確認）。本番の配信中のリビジョンには `SEARCH_HYBRID` `SEARCH_RERANK` `SEARCH_GRAPH` の環境変数が無く（2026-11-20、gcloud の読み取り、A）、コードの既定が効くとみられます（そのイメージのコードの既定が現行と同じかは未確認）。3 つとも off にすると、ベクトル検索だけになります。決めた理由と、見直す条件は [search-design.md](search-design.md)、測定は [evals/README.md](../evals/README.md) にあります。MCP（`ops/mcp_search/`）は、ベクトル検索（`search_vector.search`）だけを呼びます。
+チャットの検索（`search_documents`）の入口は `app/search/pipeline.py` です。**DB の `chunks` へのベクトル検索（`app/search/vector.py`）に、ハイブリッド（BM25 + RRF）・リランカー（語の一致）・GraphRAG（「第N条」の参照先）を、環境変数 `SEARCH_*`（上の表）で重ねます。3 つとも既定は on です**（コードの既定。2026-11-18 に確認）。本番の配信中のリビジョンには `SEARCH_HYBRID` `SEARCH_RERANK` `SEARCH_GRAPH` の環境変数が無く（2026-12-26、gcloud の読み取り、A）、コードの既定が効くとみられます（配備したコミット `6184c12` と今のコードで、`app/search/` に差は無い。2026-12-26 に git で確認）。3 つとも off にすると、ベクトル検索だけになります。決めた理由と、見直す条件は [search-design.md](search-design.md)、測定は [evals/README.md](../evals/README.md) にあります。MCP（`ops/mcp_search/`）は、ベクトル検索（`search_vector.search`）だけを呼びます。
 
 - **経路。** 検索語（既定の `direct` では質問そのまま〔追質問だけ、補完した語〕。`agent` と、LLM が検索し直すときは、LLM が渡した語）の埋め込みを 1 回作り（`gemini-embedding-2`、768 次元）、pgvector でコサイン類似度が高い順に取ります（ベクトル検索は常に走ります）。`SEARCH_HYBRID` が on なら、キーワード（BM25）の順位を RRF で合わせ、`SEARCH_RERANK` が on なら語の一致で並べ直し、`SEARCH_GRAPH` が on なら参照先のチャンクを `SEARCH_GRAPH_MAX_EXTRA`（1）件まで加えます。最終的に、上位 `TOP_K`（2）チャンクを返します。本文とメタデータも同じ Postgres から取ります。対象は `status = 'ready'` の文書の全チャンク（`collection` を指定したときは、そのグループだけ）で、PDF は読みません。
   返す形は `[番号] ファイル名\n見出し\n本文` です（番号は 1 から。回答の文末の引用 `[n]` が指す。[api.md](api.md) の「回答の文末の引用」）。
@@ -78,7 +78,7 @@
   `storage/pdf/zahard/` の 3 冊は、元の .txt を PDF にしたものです（2026-11-15 から、表紙・目次・見出し・ページラベルを足し、題名を内容が分かる名前にしました。ファイル名は同じ。[evals/fixtures/zahard_pdf/README.md](../evals/fixtures/zahard_pdf/README.md)。見た目の目視は未確認）。
   2 段組みの読み順の組み直し（`pdf_parser._split_columns`）は、取り込みに組み込み済みです。試したのは、reportlab 製の 1 冊（`evals/fixtures/two_column/`）と、`storage/pdf/` の 90 ファイル・433 ページ（2 段と判定したページは 0 件。2026-11-20 に読み取りだけで確認）だけです。外部の道具で作った 2 段組みは未確認です。
 - **BM25 の基準線。** ローカルの PDF を読む以前の BM25 は、アプリから外し、評価用に `scripts/bm25_baseline.py` に残しました（`SEARCH_SCOPE` はこの基準線だけが読む）。ハイブリッドのキーワード側は、別の実装（`app/search/keyword.py`。DB の `chunks` の写しを読む）で、アプリはこの基準線を import しません。
-- **確かめていないこと。** 画面が使う `/chat/stream` を、本物の LLM と DB で通した確認。LLM が書く検索クエリでの精度（評価は質問文のまま）。質問ごとの追加の遅延と費用（評価では、埋め込みの API は 1.1〜1.4 秒）。
+- **確かめていないこと。** `agent` と、LLM が検索し直すときの、LLM が書く検索クエリでの精度（評価は質問文のまま）。質問ごとの追加の遅延と費用（評価では、埋め込みの API は 1.1〜1.4 秒）。画面が使う `/chat/stream` を本番の LLM と DB で通した確認は、2026-11-17 に済んでいます（[testing.md](testing.md) の「本番の /chat の自動テスト」）。
 
 ## 検索の進め方（1 回の LLM 呼び出し）
 
@@ -90,7 +90,7 @@
   補完の LLM を呼んでいる間、画面の状態は `analyzing` になります（その後に `searching` → `generating`）。挨拶・お礼だけの発言は、会話の途中でも補完しません。
   既定では、補完せずに質問そのままを検索し、通常どおり `searching` → `generating` と進みます（`analyzing` は出ません）。`CHAT_SMALLTALK_SKIP=on` のときは検索も飛ばし、`analyzing` のまま答えます。
 - 結果で答えられないときは、LLM が `search_documents` を呼び直せます（ツールは付けたまま。プロンプトは `DIRECT_SYSTEM_PROMPT`）。
-- 主モデルが 503 を返すとき、重なって遅くなる再試行を避けるため、503 のあと主モデルを投げ直さずフォールバックをすぐ投げ（`LLM_EARLY_FALLBACK`）、最初のチャンクまでの総時間に上限があり（`LLM_FIRST_CHUNK_DEADLINE_SECONDS`）、LLM の呼び出しは通常 1 回です（2026-11-05 に、ローカルで確認）。
+- 主モデルが 503 を返すとき、重なって遅くなる再試行を避けるため、`/chat/stream` では、503 のあと主モデルを投げ直さずフォールバックをすぐ投げ（`LLM_EARLY_FALLBACK`）、最初のチャンクまでの総時間に上限があり（`LLM_FIRST_CHUNK_DEADLINE_SECONDS`）、LLM の呼び出しは通常 1 回です（2026-11-05 に、ローカルで確認）。
 - **未確認（実 API の計測が要る）:** 最初の文字まで・完了までの短縮の大きさ、回答の品質（検索語が質問そのままになった影響）、`thinking_level` の効果と対応モデル、早期フォールバックでフォールバックに回る頻度（料金に響く）、補完の品質。
 
 ## ログイン（認証）
@@ -117,7 +117,8 @@
 
 利用者ごとに、検索・回答・出典・本文・PDF・関係図・会話の表示が届く資料グループ（`documents.collection`）を決めます（ロードマップ ⑧。実装は `app/access.py` と `app/scope.py`）。
 **コードの既定は `ACCESS_MODE=off`（制限なし）です。本番は `enforce` です**（配信中のリビジョンの環境変数、2026-12-26、gcloud の読み取り、A）。記録上は 2026-10-26 からですが、切り替えの操作の記録は無く、`shadow` で観察してから切り替えたという記述の根拠も未確認です（[access-control-plan.md](access-control-plan.md) の「フェーズ 3」）。本番の `user_roles` は 0 件（全員が `default` ロール）。
-**本番で未確認:** 限定ロールの利用者での動作、`enforce` での `/chat` の検索経路（実 API の質問が要る）。
+限定ロールで範囲が絞られることは、テスト用ログインの利用者で確認済みです（2026-11-09、本番の `/chat/stream`、A。[decisions/0002](decisions/0002-role-based-collection-access.md) の「追記（2026-11-20）」）。
+**本番で未確認:** Google ログインの利用者での限定ロールの動作、`enforce` での `/chat` の検索経路（実 API の質問が要る）。
 
 **見えるグループの決め方**
 
@@ -200,7 +201,23 @@ python -m app.access_admin member list      # 人数だけ（メール・ID は�
 
 ### 利用量の制限（未実装）
 
-利用資格は「だれが使えるか」で、「どれだけ使えるか」ではありません。利用者別・日次・全体の枠は、まだありません（既存の上限: Cloud Run の最大インスタンス数 2 と同時実行数 20〔2026-11-20 に当時のリビジョン `docunavi-00091-juj` で確認、gcloud の読み取り、A。いまの版では未確認〕、中継の IP 別レート制限〔本番の経路に入っているかは未確認〕、予算の自動停止〔`docs/deploy.md` の G。ただし 2026-11-09 の読み取りでは `DRY_RUN=true` で、止める判断をログに出すだけ。現状は未確認〕、1 回の LLM 呼び出しの `LLM_MAX_ATTEMPTS`）。**コードで確かめた 1 リクエストの上限（2026-11-16）:** 質問は 2000 文字（`MAX_MESSAGE_LENGTH`）、リクエスト全体のタイムアウト 60 秒（`LLM_TIMEOUT_SECONDS`）、LLM の 1 試行は 30 秒（ヘッジなしは 15 秒）で最大 3 本（`LLM_MAX_ATTEMPTS`。ヘッジは 8 秒後）、検索は 1 質問に 2 回まで（`LLM_MAX_SEARCHES`）。**設定が見当たらないもの:** LangGraph の `recursion_limit`（コードでは未指定。インストール済みの 1.2.15 の既定は 10007〔環境変数 `LANGGRAPH_DEFAULT_RECURSION_LIMIT`〕で、実質、歯止めにならない。検索の回数は `LLM_MAX_SEARCHES` が別に抑える。なお、これはグラフのステップ数で、LLM の呼び出し回数や料金の上限ではない）、Gemini の最大出力トークン、会話履歴の切り詰め（長い会話では、毎回の入力が増える）。**公開デモにするとき、または限定運用の実測で必要になったときに追加する。** 共有の枠は、複数インスタンスで共有でき、競合しても上限を守れる仕組みが要る（Postgres の原子的な加算は候補。1 チャットに 1 本の書き込みが増える）。切り替えの前に、1 リクエスト全体の LLM・ツール呼び出しの上限、タイムアウト、既存の停止手段の稼働を確かめる。
+利用資格は「だれが使えるか」で、「どれだけ使えるか」ではありません。利用者別・日次・全体の枠は、まだありません。
+
+- **既にある上限:**
+  - Cloud Run の最大インスタンス数 2 と同時実行数 20（2026-11-20 に当時のリビジョン `docunavi-00091-juj` で確認、gcloud の読み取り、A。いまの版では未確認）。
+  - 中継の IP 別レート制限（`/chat/stream` だけ。2026-11-09 に本番へ配備し、429 を 1 回確かめた。[roadmap.md](roadmap.md) の ④）。
+  - 予算の自動停止（[deploy.md](deploy.md) の G）。ただし `DRY_RUN=true` で、止める判断をログに出すだけ（2026-11-20 に確認。現状は未確認）。
+  - 1 回の LLM 呼び出しの試行数（`LLM_MAX_ATTEMPTS`）。
+- **1 リクエストの上限（2026-11-16 にコードで確認）:**
+  - 質問は 2000 文字（`MAX_MESSAGE_LENGTH`）。
+  - リクエスト全体のタイムアウトは 60 秒（`LLM_TIMEOUT_SECONDS`）。
+  - LLM の 1 試行は 30 秒（ヘッジなしは 15 秒）で、最大 3 本（`LLM_MAX_ATTEMPTS`。ヘッジは 8 秒後）。
+  - 検索は 1 質問に 2 回まで（`LLM_MAX_SEARCHES`）。
+- **設定が見当たらないもの:**
+  - LangGraph の `recursion_limit`。コードでは未指定で、インストール済みの 1.2.15 の既定は 10007（環境変数 `LANGGRAPH_DEFAULT_RECURSION_LIMIT`）なので、実質、歯止めにならない。これはグラフのステップ数で、LLM の呼び出し回数や料金の上限ではない（検索の回数は `LLM_MAX_SEARCHES` が別に抑える）。
+  - Gemini の最大出力トークン。
+  - 会話履歴の切り詰め（長い会話では、毎回の入力が増える）。
+- **足すときの条件:** 公開デモにするとき、または限定運用の実測で必要になったときに追加する。共有の枠は、複数インスタンスで共有でき、競合しても上限を守れる仕組みが要る（Postgres の原子的な加算は候補。1 チャットに 1 本の書き込みが増える）。切り替えの前に、1 リクエスト全体の LLM・ツール呼び出しの上限、タイムアウト、既存の停止手段の稼働を確かめる。
 
 ## 対象と資料種別（`target` / `doc_type`）
 
@@ -225,7 +242,7 @@ python -m app.access_admin member list      # 人数だけ（メール・ID は�
 
 - `school` = アルカ市の 4 校（ほしぞら幼稚園・アルカ第一小学校・アルカ中央中学校・オアシス高等学校）とザーハード大学（入寮規程を含む）。`lune` = 浮上ポッド FP-820 を含むリューネ工房の 5 製品。
 - 合成テスト資料は、bible の `classify_as`（`school` か `lune`）で、マニフェストの `target` だけを付け替える。bible の識別名（`lune-fc410` `tsubasa-dorm` など）・PDF の置き場所・台帳は変えない（`bible_target` にマニフェストへ残す）。`classify_as` は bible の `version` に入れない。
-- 旧い対象（`tsubasa-dorm` `aoba-aw820` `lune-*` `hoshizora-kg` `arca-*` `oasis-high`）はシードで作らない。既存の DB は、シードを流して新しい 2 対象を足し、資料の `target` を付け替え（`update documents set target = 'school' where target in (…)` と `'lune'` の同様の文）、0 件になったことを確かめてから、旧い対象の行を削除する（外部キーが使用中の削除を拒否する）。ローカルは 2026-11-19 に実施済み（学校 25 件・リューネ工房 25 件）。**検証環境・本番は未反映**（承認を得て、ホストで行う。保存済みの会話の範囲が旧い対象名のままだと使えなくなる）。
+- 旧い対象（`tsubasa-dorm` `aoba-aw820` `lune-*` `hoshizora-kg` `arca-*` `oasis-high`）はシードで作らない。既存の DB は、シードを流して新しい 2 対象を足し、資料の `target` を付け替え（`update documents set target = 'school' where target in (…)` と `'lune'` の同様の文）、0 件になったことを確かめてから、旧い対象の行を削除する（外部キーが使用中の削除を拒否する）。ローカルは 2026-11-19 に実施済み（学校 25 件・リューネ工房 25 件）。**検証環境・本番は、2026-11-19 の時点で未反映。2026-12-26 の時点では未確認**（反映は、承認を得てホストで行う。保存済みの会話の範囲が旧い対象名のままだと使えなくなる）。
 
 ### チャットの指定（`POST /chat`・`/chat/stream`）
 

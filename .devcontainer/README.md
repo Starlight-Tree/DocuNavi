@@ -309,7 +309,7 @@ PDF は、開いてから描画が終わるまで数秒かかります（すぐ�
 - **公式 MCP（`infisical`。2026-11-07）:** `.devcontainer/infisical-mcp.sh`（`@infisical/mcp@0.0.25`）を、`register-infisical-mcp.sh` が user スコープに登録する（起動のたびに `postStartCommand` が呼ぶ。登録は `~/.claude` のボリュームに残る。2026-11-09 に local から変えた）。資格情報は登録に入れず、`~/.infisical/identity` から起動時に読む（Client Secret を発行し直しても、登録はそのまま）。使えるツールは `list-secrets` だけ（`infisical-mcp.sh` の `INFISICAL_ENABLED_TOOLS` で絞っている）で、値は `<masked>` になる。マシン ID は viewer なので、書き込みは権限でも断られる。**秘密の値は MCP で入れない**（値がエージェントの会話を通る）。値の登録は、利用者が端末で CLI を使う（`read -rs` で受け、一時ファイルを `infisical secrets set --file` に渡す）。
 - **MCP のヘルパーが失敗したときの診断（2026-11-11）:** GitHub MCP の `headersHelper`（`scripts/github-mcp-header.sh`）が失敗すると、Claude Code は「Incompatible auth server: does not support dynamic client registration」と出す。OAuth の問題ではなく、ヘッダーが渡らなかった結果。原因は、ヘルパーの標準エラーの先頭の「[原因: …]」で区別される（root で実行された / Infisical のユーザーログインが無い / ヘルパー自体の失敗）。`--diagnose` を付けると、トークンを作らずに、実行ユーザー・Infisical のログイン・秘密の取得だけを確かめる（標準出力は「OK」の 1 行で、秘密は出ない）。必ず vscode ユーザーで実行する（root の HOME にはログインが無い）:
   `docker exec -u vscode -e HOME=/home/vscode docunavi-devcontainer env GITHUB_MCP_PROJECT_ID=<ID> bash /workspaces/docunavi/scripts/github-mcp-header.sh --diagnose`
-  ログインが無いときは、コンテナの端末（vscode ユーザー）で `infisical login`（ブラウザーでの承認が要る）。root の `docker exec` で `claude` を実行してはいけない。原因（2026-11-11 に設定のコピーで再現）: コンテナの環境変数 `CLAUDE_CONFIG_DIR=/home/vscode/.claude` は root にも効くので、root の `claude mcp list` は vscode と同じ設定を使い、`.claude.json` と `.credentials.json` を書き直して所有者を `root:root`（600）にする。vscode ユーザーが読めなくなり、MCP の登録が消えたように見える。修復は、ホストで `docker exec -u root docunavi-devcontainer chown -R vscode:vscode /home/vscode/.claude`。確認は設定のコピーに対して行う（`CLAUDE_CONFIG_DIR` を一時ディレクトリにする）。再発防止として、`/usr/local/bin/claude` を、root の実行を断るラッパー（`.devcontainer/claude-root-guard.sh`。本物は `/usr/local/libexec/claude-real`）にした（2026-11-11）。**再ビルドするまでは効かない**。ラッパーの動作（root は exit 1、vscode は本物に渡す）はコピーで確認したが、イメージのビルドと、再ビルド後のコンテナ・VS Code 拡張での動作は未確認。
+  ログインが無いときは、コンテナの端末（vscode ユーザー）で `infisical login`（ブラウザーでの承認が要る）。root の `docker exec` で `claude` を実行してはいけない。原因（2026-11-11 に設定のコピーで再現）: コンテナの環境変数 `CLAUDE_CONFIG_DIR=/home/vscode/.claude` は root にも効くので、root の `claude mcp list` は vscode と同じ設定を使い、`.claude.json` と `.credentials.json` を書き直して所有者を `root:root`（600）にする。vscode ユーザーが読めなくなり、MCP の登録が消えたように見える。修復は、ホストで `docker exec -u root docunavi-devcontainer chown -R vscode:vscode /home/vscode/.claude`。確認は設定のコピーに対して行う（`CLAUDE_CONFIG_DIR` を一時ディレクトリにする）。再発防止として、`/usr/local/bin/claude` を、root の実行を断るラッパー（`.devcontainer/claude-root-guard.sh`。本物は `/usr/local/libexec/claude-real`）にした（2026-11-11）。いまの開発コンテナに入っている（2026-12-26 に、`/usr/local/bin/claude` がこのラッパーと同じ中身であることを確認。イメージは 2026-12-10 に作り直したもの）。ラッパーの動作（root は exit 1、vscode は本物に渡す）は、コピーで確認しただけ。**未確認:** いまのコンテナで root の実行が断られること、VS Code 拡張での動作。
 - **消し方:** `docker volume rm infisical-config-<id>`（ホスト）、または `rm -rf ~/.infisical/*`（コンテナ）。資格情報の失効は、Infisical の画面（Machine Identities）で行う（手順は未確認）。
 - **注意:** Free プランにはシークレットの版管理も監査ログも無い。CLI での更新・削除は戻せないので、原本は別の場所にも残す。
 
@@ -385,9 +385,6 @@ Container Tools の画面は、一覧が見える（検証 7）。未確認: コ
 が入らないイメージ（`docunavi-dev:latest`）を作り、`npx`・`python3` が無くなって MCP（github・infisical・playwright）が起動しなくなる。
 feature は Dev Containers のビルドでだけ入る。
 作成が失敗したら、VS Code の「Open in recovery container」から、ログ（`docker compose up` のエラー）を見る。
-
-**再ビルドの前（ホストで）:** 古い Dockerfile ベースのコンテナを消す。名前が衝突するため。ボリュームは消えない（`-v` を付けない）。
-`docker rm -f docunavi-devcontainer`。
 
 **未確認:**
 - ホストで `docker compose up -d` を同じプロジェクト（`docunavi`）に対して実行しても衝突しないこと（ホストで `docker compose ls` も見る）。

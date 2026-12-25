@@ -64,6 +64,9 @@
 | `fixtures/exact/` | **型番・仕様書・リリースノートの PDF 3 冊（架空の空気清浄機・ロボット掃除機・メモアプリ。完全一致が効く資料）と、その質問 50 問（`e001`-`e050`）。アプリの検索対象に入れていない**（`storage/pdf/` にも本番 DB にも入れない）。`--corpus evals/fixtures/exact` で測る。もとは `evals/corpora/exact/` に置き、質問の id は `x001`-`x050` だった（`20c6662`）が、`--app` が `evals/corpora/*/questions.yaml` を全部読んで `storage/pdf/` に無い PDF を探すことと、menu の `x001`-`x004` と id が重なることから、fixtures へ移して `e` 始まりに改めた（2026-11-01） |
 | `fixtures/graph_rules/` | **GraphRAG の効果を測るための評価専用の資料（架空の工房・ラウンジの利用規程、各 12 条・10 条の .txt）と、その質問 22 問（`gr001`-`gr022`）。アプリの検索対象に入れていない**（`storage/pdf/` にも本番 DB にも入れない）。1 条を 1 チャンクとして読み（本番のチャンク分割は使わない）、「第N条」の参照で辺が 10 本できる。`python -m scripts.eval_graph plan`（API なし）で辺を確かめ、`embed --apply`（実 API。承認が要る）と `run` で測る。結果は `results/graph_rules_compare.json`、埋め込みは `cache/graph_rules_embeddings.json`、plan は `pipeline/graph_plan.json`（`pipeline_compare.json` などの既存のファイルは使わない）。質問は草案（user の承認前） |
 | `fixtures/graph_rules_ext/` | **GraphRAG の評価の第 2 セット（2026-11-01。最初のセット `graph_rules` の ref_far が 4 問・chain3 が 1 問と少なかったため、遠い参照と 3 条またぎを増やした）。架空の市民プール・市立図書館・市民会館ホール・市民農園の利用規程（各 17〜18 条、計 69 条の .txt）と、質問 62 問（`gx001`-`gx062`。ref_far 20・chain3 14・ref_near 4・ref_unneeded 8・single 8・資料外 8）。アプリの検索対象に入れていない**（`storage/pdf/` にも本番 DB にも入れない）。1 条 = 1 チャンクで、「第N条」の参照で辺が 52 本できる。最初のセットとは資料も質問も別で、計画・キャッシュ・結果も別のファイル（`pipeline/graph_ext_plan.json`・`cache/graph_rules_ext_embeddings.json`・`results/graph_rules_ext_compare.json`）。`python -m scripts.eval_graph --set graph_rules_ext plan`（API なし）→ `embed`（確認だけ）→ `embed --apply`（実 API。承認が要る。資料 69 件・質問 62 件で 5 回、概算 約 $0.002）→ `run`。`run` は GraphRAG の追加の内訳（誤追加）と、あり・なしの質問ごとの比較も出す。「遠い」の規則（質問に参照先の見出しの語を含めない）と辺の設計は `tests/test_eval_graph_ext.py` が確かめる。 |
+| `fixtures/gym/` | 架空のスポーツジムの店舗案内と料金案内の PDF 2 冊と、その質問 9 件。アプリの検索対象に入れていない。下の「別の組の資料群での独立確認」で使う |
+| `fixtures/cross_collection/` | カフェの店舗案内と menu をまたぐ質問 7 件（資料は無い）。下の「資料群をまたぐ質問での追加の測定」で使う |
+| `fixtures/cross_collection_short/` | 短いまたぐ質問 11 件（資料は無い）。下の「短いまたぐ質問での再測定」で使う |
 | `results/baseline_bm25_menu.json` / `_menu_k2.json` | `--corpus evals/fixtures/menu`（k=5 / k=2。ファイルが 2 冊なので同じ結果。2026-10-18 に、折り返したセルの組み直しの後で取り直した） |
 | `results/baseline_bm25_guides.json` / `_guides_k2.json` | `--corpus evals/corpora/guides`（k=5 / k=2。ファイルが 2 冊なので同じ結果） |
 | `../scripts/eval_retrieval.py` | 採点の本体 |
@@ -73,6 +76,9 @@
 | `../scripts/eval_topk.py` / `../tests/test_eval_topk.py`（削除済み）/ `results/topk_probe.json` | **上位件数（`TOP_K`）としきい値の数え上げ**（実 API なし。保存済みの質問の埋め込みを使う）。結果の読み方は `docs/search-design.md` の「上位件数（`TOP_K`）としきい値の数え上げ」 |
 | `../scripts/eval_vector.py` / `vector/plan.json` / `results/vector_dev.json` / `results/vector_final.json` / `../tests/test_eval_vector.py` | **ベクトル検索の比較**（BM25・ベクトル・ハイブリッド。質問の埋め込みだけ実 API）。分割・正解チャンク・結果・道具のテスト（「ベクトル検索の比較」） |
 | `../scripts/eval_pipeline.py` / `pipeline/plan.json` / `results/pipeline_compare.json` | **いまのアプリの検索の構成の比較**（ベクトルのみ・ハイブリッド・+リランカー・+GraphRAG・3 つ全部。2026-11-01、答えのある 64 問〔`fixtures/exact/` の 50 問と guides の 14 問〕。資料と質問の埋め込みだけ実 API で、LLM は呼ばない）。結果の読み方は [docs/search-design.md](../docs/search-design.md) の「現状」 |
+| `search_compare/` | ベクトル検索に一本化する前の、5 経路（pgroonga を含む）の比較の計画・質問・結果。選定用の 68 問は `run.json`、最終確認の 52 問は `final.json`（下の「最終確認と、ベクトルでの回答の評価」） |
+| `../scripts/eval_oss_embeddings.py` / `results/oss_embeddings_*.json` | OSS の埋め込みモデルと Gemini の、日本語の検索の比較（2026-11-04。421 チャンク・64 問。実験で、アプリの検索は変えていない）。手順はスクリプトの先頭 |
+| `../scripts/eval_relations.py` / `relations/` | 入寮規程の条文の関係の抽出（`app/relations/`）を、手作りの正解で採点した結果。API も DB も使わない。合格ラインは `relations/tsubasa_gold.yaml` の先頭 |
 | `golden/` | グラフ全体（検索 → 回答）の評価（実 API）。[golden/README.md](golden/README.md) |
 | `promptfoo/` | 複数ターンの会話の評価（試験。実 API）。[promptfoo/README.md](promptfoo/README.md) |
 | `synth/` | テスト用の架空資料の一括生成。[synth/README.md](synth/README.md) |
@@ -129,7 +135,7 @@ LLM が「資料に無い」と答えられるかは、この評価では測れ�
 
 ## 更新のしかた
 
-- 質問を足す、または検索を変えたら、上の 2 コマンドで baseline を取り直し、数字が変わったときだけコミットする
+- 質問を足す、または検索を変えたら、「実行」の、測る資料の k=5 と k=2 の 2 コマンドで baseline を取り直し、数字が変わったときだけコミットする
   （`generated_at` だけが変わる差分は、コミットしない）。
 - `tests/test_eval_retrieval.py` は、現在の検索が baseline より該当数を減らしたら失敗する（CI の `backend` ジョブで動く）。
   資料が変わったときは skip になるので、baseline を取り直す。アプリ全体の baseline（`_app`）は、件数ではなく質問ごとの
@@ -140,7 +146,7 @@ LLM が「資料に無い」と答えられるかは、この評価では測れ�
 
 ## 限界
 
-- **PDF の資料は、reportlab が Markdown から組んだ PDF 6 冊（カフェ 1、guides 2、menu 2、2 段組みの固定資料 1）だけ。** Word や Google Docs の
+- **PDF の資料は、reportlab で組んだ 14 冊だけ。** Markdown からが 11 冊（カフェ 1、guides 2、menu 2、exact 3、gym 2、2 段組みの固定資料 1）、.txt からが 3 冊（ザーハード）。Word や Google Docs の
   書き出し、画像だけのスキャン PDF は、まだ試していない（user が書き出した PDF が要る）。組み方（フォント・余白・表の罫線）が似ているので、
   抽出が通ることは、実際の書き出しの PDF で通ることを保証しない。チャンク化（`app/ingestion/chunker.py`）は、座標から行・段落・
   見出し（文字が大きい行）・表（セルの間が空いた行の並び）を組み直す。2 段組みは、段を検出して読み順を組み直す（`pdf_parser._split_columns`。条件を満たすページだけ。「段の検出と読み順」）。

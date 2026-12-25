@@ -35,14 +35,13 @@
 
 ## テスト
 
-製品の `pytest` には含まれない（`.venv-django` で別に動かす）。一時 Postgres 17 が要る。
+製品の `pytest` には含まれない（`.venv-django` で別に動かす）。先に、一時 Postgres 17 を、ポート 55432 に自分で用意する（[README.md](README.md) の「再現」）。使い終わったら、自分で止める。
 
 ```bash
-scripts/test-postgres-up.sh && .venv-django/bin/python ops/django-saas/bench/bootstrap_db.py   # 初回だけ
+.venv-django/bin/python ops/django-saas/bench/bootstrap_db.py   # 初回だけ
 cd ops/django-saas && SAAS_DB_USER=postgres ../../.venv-django/bin/python manage.py test       # 88 件
 ../../.venv-django/bin/python manage.py check
 SAAS_DB_USER=postgres ../../.venv-django/bin/python manage.py makemigrations --check   # saas_app では django_migrations の権限が無く失敗する
-cd ../.. && scripts/test-postgres-down.sh
 ```
 
-他のセッションが 55432 番を使っているときは、起動が失敗する（止めない）。2026-11-01 に上の手順で、88 件・`check`・`makemigrations --check`（No changes detected）が通ることを確かめた。
+他のセッションが 55432 番を使っているときは、Postgres の起動が失敗する（相手を止めない）。2026-11-01 に、88 件・`check`・`makemigrations --check`（No changes detected）が通ることを確かめた。そのとき使った Postgres の起動・停止のスクリプトは、2026-11-08 の d693e86 で削除した。削除の後に流した記録は無い。
