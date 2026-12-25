@@ -209,7 +209,7 @@ def test_classify_as_does_not_change_the_bible_version():
 
 
 def test_classify_as_must_be_a_target_name():
-    for bad in ("School", "学校", "", "a" * 41):
+    for bad in ("School", "学校", "", "a" * 41, "school_v2", "-school"):
         with pytest.raises(BibleError, match="classify_as"):
             parse_bible(_demo_bible(classify_as=bad))
 
