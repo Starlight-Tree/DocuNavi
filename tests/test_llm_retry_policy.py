@@ -6,6 +6,7 @@ tests/test_llm_config.py と同様、実際のクライアントは作らず記�
 import pytest
 
 from app.agents import graph
+from app.agents import llm as llm_module
 from app.agents.graph import (
     DEFAULT_LLM_ATTEMPT_TIMEOUT_SECONDS,
     DEFAULT_LLM_ATTEMPT_TIMEOUT_SECONDS_SEQUENTIAL,
@@ -41,7 +42,7 @@ def clean_env(monkeypatch):
         "GEMINI_FALLBACK_MODEL",
     ):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(graph, "ChatGoogleGenerativeAI", RecordingLLM)
+    monkeypatch.setattr(llm_module, "ChatGoogleGenerativeAI", RecordingLLM)
 
 
 def test_defaults_hedge_slow_calls_and_leave_retries_to_the_scheduler(monkeypatch):
@@ -152,7 +153,7 @@ def test_real_client_accepts_the_policy_and_keeps_it_through_bind_tools(monkeypa
     """偽物ではなく本物のクラスで、構築後の代入が検証・凍結に弾かれず bind_tools 後も残ること。"""
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    monkeypatch.setattr(graph, "ChatGoogleGenerativeAI", ChatGoogleGenerativeAI)
+    monkeypatch.setattr(llm_module, "ChatGoogleGenerativeAI", ChatGoogleGenerativeAI)
     monkeypatch.setenv("GEMINI_API_KEY", "dummy-key-for-construction-only")
     monkeypatch.setenv("LLM_ATTEMPT_TIMEOUT_SECONDS", "9")
 

@@ -12,6 +12,11 @@ Postgres（本番は Prisma Postgres）の表は、`db/migrations/` の SQL だ�
 
 - `python db/migrate.py` は、適用済みと未適用を一覧するだけ（何も書かない）。`python db/migrate.py --apply` で、未適用のファイルを順に適用する。
 - 本番への適用は、操作ごとに承認を得てから（手順は、スキル `.claude/skills/prod-db/SKILL.md` と `scripts/prod_run.sh`。構成は [docs/architecture.md](../docs/architecture.md)）。
+- `0008` は列の追加ではなく、対象・資料種別の名前の CHECK の置き換え。合わない名前が登録済みなら、表ごとの件数を出して止まり、何も変えない。適用の前に、次の読み取りが 2 行とも 0 件であることを確かめる。
+  ```sql
+  select 'document_targets' as table_name, count(*) from document_targets where name !~ '^[a-z0-9][a-z0-9-]{0,39}$'
+  union all select 'document_types', count(*) from document_types where name !~ '^[a-z0-9][a-z0-9-]{0,39}$';
+  ```
 
 ## 適用済みのファイルは変えない
 

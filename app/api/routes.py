@@ -1,8 +1,6 @@
 import asyncio
-import importlib
 import logging
 import math
-import os
 import re
 import time
 import uuid
@@ -28,10 +26,12 @@ from app.access import (
     target_is_visible,
 )
 from app.agents.graph import STREAM_TOKENS_KEY, build_graph, is_mock_mode
+from app.agents.resilience import _optional_classes, exception_chain
 from app.agents.smalltalk import is_smalltalk
 from app.agents.tools import DOCUMENT_IDS_KEY
 from app.api.ui_stream import DONE, KEEPALIVE, UI_STREAM_HEADERS, UIMessageStream, encode
 from app.auth import conversation_key, current_user
+from app.env import env_float
 from app.history import get_checkpointer, history_backend
 from app.metrics import ChatMetrics, detect_lang, new_request_id, trace_id_from, user_hash
 from app.scope import ACCESS_SCOPE_KEY
@@ -71,29 +71,13 @@ _DETAIL_SCOPE_CHANGED = (
 )
 # 検索対象（資料のグループ）の識別名。documents.collection と同じ形（db/migrations/0001_schema.sql）
 COLLECTION_PATTERN = r"^[A-Za-z0-9_-]{1,40}$"
-# 質問の対象（documents.target）の識別名。document_targets.name と同じ形（db/migrations/0001_schema.sql）
+# 質問の対象（documents.target）の識別名。document_targets.name と同じ形（db/migrations/0008_classification_name_check.sql）
 TARGET_PATTERN = r"^[a-z0-9][a-z0-9-]{0,39}$"
 _DETAIL_BOTH_SCOPES = "target と collection は同時に指定できません。"
 _DETAIL_DOCUMENTS_AND_SCOPE = "document_ids は target・collection と同時に指定できません。"
 # 一度に選べる資料の数。資料一覧の上限（app/api/documents.py の _MAX_DOCUMENTS）と同じ
 MAX_DOCUMENT_IDS = 500
 _MAX_DOCUMENT_ID = 9_223_372_036_854_775_807  # bigint の上限（DB に渡す前に 422 にする）
-
-
-def _optional_classes(*specs: tuple[str, str]) -> tuple[type[BaseException], ...]:
-    """(モジュール, クラス名) のうち import できた例外クラスだけを返す。
-
-    langchain / google-genai のバージョン差で属性が無くても、アプリ全体を落とさないため。
-    """
-    found: list[type[BaseException]] = []
-    for module_name, class_name in specs:
-        try:
-            cls = getattr(importlib.import_module(module_name), class_name)
-        except Exception:  # ImportError / AttributeError 等
-            continue
-        if isinstance(cls, type) and issubclass(cls, BaseException):
-            found.append(cls)
-    return tuple(found)
 
 
 # langchain-google-genai は google.genai の ClientError/ServerError を、HTTP ステータスに応じた
@@ -209,21 +193,7 @@ def current_mode() -> str:
 
 def llm_timeout_seconds() -> float:
     """LLM_TIMEOUT_SECONDS（既定 60）。不正値・0 以下は既定値に戻す。"""
-    try:
-        value = float(os.environ.get("LLM_TIMEOUT_SECONDS", ""))
-    except ValueError:
-        return DEFAULT_LLM_TIMEOUT_SECONDS
-    return value if math.isfinite(value) and value > 0 else DEFAULT_LLM_TIMEOUT_SECONDS
-
-
-def _exception_chain(exc: BaseException) -> list[BaseException]:
-    """exc とその原因を辿った一覧（ラッパー例外の裏に本当の原因があるため）。"""
-    chain: list[BaseException] = []
-    current: BaseException | None = exc
-    while current is not None and current not in chain and len(chain) < 10:
-        chain.append(current)
-        current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
-    return chain
+    return env_float("LLM_TIMEOUT_SECONDS", DEFAULT_LLM_TIMEOUT_SECONDS)
 
 
 def _api_error_code(exc: BaseException) -> int | None:
@@ -265,7 +235,7 @@ def _retry_after_seconds(chain: list[BaseException]) -> int | None:
 
 def classify_llm_error(exc: BaseException) -> HTTPException:
     """/chat の実行（LLM 呼び出しと履歴の保存）の例外を、内部情報を含まない HTTPException へ変換する。"""
-    chain = _exception_chain(exc)
+    chain = exception_chain(exc)
     codes = [_api_error_code(e) for e in chain]
 
     if _HISTORY_STORE_ERRORS and any(isinstance(e, _HISTORY_STORE_ERRORS) for e in chain):

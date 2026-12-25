@@ -8,14 +8,13 @@ import {
   MAX_MESSAGE_LENGTH,
   MAX_THREAD_ID_LENGTH,
   THREAD_ID_PATTERN,
+  chatFetch,
   streamEndpoint,
   isJapaneseMessage,
   parseChatFailure,
   parseChatPhase,
 } from '../api/chat';
 import type { ChatFailureInfo, ChatMetadata, ChatPhase } from '../api/chat';
-import { useAuth } from '../auth/AuthContext';
-import { createAuthedFetch } from '../auth/authFetch';
 import { CLASSIFICATION_NAME_PATTERN } from '../api/classifications';
 import { COLLECTION_NAME_PATTERN } from '../api/collections';
 import { parseSentAt } from '../lib/sentAt';
@@ -23,7 +22,7 @@ import { parseSourceRefs } from '../lib/sources';
 import type { SourceRef } from '../lib/sources';
 import { loadThreadId, saveThreadId } from '../lib/storage';
 import { fetchThreadMessages } from '../api/threads';
-import { useAuthedJsonFetch } from './useLoaded';
+import { useAuthedFetch, useAuthedJsonFetch } from './useLoaded';
 
 type ChatUIMessage = UIMessage<ChatMetadata>;
 
@@ -104,30 +103,43 @@ function parseHitCount(value: unknown): number | null | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
+function toChatMessage(message: ChatUIMessage): ChatMessage | null {
+  if (message.role === 'user') {
+    const item: ChatMessage = { id: message.id, role: 'user', text: userText(message) };
+    const sentAt = parseSentAt(message.metadata?.sent_at);
+    if (sentAt) item.sentAt = sentAt;
+    return item;
+  }
+  if (message.role !== 'assistant') return null;
+  const text = assistantText(message);
+  // 本文がまだ 1 文字も届いていない assistant は、空の吹き出しにせず、待機表示に任せる
+  if (!text) return null;
+  const item: ChatMessage = { id: message.id, role: 'assistant', text };
+  if (message.metadata?.context !== undefined) item.context = message.metadata.context;
+  const sources = parseSourceRefs(message.metadata?.sources);
+  if (sources) item.sources = sources;
+  const collection = parseCollection(message.metadata?.collection);
+  if (collection !== undefined) item.collection = collection;
+  const target = parseTarget(message.metadata?.target);
+  if (target !== undefined) item.target = target;
+  const hitCount = parseHitCount(message.metadata?.hit_count);
+  if (hitCount !== undefined) item.hitCount = hitCount;
+  return item;
+}
+
+/**
+ * 変換した結果。生成中は、AI SDK が最後の発言だけを新しいオブジェクトに置き換えるので、過去の発言は同じ結果を使い回す
+ * （`sources` などの参照が変わらず、過去の回答を組み直さずに済む）。結果が null の発言は、まだ途中のことがあるので覚えない。
+ */
+const converted = new WeakMap<ChatUIMessage, ChatMessage>();
+
 function toChatMessages(messages: ChatUIMessage[]): ChatMessage[] {
   const result: ChatMessage[] = [];
   for (const message of messages) {
-    if (message.role === 'user') {
-      const item: ChatMessage = { id: message.id, role: 'user', text: userText(message) };
-      const sentAt = parseSentAt(message.metadata?.sent_at);
-      if (sentAt) item.sentAt = sentAt;
-      result.push(item);
-    } else if (message.role === 'assistant') {
-      const text = assistantText(message);
-      // 本文がまだ 1 文字も届いていない assistant は、空の吹き出しにせず、待機表示に任せる
-      if (!text) continue;
-      const item: ChatMessage = { id: message.id, role: 'assistant', text };
-      if (message.metadata?.context !== undefined) item.context = message.metadata.context;
-      const sources = parseSourceRefs(message.metadata?.sources);
-      if (sources) item.sources = sources;
-      const collection = parseCollection(message.metadata?.collection);
-      if (collection !== undefined) item.collection = collection;
-      const target = parseTarget(message.metadata?.target);
-      if (target !== undefined) item.target = target;
-      const hitCount = parseHitCount(message.metadata?.hit_count);
-      if (hitCount !== undefined) item.hitCount = hitCount;
-      result.push(item);
-    }
+    const item = converted.get(message) ?? toChatMessage(message);
+    if (!item) continue;
+    converted.set(message, item);
+    result.push(item);
   }
   return result;
 }
@@ -195,7 +207,8 @@ export interface UseChat {
   hasConversation: boolean;
   /**
    * 範囲が、サーバーに反映されなかった可能性があるとき true（直近の回答の messageMetadata が、送った範囲と合わない・
-   * 範囲を返さない旧 API）。回答が最後まで届いていないとき・範囲を指定していないときは false。
+   * 範囲を返さない旧 API）。回答が最後まで届いていないとき・直近のターンで範囲を送っていないとき（すべて・資料を選んだターン・
+   * 保存済みの会話を開いただけ）は false。
    */
   scopeMismatch: boolean;
   /**
@@ -246,38 +259,36 @@ export function useChat(): UseChat {
     documentIdsRef.current = ids;
     setDocumentIdsState(ids);
   }, []);
-  const applyScope = useCallback((next: ChatScope, unknown: boolean, unavailable = false) => {
-    scopeRef.current = next;
-    setScopeState(next);
-    setScopeUnknown(unknown);
-    setScopeUnavailable(unavailable);
+  // 直近のターンで、範囲（対象・旧グループ）を本文に載せたか。届いた応答の処理が次の描画より先に読むので ref でも持つ
+  const [scopeSent, setScopeSentState] = useState(false);
+  const scopeSentRef = useRef(false);
+  const setScopeSent = useCallback((sent: boolean) => {
+    scopeSentRef.current = sent;
+    setScopeSentState(sent);
   }, []);
+  const applyScope = useCallback(
+    (next: ChatScope, unknown: boolean, unavailable = false) => {
+      scopeRef.current = next;
+      setScopeState(next);
+      setScopeUnknown(unknown);
+      setScopeUnavailable(unavailable);
+      setScopeSent(false);
+    },
+    [setScopeSent],
+  );
   // 送信・再試行・リセットのたびに進める。リセット前の送信の完了が、新しい送信の pending を落とさないようにする
   const jobRef = useRef(0);
   // 保存された会話があるときは、起動の直後から取得する（取得が始まるまで、空の案内を一瞬出さない）
   const [history, setHistory] = useState<HistoryStatus>(() => (loadThreadId() !== null ? 'loading' : 'idle'));
   const historyAbortRef = useRef<AbortController | null>(null);
   const fetchJson = useAuthedJsonFetch();
-
-  // ログイン中は、送る直前にアクセストークンを付ける（期限が近ければ更新し、401 なら 1 回だけ更新して送り直す）
-  const { client: authClient, expire, denyAccess } = useAuth();
-  const authClientRef = useRef(authClient);
-  const expireRef = useRef(expire);
-  const denyAccessRef = useRef(denyAccess);
-  authClientRef.current = authClient;
-  expireRef.current = expire;
-  denyAccessRef.current = denyAccess;
+  const fetchStream = useAuthedFetch(chatFetch);
 
   const transport = useMemo(
     () =>
       new DefaultChatTransport<ChatUIMessage>({
         api: streamEndpoint(CHAT_STREAM_PATH),
-        fetch: createAuthedFetch(
-          () => authClientRef.current,
-          () => expireRef.current(),
-          undefined,
-          () => denyAccessRef.current(),
-        ),
+        fetch: fetchStream,
         headers: { Accept: 'text/event-stream' },
         // 履歴はサーバーが thread_id ごとに持つので、最後の発言だけを送る（最初の送信は thread_id も送らない）
         prepareSendMessagesRequest: ({ messages }) => {
@@ -299,10 +310,11 @@ export function useChat(): UseChat {
           if (chosen !== null && chosen.length > 0) body.document_ids = chosen;
           else if (current.kind === 'target') body.target = current.name;
           else if (current.kind === 'collection') body.collection = current.name;
+          setScopeSent(body.target !== undefined || body.collection !== undefined);
           return { body };
         },
       }),
-    [],
+    [fetchStream, setScopeSent],
   );
   // サーバーが transient なデータ部分で知らせる、いまの段階と、失敗の付帯情報（履歴には入らない）
   const [phase, setPhase] = useState<ChatPhase | null>(null);
@@ -326,6 +338,9 @@ export function useChat(): UseChat {
       const id = message?.role === 'assistant' ? message.metadata?.thread_id : undefined;
       if (validThreadId(id)) {
         if (id !== threadIdRef.current) {
+          // 資料を選んで始めた会話は、対象を送っていないので、サーバーでは「すべて」で固定される。画面の範囲もそろえる
+          // （対象のまま持つと、次に対象を送って 409 になる）
+          if (threadIdRef.current === null && !scopeSentRef.current) applyScope(ALL_SCOPE, false);
           threadIdRef.current = id;
           setThreadId(id);
           saveThreadId(id);
@@ -333,7 +348,7 @@ export function useChat(): UseChat {
         return;
       }
     }
-  }, [chat.messages]);
+  }, [applyScope, chat.messages]);
 
   const messages = useMemo(() => toChatMessages(chat.messages), [chat.messages]);
   const pending = chat.status === 'submitted' || chat.status === 'streaming';
@@ -362,6 +377,7 @@ export function useChat(): UseChat {
   }, [chat.messages]);
 
   const scopeMismatch =
+    scopeSent &&
     scope.kind !== 'all' &&
     !pending &&
     lastMeta !== null &&

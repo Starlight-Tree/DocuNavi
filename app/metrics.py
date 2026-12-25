@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 import unicodedata
@@ -73,7 +74,7 @@ def provider_and_model() -> tuple[str, str]:
         return "mock", "mock"
     if graph.answer_backend() == graph.ANSWER_WORKERS_AI:
         return "workers_ai", "workers-ai"
-    model = graph.os.environ.get("GEMINI_MODEL", "").strip() or graph.DEFAULT_MODEL
+    model = os.environ.get("GEMINI_MODEL", "").strip() or graph.DEFAULT_MODEL
     return ("vertex" if graph.use_vertex_ai() else "gemini_api"), model
 
 

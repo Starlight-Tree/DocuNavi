@@ -39,7 +39,7 @@
 ### LLM のモードと Gemini キー
 
 - **モードの決め方（`start` と `autostart` で同じ）:** 引数 `--llm real|mock` > 環境変数 `DEV_LOCAL_LLM` > 既定 `real`。
-- **`real` の中身:** Gemini Developer API。モデルは `app/agents/graph.py` の `DEFAULT_MODEL`（`gemini-3.1-flash-lite`。変えない）、質問の埋め込みは `gemini-embedding-2`。
+- **`real` の中身:** Gemini Developer API。モデルは `app/agents/llm.py` の `DEFAULT_MODEL`（`gemini-3.1-flash-lite`。変えない）、質問の埋め込みは `gemini-embedding-2`。
   有料キー・Vertex AI・フォールバックのモデル・`GEMINI_MODEL` の上書き・LangSmith への送信は、空・無効にして渡します（`.env` に値があっても使わない）。課金の有効化・Vertex AI への変更・モデル変更はしません。
 - **キーの保存先（正本）:** Infisical `docunavi-local` / `dev` / `/` の `GEMINI_API_KEY`（7 つ目。`.dev.vars` には入れない）。**まず Infisical を参照して再利用する。** 新しいキーは発行せず、本番のキーや設定は変えません。
   `register-gemini` が、`.env` の既存のキーを値を表示せずに写し、取得し直して一致を確かめます（登録済みなら何もしない。上書きは `--overwrite` で、承認が要る）。
@@ -128,7 +128,7 @@ Infisical CLI がプロジェクトを選ぶ `.infisical.yaml` も Git 管理外
 
 - **`requirements-lint.txt`:** CI の `workflow-lint` ジョブ（actionlint と zizmor）だけが使う、ハッシュ付きの固定です。版は `requirements-lint.in` を手で上げて、`uv pip compile requirements-lint.in --universal --python-version 3.12 --generate-hashes -o requirements-lint.txt` で再生成します。
   手元で検査するには、`pip install --require-hashes -r requirements-lint.txt` の後に `actionlint` と `zizmor --offline .` を実行します。
-- **Dependabot（`.github/dependabot.yml`）:** 頻度は週次。公開から 7 日たったリリースだけを提案します（`cooldown`）。minor と patch はエコシステムごと（github-actions・docker・gomod）に 1 つの PR にまとめ、major は 1 件ずつ PR にします。マージは手動で、CI が通ったことを確かめてから人が行います（自動マージは入れない）。
+- **Dependabot（`.github/dependabot.yml`）:** 版を上げるだけの PR は受け取りません（`open-pull-requests-limit: 0`。2026-12-25）。届くのはセキュリティ更新の PR だけで、エコシステムごと（github-actions・docker・gomod）に 1 つにまとめます。マージは手動で、CI が通ったことを確かめてから人が行います（自動マージは入れない）。
   マージ後のブランチの削除は、リポジトリの設定「Automatically delete head branches」で行います（GitHub の設定。有効かは設定画面で確かめる）。
 - **`frontend/package.json` の `overrides`（2026-11-20、`edc80aa`）:** `glob` を ^14.0.2、`minimatch` を ^11.0.1 に固定しています。ビルド時にだけ使う `@opennextjs/cloudflare`（1.20.17）が `glob` ^13 を求め、その連鎖（`glob` 13.0.7 → `minimatch` 10.2.6）に、中程度の脆弱性（GHSA-3g3m-2fjr-6pw4・GHSA-g3hv-75wg-m249）があったためです。**`@opennextjs/cloudflare` が、修正済みの `glob` を求める版を出したら、`overrides` を外します**（外したあと `npm audit` が 0 件のままか確かめる）。確認したのは、コピーでの `npm ci`、`npm audit` 0 件、型検査、Vitest 719 件、`build:cf`、CI 成功です。検証環境の Worker は、この `overrides` 入りのビルドで配備済みで、主要な URL が 200 でした（ホストの報告。ログイン後の画面は未確認）。本番は未配備です。Dependabot のアラート 10（minimatch）は、`edc80aa` のプッシュのあとに fixed になりました（2026-11-20 06:51 JST、ホストの報告）。
 

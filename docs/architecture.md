@@ -38,7 +38,9 @@ flowchart LR
 | `app/api/ui_stream.py` | `/chat/stream` の応答（AI SDK の UI message stream）の組み立て |
 | `app/api/`（そのほか） | `documents.py`（資料の一覧・本文・PDF・ヒーロー画像）、`collections.py`・`classifications.py`（資料グループ・対象・資料種別の一覧）、`threads.py`（会話の一覧・発言・削除）、`graph.py`（入寮規程の関係図。`app/relations/` が規則ベースで計算する実験）。いずれも読み取りが中心で、仕様は [api.md](api.md) |
 | `app/history.py` | 会話履歴の保存先（`DB_BACKEND=pg` なら Postgres〔`app/pg.py`・`app/pg_saver.py`〕、空ならメモリ。旧経路の `d1` の HTTP 呼び出し〔`app/d1.py` の `D1Pool`。データ用 Worker は撤去済み〕は退役済みで、テストの偽の Worker のために残してある。ただし `app/d1.py` の `D1Error`・`MAX_BATCH`・`SyncD1` と、`app/d1_saver.py` の `D1Saver` は、pg の経路が使うので消さない〔`PgSaver` は `D1Saver` を継承し、`app/pg.py`・API の一覧・取り込みと管理の CLI が `D1Error` などを import する〕）。接続の開閉 |
-| `app/agents/graph.py` | LangGraph のグラフ、`SYSTEM_PROMPT`、モック LLM |
+| `app/agents/graph.py` | LangGraph のグラフ（`build_graph`） |
+| `app/agents/llm.py` | LLM のクライアントの生成（`create_llm` ほか）、環境変数で決まる LLM の設定の読み取り、モック LLM |
+| `app/agents/prompts.py` | システムプロンプト（`SYSTEM_PROMPT` ほか） |
 | `app/agents/guardrails.py` | 入出力ガードレール（[guardrails.md](guardrails.md)） |
 | `app/agents/resilience.py` | LLM 呼び出しのヘッジ付き再試行（完了を待つ `hedged_call` と、最初のチャンクを待つ `hedged_stream`） |
 | `app/agents/tools.py` | 資料の検索ツール（`search_documents`）。実体は `app/search/vector.py`（Postgres + pgvector の検索。失敗しても別の経路に戻らない） |

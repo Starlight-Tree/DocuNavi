@@ -5,11 +5,11 @@
 
 対象は、埋め込みが無い（または別のモデル・次元の）チャンクだけ。作り済みの行は再生成しない。途中で失敗しても、
 そこまでの保存は残り、次の実行は続きから始まる。上限は `--max-chunks`（既定 300）と `--max-calls`（既定 10。
-再試行はしないので、API への送信 1 回が 1 回）。`GEMINI_API_KEY` と `DATABASE_URL` を .env から読み、表示しない。
+再試行はしないので、API への送信 1 回が 1 回）。必要な回数が `--max-calls` を超えるときは、上限まで送って保存し、終了コード 1 で残りを知らせる。`GEMINI_API_KEY` と `DATABASE_URL` を .env から読み、表示しない。
 本番は pg（Postgres + pgvector）。`d1` は退役済みで、テストの偽 DB（`tests/d1_fakes.py`）のために残る。
 列（`chunks.embedding` と、モデル・次元・入力ハッシュの記録）は `db/migrations/0001_schema.sql` が作る。
 
-終了コード: 0 = 完了（確認だけ、または全て保存）、1 = DB・埋め込みの失敗（一部は保存済みのことがある）、2 = 使い方の誤り。
+終了コード: 0 = 完了（確認だけ、または全て保存）、1 = DB・埋め込みの失敗、または `--max-calls` に達して残りがある（一部は保存済みのことがある）、2 = 使い方の誤り。
 """
 
 import argparse
@@ -20,6 +20,7 @@ from collections.abc import Sequence
 from dotenv import load_dotenv
 
 from app.d1 import D1Error, SyncD1
+from app.env import PLACEHOLDER_KEYS
 from app.history import database_url
 from app.ingestion.embedding import (
     DEFAULT_MAX_CALLS,
@@ -38,8 +39,6 @@ from app.ingestion.embedding import (
     use_vertex,
 )
 from app.pg import sync_client
-
-_PLACEHOLDER_KEYS = {"", "your_api_key_here"}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -78,9 +77,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.max_chunks < 1 or args.max_calls < 1 or (args.concurrency is not None and args.concurrency < 1):
         print("--max-chunks・--max-calls・--concurrency は 1 以上にしてください。", file=sys.stderr)
         return 2
+    load_dotenv()  # use_vertex() も .env の値を見るので、先に読む
     concurrency = args.concurrency if args.concurrency is not None else (VERTEX_CONCURRENCY if use_vertex() else 1)
 
-    load_dotenv()
     url = database_url()
     if not url:
         print(
@@ -89,7 +88,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 2
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if args.apply and api_key in _PLACEHOLDER_KEYS and not use_vertex():
+    if args.apply and api_key in PLACEHOLDER_KEYS and not use_vertex():
         print(
             f"--apply には GEMINI_API_KEY が要ります（未設定です）。Vertex AI で呼ぶなら {VERTEX_ENV}=true と ADC が要ります。",
             file=sys.stderr,

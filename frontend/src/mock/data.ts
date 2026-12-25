@@ -216,11 +216,6 @@ export function passagesFor(doc: Pick<MockDoc, 'id' | 'name'>): PassagePage[] {
   return PASSAGES[doc.id] ?? generatedPages(doc.name);
 }
 
-/** 原文の総ページ数（モック）。 */
-export function pageCountFor(doc: Pick<MockDoc, 'id' | 'name'>): number {
-  return passagesFor(doc).length;
-}
-
 export function locationLabel(pages: PassagePage[], page: number): string {
   const found = pages.find((p) => p.page === page);
   const pageText = formatPages(page, undefined) ?? `p.${page}`;

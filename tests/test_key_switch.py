@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from app.agents import graph as graph_module
+from app.agents import llm as llm_module
 from app.agents.graph import build_graph, create_paid_llm
 from app.agents.resilience import (
     KeySwitch,
@@ -109,6 +109,18 @@ def test_after_a_switch_the_paid_key_goes_first_until_the_hold_ends():
     assert free.count == 0
     clock.now += 61  # 最後に有料キーが成功してから 61 秒
     assert switch_call(free, paid, switch) == "free"
+
+
+def test_each_paid_success_during_the_hold_extends_it_and_is_counted():
+    clock = Clock()
+    switch = KeySwitch(60, clock=clock)
+    switch_call(Calls(RateLimited("429")), Calls("paid"), switch)
+    clock.now += 30
+    switch_call(Calls("free"), Calls("paid"), switch)
+    clock.now += 40  # 切り替えから 70 秒。最後に有料キーが成功してからは 40 秒
+    free = Calls("free")
+    assert switch_call(free, Calls("paid"), switch) == "paid"
+    assert (free.count, switch.paid_used) == (0, 3)
 
 
 def test_a_failing_paid_key_during_the_hold_ends_the_hold_and_tries_the_free_key():
@@ -271,7 +283,7 @@ def test_the_paid_llm_uses_the_paid_key_and_the_same_model(monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "some-model")
     monkeypatch.delenv("GOOGLE_GENAI_USE_VERTEXAI", raising=False)
     monkeypatch.setattr(
-        graph_module, "_create_gemini", lambda model, api_key=None: created.append((model, api_key)) or object()
+        llm_module, "_create_gemini", lambda model, api_key=None: created.append((model, api_key)) or object()
     )
     assert create_paid_llm() is not None
     assert created == [("some-model", "paid-key")]

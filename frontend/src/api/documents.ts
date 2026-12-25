@@ -2,10 +2,9 @@
  * 資料一覧（GET /documents、GET /documents/{id}/chunks）。DB に保存された資料を読むだけ。
  * 認証が要る構成のために、fetch は呼び出し側から受け取る（createAuthedFetch で包んだもの）。
  */
-import { ChatApiError, MSG_BAD_BODY, endpoint, isRecord, readEndpoint } from './chat';
-import type { chatFetch } from './chat';
-
-type Fetcher = typeof chatFetch;
+import { endpoint, isRecord, readEndpoint } from './chat';
+import { bad, getJson, nullableNumber, nullableString } from './json';
+import type { Fetcher } from './json';
 
 export interface DocumentSummary {
   id: number;
@@ -60,20 +59,6 @@ export interface DocumentDetail {
 export const MSG_PDF_UNAVAILABLE = 'PDFは利用できません。';
 export const MSG_PDF_LOAD_FAILED = 'PDFを読み込めませんでした。しばらく待ってから再試行してください。';
 export const MSG_PDF_RENDER_FAILED = 'このページを表示できませんでした。再試行してください。';
-
-function bad(status: number): ChatApiError {
-  return new ChatApiError(status, MSG_BAD_BODY);
-}
-
-function nullableNumber(value: unknown): number | null | undefined {
-  if (value === null || value === undefined) return null;
-  return typeof value === 'number' ? value : undefined;
-}
-
-function nullableString(value: unknown): string | null | undefined {
-  if (value === null || value === undefined) return null;
-  return typeof value === 'string' ? value : undefined;
-}
 
 function parseSummary(value: unknown): DocumentSummary | null {
   if (!isRecord(value)) return null;
@@ -156,16 +141,8 @@ function parseChunk(value: unknown): ChunkItem | null {
   };
 }
 
-async function getJson(fetcher: Fetcher, path: string, signal?: AbortSignal): Promise<[number, unknown]> {
-  const init: RequestInit = { headers: { Accept: 'application/json' } };
-  if (signal) init.signal = signal;
-  const response = await fetcher(readEndpoint(path), init);
-  const body: unknown = await response.json().catch(() => null);
-  return [response.status, body];
-}
-
 export async function fetchDocuments(fetcher: Fetcher, signal?: AbortSignal): Promise<DocumentList> {
-  const [status, body] = await getJson(fetcher, '/documents', signal);
+  const [status, body] = await getJson(fetcher, readEndpoint('/documents'), signal);
   if (!isRecord(body) || typeof body.configured !== 'boolean' || !Array.isArray(body.documents)) {
     throw bad(status);
   }
@@ -183,7 +160,7 @@ export async function fetchDocumentChunks(
   id: number,
   signal?: AbortSignal,
 ): Promise<DocumentDetail> {
-  const [status, body] = await getJson(fetcher, `/documents/${id}/chunks`, signal);
+  const [status, body] = await getJson(fetcher, readEndpoint(`/documents/${id}/chunks`), signal);
   if (!isRecord(body) || !Array.isArray(body.chunks)) throw bad(status);
   if (body.original_pdf !== undefined && typeof body.original_pdf !== 'boolean') throw bad(status);
   const document = parseSummary(body.document);

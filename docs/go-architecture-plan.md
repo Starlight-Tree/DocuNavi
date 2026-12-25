@@ -76,7 +76,7 @@ flowchart LR
 |---|---|---|---|---|---|---|---|
 | 1 | SSE の入口（中継） | `ops/sse-relay/main.go` 662 行（Go。同時数の上限・本文の上限・レート制限・書き込みの期限を含む） | 上流の API（h2c） | なし | なし（環境変数だけ） | Go 単体（`main_test.go` 35 件） | Cloud Run `docunavi-sse-relay` |
 | 2 | `/chat` `/chat/stream` の処理 | `app/api/routes.py` 721 行（入力検証、切断の監視、エラーの分類）、`app/api/ui_stream.py` 150 行（AI SDK の UI message stream への変換） | Gemini | チェックポイント | 2 の API と同じ | 約 60（`test_chat*`）+ `test_hedged_stream` ほか | Cloud Run `docunavi` |
-| 3 | 回答の生成（グラフ） | `app/agents/graph.py` 983、`resilience.py` 874（ヘッジ・フォールバック・有料キー切り替え）、`tools.py` | Gemini（langchain-google-genai） | チェックポイント | Gemini キー（無料・有料） | `test_llm*` 約 130、`test_key_switch` 27 ほか | 同上 |
+| 3 | 回答の生成（グラフ） | `app/agents/graph.py` 633、`llm.py` 356、`prompts.py` 58（2026-12-11 に `graph.py` から分けた。この 3 つの行数も同日）、`resilience.py` 874（ヘッジ・フォールバック・有料キー切り替え）、`tools.py` | Gemini（langchain-google-genai） | チェックポイント | Gemini キー（無料・有料） | `test_llm*` 約 130、`test_key_switch` 27 ほか | 同上 |
 | 4 | ガードレール | `app/agents/guardrails.py` 270（ルールベース。ストリーミング用の `StreamingOutputGuard` を含む） | なし | なし | なし | 約 30 | 同上 |
 | 5 | 認証 | `app/auth.py` 299（JWKS の取得・キャッシュ、ES256/RS256 の検証、`sub` から履歴のキー） | Better Auth の JWKS | なし | なし（公開鍵） | 40 | 同上 |
 | 6 | 会話履歴・会話の一覧 | `app/history.py` 86、`app/api/threads.py` 362（LangGraph の Postgres チェックポインタ） | なし | `checkpoints` 系（LangGraph が作る表） | `database-url` | 約 60 | 同上 |

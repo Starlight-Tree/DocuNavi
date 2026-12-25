@@ -15,6 +15,7 @@ from app.ingestion.suggest import (
     suggest_pending,
     usable,
 )
+from app.search.types import clean_questions
 
 
 def _store(worker) -> SuggestionStore:
@@ -206,6 +207,12 @@ def test_ids_regenerate_only_those_documents_even_when_questions_exist(d1_worker
 
 def test_a_missing_question_mark_is_added():
     assert usable(["店舗数は", "必要ですか?", "あります。"]) == ["店舗数は？", "必要ですか?", "あります。"]
+
+
+def test_a_question_that_gets_too_long_with_the_added_mark_is_dropped():
+    # 保存した質問は、読むとき（clean_questions）にも残る形にする。「？」を足して 61 文字になるものを保存すると、画面に出ず、毎回作り直しになる
+    assert usable(["あ" * 60, "い" * 59, "門限は"]) == ["い" * 59 + "？", "門限は？"]
+    assert clean_questions(usable(["い" * 59])) == ("い" * 59 + "？",)
 
 
 @pytest.mark.parametrize("value", ["a", "0", "1,x", ",", "-1"])

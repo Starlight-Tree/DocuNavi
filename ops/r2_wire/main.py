@@ -6,7 +6,7 @@
 | モード | 何をするか | 本番のトラフィック |
 |---|---|---|
 | stage | 新しいリビジョン（R2 参照の設定つき）を作り、タグ `r2new` を付けて `/health` を確かめる。直前に配信していたリビジョンには `r2prev` を付ける | 変えない（直前のリビジョンが 100%） |
-| promote | `r2new` が `/health` に答えるのを確かめ、100% を `r2new` へ移す。移した後に本番の `/health` が通らなければ、`r2prev` へ自動で戻す | 移す |
+| promote | `r2new` が `/health` に答えるのを確かめ、100% を `r2new` へ移す。移した後に、反映が失敗する・時間切れになる、または本番の `/health` が通らなければ、`r2prev` へ自動で戻す | 移す |
 | rollback | 100% を `r2prev` へ戻す | 戻す |
 
 「直前の状態」は、Cloud Run のトラフィックのタグ（`r2prev`）に残す。リビジョン名をコードや文書に固定しない。
@@ -315,7 +315,12 @@ def promote(run: Run, cfg: Config, health: Health, sleep: Callable[[float], None
         log.error("the staged revision %s does not answer /health; nothing was changed", new)
         return 4
     _traffic(run, [entry(new, 100, TAG_NEW), entry(prev, 0, TAG_PREV)])
-    service = wait_settled(run, sleep, clock)
+    try:
+        service = wait_settled(run, sleep, clock)
+    except NotReady as e:
+        log.error("the switch to %s did not settle (%s); restoring %s", new, e, prev)
+        _traffic(run, [entry(prev, 100, TAG_PREV), entry(new, 0, TAG_NEW)])
+        return 4
     if serving(service) != {new: 100}:
         log.error("traffic is not on the new revision after the switch: %s; restoring %s", serving(service), prev)
         _traffic(run, [entry(prev, 100, TAG_PREV), entry(new, 0, TAG_NEW)])

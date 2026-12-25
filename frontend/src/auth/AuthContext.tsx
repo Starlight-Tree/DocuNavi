@@ -10,6 +10,7 @@ const MSG_SIGN_IN_FAILED = 'ログインを始められませんでした。し�
 export type AuthState =
   | { status: 'disabled' } // ログインを使わない構成（認証なしで動く）
   | { status: 'loading' }
+  | { status: 'unavailable' } // 起動時に、ログインしているかを確かめられなかった（未ログインとは限らない）
   | { status: 'signedOut'; notice?: string }
   | { status: 'signedIn'; user: AuthUser }
   | { status: 'noAccess'; user: AuthUser }; // ログインはできたが、利用資格（許可）がない。ログアウトだけできる
@@ -17,6 +18,8 @@ export type AuthState =
 export interface AuthContextValue {
   state: AuthState;
   client: AuthClient | null;
+  /** 起動時にログインの状態を確かめられなかったとき、もう一度確かめる。 */
+  retry: () => void;
   signIn: () => Promise<void>;
   /** 自分でログアウトする。会話の ID も捨てる（共有の端末に残さない）。 */
   signOut: () => Promise<void>;
@@ -31,6 +34,7 @@ export interface AuthContextValue {
 const DISABLED: AuthContextValue = {
   state: { status: 'disabled' },
   client: null,
+  retry: () => undefined,
   signIn: async () => undefined,
   signOut: async () => undefined,
   updateName: async () => undefined,
@@ -62,6 +66,8 @@ interface AuthProviderProps {
 
 export function AuthProvider({ client, children }: AuthProviderProps) {
   const [state, setState] = useState<AuthState>(client ? { status: 'loading' } : { status: 'disabled' });
+  // 再試行のたびに進める（下の effect をやり直す）
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!client) {
@@ -88,12 +94,19 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
     client
       .getUser()
       .then(apply)
-      .catch(() => apply(null));
+      .catch(() => {
+        if (active) setState((current) => (current.status === 'loading' ? { status: 'unavailable' } : current));
+      });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [client]);
+  }, [client, attempt]);
+
+  const retry = useCallback(() => {
+    setState({ status: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
 
   const signIn = useCallback(async () => {
     if (!client) return;
@@ -138,8 +151,8 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, client, signIn, signOut, updateName, expire, denyAccess }),
-    [state, client, signIn, signOut, updateName, expire, denyAccess],
+    () => ({ state, client, retry, signIn, signOut, updateName, expire, denyAccess }),
+    [state, client, retry, signIn, signOut, updateName, expire, denyAccess],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

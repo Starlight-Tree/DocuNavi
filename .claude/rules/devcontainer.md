@@ -14,6 +14,10 @@ gcloud・gh・Playwright・Docker プロキシなどの手順と限界は [.devc
 - `devcontainer.json`・`.devcontainer/docker-compose.yml`・`.devcontainer/Dockerfile` に、ホストの絶対パス・別プロジェクトのファイル・外部のアカウント（GCP プロジェクト ID など）を足す変更は、事前にユーザーに確認する
 - 再ビルドはホスト側の作業。承認なしに実行しない
 
+## 中から書き換えられないファイル
+
+- `.devcontainer/`・`.git/hooks/`・`.git/config`・`.githooks/`・`.claude/`（`handoff/` を除く）は、コンテナの中からは読み取り専用。ホストの git・Claude Code・`initializeCommand` が承認なしに読むファイルを、中から書き換えられないようにするため。変更はホストで行う（中では `git config`・`git push -u`・「常に許可」の保存も失敗する）。`scripts/setup-git-hooks.sh` もホストで流す。範囲は `.devcontainer/docker-compose.yml` の `dev` のコメント。
+
 ## ツールの入れ場所（2026-10-31）
 
 - gcloud・gh・Go・docker-cli・Playwright のライブラリーは、`.devcontainer/Dockerfile`（イメージのビルド時）に入れる。`postCreateCommand` に apt の導入を足さない（作成のたびに毎回走り、キャッシュされない）

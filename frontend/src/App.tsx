@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from './auth/AuthContext';
 import { AppSidebar, SidebarIcon } from './components/AppSidebar';
+import { AuthUnavailableScreen } from './components/AuthUnavailableScreen';
 import { useWideScreen } from './hooks/useWideScreen';
 import { Composer } from './components/Composer';
 import { DisplayNameDialog } from './components/DisplayNameDialog';
@@ -119,10 +120,15 @@ function ChatScreen() {
     if (settledCount) reloadThreads();
   }, [settledCount, reloadThreads]);
 
+  // 削除を待つ間に別の会話へ移れるので、消し終わった時点で開いている会話を見る
+  const openThreadId = useRef(chat.threadId);
+  useEffect(() => {
+    openThreadId.current = chat.threadId;
+  }, [chat.threadId]);
   const removeThread = async (threadId: string) => {
     const failure = await threads.remove(threadId);
-    // 開いていた会話を消したら、画面も最初の状態に戻す
-    if (failure === null && threadId === chat.threadId) chat.reset();
+    // 開いている会話を消したら、画面も最初の状態に戻す
+    if (failure === null && threadId === openThreadId.current) chat.reset();
     return failure;
   };
 
@@ -273,6 +279,8 @@ function ChatScreen() {
             onSelect={(threadId) => {
               // 資料一覧を見ていても、選んだ会話はチャットで開く
               if (view !== 'chat') navigate({ tab: 'chat' });
+              // 生成中に、いまの会話を開き直さない（resume は生成を止め、途中の回答を捨てる）
+              if (chat.pending && threadId === chat.threadId) return;
               chat.resume(threadId);
             }}
             onDelete={removeThread}
@@ -386,7 +394,7 @@ function ChatScreen() {
 }
 
 export default function App() {
-  const { state, signIn, signOut } = useAuth();
+  const { state, retry, signIn, signOut } = useAuth();
 
   if (state.status === 'loading') {
     return (
@@ -394,6 +402,9 @@ export default function App() {
         <p role="status">読み込み中…</p>
       </main>
     );
+  }
+  if (state.status === 'unavailable') {
+    return <AuthUnavailableScreen onRetry={retry} />;
   }
   if (state.status === 'signedOut') {
     return <LoginScreen notice={state.notice} onSignIn={() => void signIn()} />;

@@ -91,7 +91,7 @@ R2 の 6 件が、DB のハッシュと一致して読めること（`資料 6 �
 env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT gcloud run jobs execute r2-wire-promote --region asia-northeast1 --project docunavi-app --wait
 ```
 
-期待: 終了コード 0、`promoted: production is on …`。切り替えの後に本番の `/health` が通らなければ、Job が自動で `r2prev` に戻す（終了コード 4）。
+期待: 終了コード 0、`promoted: production is on …`。切り替えの後に、反映が失敗する・300 秒で終わらない、または本番の `/health` が通らなければ、Job が自動で `r2prev` に戻す（終了コード 4）。
 
 ### 6. 切り替えの後の確認
 

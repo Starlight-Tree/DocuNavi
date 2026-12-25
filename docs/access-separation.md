@@ -26,7 +26,7 @@
 |---|---|---|
 | `docunavi-app` | 実行用 `docunavi-run`、ビルド用 `docunavi-build`、`docunavi-mcp`、`docunavi-ingester`、`docunavi-backup`、`docunavi-admin-run`、`budget-guard`、各スケジューラー、`r2-*` | キーを持つサービスアカウントは、確認した 4 つ（`docunavi-viewer`・`docunavi-run`・`hero-image-job`・`docunavi-build`）では 0 個。Secret は `database-url`・`gemini-api-key*`・`ingest-queue-token`・`r2-*`・`cloudflare-issuer-token` |
 | `docunavi-ops` | 閲覧専用 `docunavi-viewer`（開発コンテナの日常の ID。なりすませるのは利用者だけ） | `docunavi-app` で cloudbuild・logging・run・secretmanager の閲覧と serviceUsageConsumer |
-| `imagen-app-2026` | `hero-image-job`（`aiplatform.user`）、`budget-guard-disarm` | 画像生成用。Secret は `r2-docunavi-hero-*`・`budget-guard-disarm-token` |
+| `genai-shared-2026` | `hero-image-job`（`aiplatform.user` と、Secret `r2-docunavi-hero-write-temp` の読み取り） | AI の共有（表示名 Gemini Paid）。画像生成のジョブは、2026-12-19 に `imagen-app-2026` から移した（`budget-guard-disarm` は移さず、`imagen-app-2026` と一緒に同じ日に削除した）。Secret は `r2-docunavi-hero-*`。台帳は JobNavi の `docs/image-gen-resources.md` |
 | `docunavi-synth-261104` | `synth-runner` | |
 | `wataru-sandbox` | なし | 削除済みのサービスアカウントへの権限が残っている |
 
@@ -65,9 +65,9 @@
 ## 整理の候補（未実施）
 
 - `cloudflare` が、直接の登録とプラグイン（`plugin:cloudflare`）で二重になっている。LangSmith は直接の登録だけ。どちらかに寄せる。
-- 既定の Compute Engine のサービスアカウントと appspot のサービスアカウントに、`editor` が付いている（`docunavi-app`・`imagen-app-2026`・`docunavi-synth-261104`）。外す前に、使っている資源を確認する。
+- 既定の Compute Engine のサービスアカウントと appspot のサービスアカウントに、`editor` が付いている（`docunavi-app`・`docunavi-synth-261104`。`imagen-app-2026` は 2026-12-19 に削除した）。外す前に、使っている資源を確認する。
 - `wataru-sandbox` の、削除済みサービスアカウントへの権限が残っている。
-- 画像生成の基盤 `imagen-app-2026` の台帳が、星庭ジョブのリポジトリにある（DocuNavi 用の試作）。台帳の置き場所を決める。
+- 画像生成の基盤（2026-12-19 から `genai-shared-2026`。それまでは `imagen-app-2026`）の台帳が、星庭ジョブのリポジトリにある（DocuNavi 用の試作）。台帳の置き場所を決める。
 - 共有ボリュームに残っている星庭ジョブの履歴のコピー（`-workspaces-hoshiniwa-job` と `-workspaces-hoshiniwajob`）。星庭ジョブの開発コンテナで履歴が見えることを確かめたあとで削除する。
 - `.devcontainer/README.md` の、Infisical の MCP の記述が古い（実際の起動スクリプトは `list-secrets` だけに絞っている）。
 

@@ -75,7 +75,7 @@ class Repository(Protocol):
         collection: str | None = None,
         revision: Revision = KEEP_REVISION,
     ) -> None:
-        """文書を ready にし、チャンクを入れ替える（ハッシュが同じチャンクの行は残す）。
+        """文書を ready にし、チャンクを入れ替える（ハッシュが同じチャンクの行は残す。見出しが変わった行は、埋め込みを消して作り直しの対象にする）。
 
         題名: 渡さない（KEEP_TITLE）なら保存済みのまま、文字列ならそれに、None なら題名なしにする。
         資料群（collection）: 文字列ならそれに上書きし、None（渡さない）なら保存済みのまま（消さない）。
@@ -151,8 +151,8 @@ class D1Repository:
     """DB（`SyncPg`、または d1 の `SyncD1`）に、文書とチャンクを保存する。表は `db/migrations/` が作る。
 
     d1（データ用 Worker 経由の HTTP）では対話的なトランザクションができない。pg でも同じ形にして、読んでから 1 回の `batch`（1 トランザクション）で書く。
-    消えるチャンクのベクトルは `vectors_delete` で消す（検索の結果に古い行が残らないように）。d1 では Vectorize から削除する。
-    pg は行の削除で `chunks.embedding` も消えるので、何もしない。
+    消えるチャンクと、見出しが変わったチャンクのベクトルは `vectors_delete` で消す（検索の結果に古い行が残らないように）。d1 では Vectorize から削除する。
+    pg は行の削除・更新で `chunks.embedding` も消えるので、何もしない。
     """
 
     def __init__(self, client: Any) -> None:
@@ -228,11 +228,12 @@ class D1Repository:
         self._forget(source)
         doc_id = self._upsert_document(source, document_hash, "ready", None, pages, title, collection, revision)
         existing = self._db.execute(
-            "SELECT id, content_hash FROM chunks WHERE document_id = ? ORDER BY chunk_index", (doc_id,)
+            "SELECT id, content_hash, heading FROM chunks WHERE document_id = ? ORDER BY chunk_index", (doc_id,)
         )
         available: dict[str, list[int]] = {}
         for row in existing:
             available.setdefault(row["content_hash"], []).append(row["id"])
+        headings = {row["id"]: row["heading"] for row in existing}
 
         keep: list[tuple[int, Chunk]] = []
         insert: list[Chunk] = []
@@ -243,6 +244,13 @@ class D1Repository:
             else:
                 insert.append(chunk)
         leftover = [row_id for ids in available.values() for row_id in ids]
+        # 見出しも埋め込みの入力なので、見出しが変わった行の埋め込みは古い。同じ UPDATE で消して「埋め込み待ち」に戻す
+        # （残すと、`embed` が終わるまで起動時の検査が「古い埋め込み」として起動を止める）。見出しが同じ行の埋め込みは残す
+        reheaded = {row_id for row_id, chunk in keep if headings[row_id] != chunk.heading}
+        clear_embedding = ", embedding_model = NULL, embedding_dimensions = NULL, embedding_input_hash = NULL"
+        # pg だけ、ベクトルも chunks の列にある（d1 は下の vectors_delete で消す）
+        if hasattr(self._db, "write_embeddings"):
+            clear_embedding += ", embedding = NULL"
 
         statements: list[tuple[str, Sequence[Any]]] = []
         # (document_id, chunk_index) の一意制約は文ごとに検査される。入れ替えで重ならないよう、残す行は先に退避の番号へ動かす
@@ -255,7 +263,7 @@ class D1Repository:
             statements.append(
                 (
                     "UPDATE chunks SET chunk_index = ?, page = ?, page_end = ?, kind = ?, heading = ?, "
-                    "page_label = ?, page_end_label = ? WHERE id = ?",
+                    f"page_label = ?, page_end_label = ?{clear_embedding if row_id in reheaded else ''} WHERE id = ?",
                     (
                         chunk.index,
                         chunk.page,
@@ -296,8 +304,8 @@ class D1Repository:
             )
         for i in range(0, len(statements), MAX_BATCH):
             self._db.batch(statements[i : i + MAX_BATCH])
-        if leftover:
-            self._db.vectors_delete([str(row_id) for row_id in leftover])
+        if gone := [*leftover, *sorted(reheaded)]:
+            self._db.vectors_delete([str(row_id) for row_id in gone])
 
     def set_revision(self, source: str, revision: str | None) -> None:
         self._forget(source)

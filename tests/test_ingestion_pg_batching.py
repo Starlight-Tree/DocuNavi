@@ -10,6 +10,7 @@ from app.ingestion.chunker import Chunk
 from app.ingestion.repository import INSERT_ROWS, D1Repository
 from app.pg import PgPool, SyncPg
 from app.pg_saver import PgSaver
+from app.search.vector import VERIFY_SQL, check_rows
 from tests.test_history_pg_backend import _seed, needs_pg, pg_url  # noqa: F401 - pg_url は fixture
 
 
@@ -56,6 +57,28 @@ def test_saving_many_new_chunks_uses_a_few_statements(pg_url):  # noqa: F811
         assert [r["chunk_index"] for r in rows] == list(range(n))
         assert rows[1]["heading"] == "H1" and rows[0]["heading"] is None and rows[7]["content"] == "text-7"
         assert used <= 8  # 文書の upsert、既存の読み取り、退避の UPDATE、複数行 INSERT 3 本（件数 205 に比例しない）
+
+
+@needs_pg
+def test_a_changed_heading_clears_only_that_chunks_embedding(pg_url):  # noqa: F811
+    with SyncPg(pg_url) as db:
+        repo, store = D1Repository(db), embedding.D1EmbeddingStore(db)
+        repo.save("a.pdf", "d1", 1, [_chunk(0, "one", "A"), _chunk(1, "two", "B"), _chunk(2, "three")])
+        vector = [0.5] + [0.0] * (embedding.DIMENSIONS - 1)
+        assert store.save_embeddings([(c, vector) for c in store.pending_embeddings(10)]) == 3
+        repo.save("a.pdf", "d2", 1, [_chunk(0, "one", "A"), _chunk(1, "two", "B2"), _chunk(2, "three")])
+        rows = db.execute(
+            "SELECT content, embedding IS NOT NULL AS vector, embedding_model, embedding_dimensions, embedding_input_hash "
+            "FROM chunks ORDER BY chunk_index"
+        )
+        assert [r["vector"] for r in rows] == [True, False, True]
+        assert (rows[1]["embedding_model"], rows[1]["embedding_dimensions"], rows[1]["embedding_input_hash"]) == (
+            None,
+            None,
+            None,
+        )
+        assert rows[0]["embedding_input_hash"] == embedding.input_hash("A", "one")
+        check_rows(db.execute(VERIFY_SQL))  # 起動の検査は通る（埋め込み待ちは警告だけ）
 
 
 @needs_pg

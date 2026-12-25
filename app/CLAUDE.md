@@ -11,7 +11,7 @@
 - 失敗しても別の経路には戻らない。DB・設定・キーの失敗は `VectorSearchError`（API は 503 の固定文）。不正なフラグ値も黙って既定に戻さない。
 - 結果は `search_vector.Hit`。`origin`（`vector` / `keyword` / `vector+keyword` / `graph`）と各点をログ（INFO、1 回の検索に 1 行）に残す。質問の本文はログに載せない。
 - 点の計算に使う定数（`RRF_K` `RERANK_RRF_SHARE`、識別子の重み、`MIN_SIMILARITY`）は、実 API の比較の前に固定した値。評価なしに変えない（`scripts/eval_pipeline.py` の `plan` も同じ値を前提にする）。
-- 検索の実装は `app/search/`（`pipeline` `vector` `keyword` `rerank` `graph` `types`）。移動・分割は `.claude/skills/search-refactor/SKILL.md` に従う（承認が要る）。
+- 検索の実装は `app/search/`（`pipeline` `vector` `keyword` `rerank` `graph` `types`）。移動・分割は、個人スキル `/refactor` と `.claude/rules/search.md` に従う（承認が要る）。
 - ロガー名は `app.search_pipeline` と `app.search_vector` のまま（文書とテストが使う。`__name__` に戻さない）。
 
 ## API（`app/api/`）

@@ -4,10 +4,9 @@
  * 認証のために、fetch は呼び出し側から受け取る（createAuthedFetch で包んだもの）。
  * 本文はサーバーの値なので信用せず、形を確かめる。形が違えば MSG_BAD_BODY。
  */
-import { ChatApiError, MSG_BAD_BODY, isRecord, readEndpoint } from './chat';
-import type { chatFetch } from './chat';
-
-type Fetcher = typeof chatFetch;
+import { isRecord, readEndpoint } from './chat';
+import { bad, getJson, isCount } from './json';
+import type { Fetcher } from './json';
 
 /** 対象・資料種別の識別名の形（DB の制約・API と同じ）。`POST /chat` の `target`・資料の `target` / `doc_type` に渡す値。 */
 export const CLASSIFICATION_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -30,8 +29,6 @@ export interface ClassificationCatalog {
   configured: boolean;
   items: ClassificationInfo[];
 }
-
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
 function parseItem(value: unknown): ClassificationInfo | null {
   if (!isRecord(value)) return null;
@@ -57,18 +54,15 @@ async function fetchCatalog(
   key: 'targets' | 'doc_types',
   signal?: AbortSignal,
 ): Promise<ClassificationCatalog> {
-  const init: RequestInit = { headers: { Accept: 'application/json' } };
-  if (signal) init.signal = signal;
-  const response = await fetcher(readEndpoint(path), init);
-  const body: unknown = await response.json().catch(() => null);
+  const [status, body] = await getJson(fetcher, readEndpoint(path), signal);
   const list = isRecord(body) ? body[key] : undefined;
   if (!isRecord(body) || typeof body.configured !== 'boolean' || !Array.isArray(list)) {
-    throw new ChatApiError(response.status, MSG_BAD_BODY);
+    throw bad(status);
   }
   const items: ClassificationInfo[] = [];
   for (const item of list) {
     const parsed = parseItem(item);
-    if (!parsed) throw new ChatApiError(response.status, MSG_BAD_BODY);
+    if (!parsed) throw bad(status);
     items.push(parsed);
   }
   return { configured: body.configured, items };

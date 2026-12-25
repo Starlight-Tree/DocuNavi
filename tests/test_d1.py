@@ -15,8 +15,9 @@ from app.d1 import D1Error, D1Pool, SyncD1
 from app.d1_saver import D1Saver
 from app.ingestion import embedding
 from app.ingestion.chunker import Chunk, content_hash
-from app.ingestion.embedding import D1EmbeddingStore, PendingChunk
+from app.ingestion.embedding import DIMENSIONS, D1EmbeddingStore, PendingChunk
 from app.ingestion.repository import D1Repository
+from app.search.vector import VERIFY_SQL, check_rows
 from tests.d1_fakes import FakeWorker
 
 
@@ -217,6 +218,23 @@ def test_the_repository_saves_page_labels_and_fills_them_in_for_chunks_it_reuses
     assert (rows["alpha"]["page"], rows["alpha"]["page_label"], rows["alpha"]["page_end_label"]) == (1, "表紙", None)
     assert (rows["beta"]["page"], rows["beta"]["page_end"]) == (2, 3)
     assert (rows["beta"]["page_label"], rows["beta"]["page_end_label"]) == ("i", "1")
+
+
+def test_a_changed_heading_sends_only_that_chunk_back_to_waiting_for_an_embedding(d1_worker):
+    db = sync_for(d1_worker)
+    repo, store = D1Repository(db), D1EmbeddingStore(db)
+    repo.save("a.pdf", "h1", 1, [_chunk(0, "alpha", "料金"), _chunk(1, "beta", "予約"), _chunk(2, "gamma")])
+    store.save_embeddings([(c, [1.0] + [0.0] * (DIMENSIONS - 1)) for c in store.pending_embeddings(10)])
+    ids = {r["content"]: r["id"] for r in d1_worker.rows("SELECT id, content FROM chunks")}
+
+    # 本文は同じで、beta の見出しだけが変わる（位置が動いただけの gamma と、そのままの alpha は作り直さない）
+    repo.save("a.pdf", "h2", 1, [_chunk(0, "alpha", "料金"), _chunk(1, "gamma"), _chunk(2, "beta", "予約の変更")])
+
+    rows = {r["content"]: r for r in db.execute(VERIFY_SQL)}
+    assert {t: bool(rows[t]["has_vector"]) for t in rows} == {"alpha": True, "beta": False, "gamma": True}
+    assert set(d1_worker.vectors) == {str(ids["alpha"]), str(ids["gamma"])}
+    check_rows(list(rows.values()))  # 起動の検査: 「古い埋め込み」で止まらない（埋め込み待ちは警告だけ）
+    assert [c.content for c in D1EmbeddingStore(db).pending_embeddings(10)] == ["beta"]
 
 
 def test_the_repository_can_overwrite_the_title_and_records_failures_without_dropping_chunks(d1_worker):

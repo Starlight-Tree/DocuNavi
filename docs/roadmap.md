@@ -81,5 +81,5 @@
 
 ## 今はやらないこと
 
-- `app/agents/graph.py` の分割と、`app/api/routes.py` の LLM エラー分類の分離（分ける理由が出るまで保留）。
+- `app/api/routes.py` の LLM エラー分類の分離（分ける理由が出るまで保留）。
 - 環境変数の読み取りの集約（settings）。変数群がさらに増えたときに行う。

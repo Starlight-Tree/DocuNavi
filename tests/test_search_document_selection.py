@@ -241,6 +241,24 @@ def test_the_selected_ids_go_to_the_sql_and_rows_outside_the_selection_are_dropp
 
 
 @pytest.mark.real_search
+@pytest.mark.parametrize("count", [100, 101, 500])
+def test_a_selection_of_any_size_narrows_the_vector_search_itself(vector_pool, count):
+    # 載せないと、全資料の上位だけを取ってから絞ることになり、選んだ資料のチャンクがその外にあると 0 件になる
+    ids = list(range(1, count + 1))
+    asyncio.run(search_vector.search("質問", 5, scope=Scope.ALL, document_ids=ids))
+
+    assert vector_pool.vector_calls[0][1] == {"document_id": {"$in": ids}}
+
+
+@pytest.mark.real_search
+def test_a_scope_of_over_100_collections_narrows_the_vector_search_itself(vector_pool):
+    names = [f"group-{n:03}" for n in range(101)]
+    asyncio.run(search_vector.search("質問", 5, scope=Scope.only(names)))
+
+    assert vector_pool.vector_calls[0][1] == {"collection": {"$in": names}}
+
+
+@pytest.mark.real_search
 def test_without_a_selection_the_sql_does_not_filter_by_document(vector_pool):
     hits = asyncio.run(search_vector.search("質問", 5, scope=Scope.ALL))
 

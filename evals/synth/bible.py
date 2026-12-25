@@ -127,12 +127,8 @@ def parse_bible(data: dict[str, Any], where: str = "bible") -> Bible:
             )
         )
     classify_as = data.get("classify_as")
-    if classify_as is not None and not (
-        isinstance(classify_as, str) and re.fullmatch(r"[a-z0-9_-]{1,40}", classify_as)
-    ):
-        raise BibleError(
-            f"{where}: classify_as `{classify_as}` は英小文字・数字・ハイフン・アンダースコアだけ（40 文字まで）"
-        )
+    if classify_as is not None and not (isinstance(classify_as, str) and SLUG.fullmatch(classify_as)):
+        raise BibleError(f"{where}: classify_as `{classify_as}` は英小文字・数字・ハイフンだけ（40 文字まで）")
     # `classify_as` は分類の印だけで、本文の根拠ではない。版（version）に入れない（入れると、台帳の key が変わって生成物が stale になる）
     canonical = json.dumps({k: v for k, v in data.items() if k != "classify_as"}, ensure_ascii=False, sort_keys=True)
     return Bible(

@@ -33,7 +33,7 @@ BM25 の経路と、`SEARCH_BACKEND` の切り替えは、なくしました。�
 | しきい値 | 類似度 0.65 未満のチャンクは返さない（`app/search/vector.py` の `MIN_SIMILARITY`）。**粗い下限**で、「資料にない」の判断は LLM に任せる |
 | 失敗したとき | 別の経路に戻らない（どちらで答えたかが曖昧になるため）。API は 503 の固定文を返す |
 | DB と API | 本物の LLM では `DB_BACKEND=pg` と `DATABASE_URL`、`GEMINI_API_KEY`（回答の生成と質問の埋め込み用。`GOOGLE_GENAI_USE_VERTEXAI=true` なら回答、`EMBEDDING_USE_VERTEXAI=true` なら埋め込みが Vertex AI で、それぞれキーは要らない）が必須。揃わなければ起動を失敗させる（2026-11-20 に、`app/search/vector.py`・`app/history.py` と [configuration.md](configuration.md) の「資料の検索」で現状へ直した。決定の時点は `DATABASE_URL` と `GEMINI_API_KEY`） |
-| モックモード | `GEMINI_API_KEY` が未設定（`GOOGLE_GENAI_USE_VERTEXAI=true` なら、キーが無くても本物の LLM。`app/agents/graph.py` の `is_mock_mode`）。資料の検索も回答もしない固定の返答（画面と API の動作確認用）。DB も API も要らない |
+| モックモード | `GEMINI_API_KEY` が未設定（`GOOGLE_GENAI_USE_VERTEXAI=true` なら、キーが無くても本物の LLM。`app/agents/llm.py` の `is_mock_mode`）。資料の検索も回答もしない固定の返答（画面と API の動作確認用）。DB も API も要らない |
 | BM25 | ローカルの PDF を読む BM25 は、アプリからは外した。評価用の基準線として `scripts/bm25_baseline.py` に残した（アプリは import しない）。**2026-11-01 に、DB の写しを読む別の実装（`app/search/keyword.py`）をハイブリッドとして足した** |
 | pgroonga | 当時は、拡張と索引を DB に残し、アプリは使わない扱いだった。**2026-11-18 時点で、`db/migrations/` に pgroonga の拡張・索引は無い**（`0004` は別の変更）。本番 DB の実状は未確認 |
 

@@ -58,3 +58,37 @@ describe('createBetterAuth: トークンの取得', () => {
     await expect(createBetterAuth('http://localhost').getAccessToken()).resolves.toBeNull();
   });
 });
+
+describe('createBetterAuth: 最初のログイン状態', () => {
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('通信の失敗と 5xx は「未ログイン」（null）にせず、例外にする', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    await expect(createBetterAuth('http://localhost').getUser()).rejects.toThrow();
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(503, { message: 'unavailable' })));
+    await expect(createBetterAuth('http://localhost').getUser()).rejects.toThrow();
+  });
+
+  it('401 と、セッションが無い応答（200 の null）は未ログイン', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(401, { message: 'Unauthorized' })));
+    await expect(createBetterAuth('http://localhost').getUser()).resolves.toBeNull();
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => json(200, null)));
+    await expect(createBetterAuth('http://localhost').getUser()).resolves.toBeNull();
+  });
+
+  it('状態の通知も、5xx のときは「ログアウトした」と知らせない（401 は知らせる）', async () => {
+    const notified = async (status: number) => {
+      const fetchMock = vi.fn().mockImplementation(async () => json(status, { message: 'x' }));
+      vi.stubGlobal('fetch', fetchMock);
+      const listener = vi.fn();
+      const unsubscribe = createBetterAuth('http://localhost').onChange(listener);
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      unsubscribe();
+      return listener.mock.calls;
+    };
+    expect(await notified(503)).toEqual([]);
+    expect(await notified(401)).toEqual([[null]]);
+  });
+});

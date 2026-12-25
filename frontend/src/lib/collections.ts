@@ -10,11 +10,6 @@ export function collectionLabel(collection: string, catalog?: ReadonlyArray<Coll
   return catalog?.find((c) => c.name === collection)?.label ?? collection;
 }
 
-/** 資料の一覧にあるグループの名前を、名前順で返す（重複なし。未設定（null）は含めない）。一覧を読めなかったときの絞り込みに使う。 */
-export function collectionOptions(collections: ReadonlyArray<string | null>): string[] {
-  return [...new Set(collections.filter((c): c is string => c !== null))].sort((a, b) => a.localeCompare(b));
-}
-
 /** 資料がまだ検索の対象になっていないグループ（準備中）。選べるが、見つかる資料は無い。 */
 export function isPreparing(collection: CollectionInfo): boolean {
   return collection.readyCount === 0;

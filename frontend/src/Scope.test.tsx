@@ -49,7 +49,7 @@ const DOCUMENTS = {
 };
 
 type HistoryEntry = {
-  messages: Array<{ role: 'user' | 'assistant'; text: string }>;
+  messages: Array<{ role: 'user' | 'assistant'; text: string; context?: string; sources?: unknown[] }>;
   collection?: string | null;
   target?: string | null;
   scope_unavailable?: boolean;
@@ -557,6 +557,35 @@ describe('回答対象: 資料ごとの選択（資料一覧のチェックボ�
     expect(chatBodies[0]).toEqual({ message: '全体の質問' });
   });
 
+  it('対象を選んだ新しい会話を、資料を選んで始めると、会話の範囲は「すべて」になる（警告は出ず、選択を外した続きの質問に対象を載せない）', async () => {
+    // サーバーは、document_ids のターンでは対象を受け取らないので、会話を対象なしで固定する
+    const { chatBodies } = install({
+      chat: () => replyResponse({ thread_id: 't-1', target: null, collection: null, hit_count: 1 }),
+    });
+    const { user } = setup();
+    await pick(user, /^ザーハード/);
+    await openDocuments(user);
+    await user.click(await rowCheck('ザーハード2.pdf'));
+    await goChat(user);
+    await ask(user, '大気は？');
+    await screen.findByText(DEFAULT_REPLY);
+
+    expect(screen.queryByText(/反映されなかった可能性/)).not.toBeInTheDocument();
+    expect(await menuButton()).toHaveTextContent('選択した資料 · 1件');
+    // 対象はもう変えられないので、選び直すと確認が出る（そのまま送って 409 にならない）
+    await pick(user, /^ザーハード/);
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'いまの会話を続ける' }));
+
+    await pick(user, /^すべての資料/);
+    await ask(user, '続きは？');
+    await waitFor(() => expect(chatBodies).toHaveLength(2));
+    expect(chatBodies).toEqual([
+      { message: '大気は？', document_ids: [1] },
+      { message: '続きは？', thread_id: 't-1' },
+    ]);
+  });
+
   it('新しい会話を始めると、資料の選択は外れる', async () => {
     install();
     const { user } = setup();
@@ -1046,6 +1075,28 @@ describe('回答対象: 保存済みの会話', () => {
     await ask(user, '続きは？');
     await screen.findByText(DEFAULT_REPLY);
     expect(chatBodies[0]).toEqual({ message: '続きは？', thread_id: 't1', target: 'zahard' });
+  });
+
+  it('出典のある会話を開いただけでは、「反映されなかった」の警告は出ない（対象を送ったターンだけで判定する）', async () => {
+    install({
+      threads,
+      history: {
+        t1: {
+          messages: [
+            { role: 'user', text: '大気は？' },
+            { role: 'assistant', text: '薄いです。', context: '[1] ザーハード1.pdf\n大気は薄い。', sources: [{ name: 'ザーハード1.pdf', page: 1, page_end: null }] },
+          ],
+          target: 'zahard',
+          collection: null,
+        },
+      },
+    });
+    setup(fakeAuth());
+    await openThread('大気は？');
+    await screen.findByText('薄いです。');
+
+    expect(await menuButton()).toHaveTextContent('ザーハード · 3件');
+    expect(screen.queryByText(/反映されなかった可能性/)).not.toBeInTheDocument();
   });
 
   it('対象の項目が無い会話（古い会話・古い API）は「すべて」。対象は載せない', async () => {

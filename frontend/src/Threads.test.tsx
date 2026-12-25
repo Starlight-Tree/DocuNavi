@@ -8,7 +8,17 @@ import { THREAD_ID_STORAGE_KEY } from './lib/storage';
 import { fakeAuth } from './test/auth';
 import type { FakeAuth } from './test/auth';
 import { MSG_HISTORY_FAILED } from './hooks/useChat';
-import { DEFAULT_REPLY, deferred, errorResponse, installFetch, jsonResponse, replyResponse } from './test/helpers';
+import {
+  DEFAULT_REPLY,
+  controlledSse,
+  deferred,
+  errorResponse,
+  installFetch,
+  jsonResponse,
+  replyChunks,
+  replyResponse,
+} from './test/helpers';
+import { openKnowledge } from './test/navigation';
 import { openSources } from './test/sources';
 
 const UPDATED = '2026-10-19T05:30:00+00:00';
@@ -42,6 +52,8 @@ function threadsServer(
     /** 会話ごとの検索範囲（GET /threads/{id}/messages の collection）。無ければ送らない（古い API）。 */
     collections?: Record<string, string | null>;
     gate?: Record<string, Promise<void>>;
+    /** DELETE の応答を、解けるまで待たせる。 */
+    deleteGate?: Promise<void>;
   } = {},
 ) {
   let items = [...initial];
@@ -60,6 +72,7 @@ function threadsServer(
       });
     }
     if (method === 'DELETE') {
+      await options.deleteGate;
       if (options.failDelete) return errorResponse(503, '会話履歴を操作できませんでした。しばらく待ってから再試行してください。');
       const id = decodeURIComponent(url.split('/threads/')[1] ?? '');
       items = items.filter((item) => item.thread_id !== id);
@@ -354,6 +367,27 @@ describe('会話の一覧', () => {
     expect(screen.getByText('二つ目の会話の発言')).toBeInTheDocument();
   });
 
+  it('回答の生成中に、開いている会話を一覧で押しても、生成を止めずにチャットへ戻るだけ', async () => {
+    const server = threadsServer([thread('t1', '最初の質問')]);
+    const sse = controlledSse();
+    const { chatInits } = installFetch(() => sse.response, server.handler);
+    const { user } = setup(fakeAuth());
+    await user.click(await screen.findByTitle('最初の質問'));
+    await user.type(screen.getByRole('textbox', { name: 'メッセージ' }), '続きの質問');
+    await user.click(screen.getByRole('button', { name: '送信' }));
+    await screen.findByText('続きの質問');
+    await openKnowledge(user);
+
+    await user.click(screen.getByTitle('最初の質問'));
+
+    expect(screen.getByRole('textbox', { name: 'メッセージ' })).toBeVisible(); // チャットに戻っている
+    expect(chatInits()[0]?.signal?.aborted).toBe(false);
+    replyChunks({ thread_id: 't1' }).forEach(sse.push);
+    sse.finish();
+    expect(await screen.findByText(DEFAULT_REPLY)).toBeInTheDocument();
+    expect(screen.getByText('続きの質問')).toBeInTheDocument();
+  });
+
   it('回答が届いたあと、新しい会話を一覧に反映する', async () => {
     const server = threadsServer([]);
     installFetch(() => replyResponse({ thread_id: 'fresh-1' }), server.handler);
@@ -410,6 +444,27 @@ describe('会話の削除', () => {
 
     await waitFor(() => expect(window.sessionStorage.getItem(THREAD_ID_STORAGE_KEY)).toBeNull());
     expect(await screen.findByText(MSG_NO_THREADS)).toBeInTheDocument();
+  });
+
+  it('開いている会話の削除を待つ間に別の会話へ移ったら、移った先の会話は閉じない', async () => {
+    const gate = deferred<void>();
+    const server = threadsServer([thread('t2', '二つ目の質問'), thread('t1', '最初の質問')], {
+      messages: { t2: [{ role: 'user', text: '二つ目の会話の発言' }] },
+      deleteGate: gate.promise,
+    });
+    installFetch(() => replyResponse(), server.handler);
+    const { user } = setup(fakeAuth());
+    await user.click(await screen.findByTitle('最初の質問'));
+    await user.click(screen.getByRole('button', { name: '「最初の質問」を削除' }));
+    await user.click(screen.getByRole('button', { name: '削除する' }));
+
+    await user.click(screen.getByTitle('二つ目の質問'));
+    await screen.findByText('二つ目の会話の発言');
+    gate.resolve();
+
+    await waitFor(() => expect(screen.queryByTitle('最初の質問')).not.toBeInTheDocument());
+    expect(screen.getByText('二つ目の会話の発言')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(THREAD_ID_STORAGE_KEY)).toBe('t2');
   });
 
   it('削除に失敗したら、固定メッセージを出し、会話は残す', async () => {

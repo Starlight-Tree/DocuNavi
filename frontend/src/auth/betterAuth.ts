@@ -59,7 +59,12 @@ export function createBetterAuth(baseURL: string): AuthClient {
   };
 
   return {
-    getUser: async () => toUser((await client.getSession()).data),
+    getUser: async () => {
+      const { data, error } = await client.getSession();
+      // 通信の失敗・5xx は「未ログイン」とは限らない（Cookie は有効かもしれない）
+      if (error && !isSessionRejected(error.status)) throw new Error('session unavailable');
+      return toUser(data);
+    },
     getAccessToken: async () => {
       const now = Math.floor(Date.now() / 1000);
       if (cached && cached.exp - now > REFRESH_MARGIN_SECONDS) return cached.token;
@@ -70,6 +75,8 @@ export function createBetterAuth(baseURL: string): AuthClient {
       // 読み込み中の通知は、ログアウトと区別できないので捨てる（最初の状態は getUser が決める）
       return client.useSession.subscribe((state) => {
         if (state.isPending) return;
+        // 確かめられなかっただけの通知も捨てる（ログイン中の画面を、ログアウトの扱いにしない）
+        if (state.error && !isSessionRejected(state.error.status)) return;
         if (!state.data) {
           cached = null;
           signingOut = false;

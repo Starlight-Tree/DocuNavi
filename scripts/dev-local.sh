@@ -19,7 +19,7 @@
 #
 # 何をするか: DB・認証・履歴は本物の実装を動かす。LLM は、real（実 API。既定）か mock（固定の返答。明示したときだけ）。
 #   real: GEMINI_API_KEY を Infisical（docunavi-local / dev / /）から取り、API のプロセスの環境変数にだけ渡す（画面・Worker・.dev.vars・ログ・引数には出さない）。
-#         有料キー（GEMINI_API_KEY_PAID）・Vertex AI・モデルの変更・フォールバックのモデルは使わない（空にする。モデルは app/agents/graph.py の DEFAULT_MODEL）。
+#         有料キー（GEMINI_API_KEY_PAID）・Vertex AI・モデルの変更・フォールバックのモデルは使わない（空にする。モデルは app/agents/llm.py の DEFAULT_MODEL）。
 #         キーが取れない、または ack-gemini の承認が無いときは、理由を出して止まる（モックには戻らない。.dev.vars も既存のプロセスも変えない）。
 #   mock: GEMINI_API_KEY を空にするので、API は MockChatModel（固定の返答）になる。
 #   どちらも、.env に実キーや本番の DATABASE_URL があっても、起動時の環境変数が優先される。
@@ -132,11 +132,14 @@ def die(msg):
     sys.exit("dev-local: " + msg)
 
 
-def get(path):
-    req = urllib.request.Request(B + path, headers={"Authorization": "Bearer " + tok})
+def get(path, optional=False):
+    # 既定の User-Agent（Python-urllib）は、Infisical の手前の Cloudflare が 403（error code: 1010）で弾く
+    req = urllib.request.Request(B + path, headers={"Authorization": "Bearer " + tok, "User-Agent": "dev-local/1.0"})
     try:
         return json.load(urllib.request.urlopen(req, timeout=20))
     except urllib.error.HTTPError as e:
+        if optional:
+            return {}
         if e.code in (401, 403):
             hint = (
                 "マシン ID（~/.infisical/identity）の権限と Client Secret の期限（TTL 180 日）を確認してください（Infisical の docunavi-local に Viewer で入っているか）。"
@@ -156,7 +159,7 @@ allp = get("/api/v1/workspace").get("workspaces", [])
 projects = [p for p in allp if p.get("id") == want_id]
 if not projects:
     # 「存在しない」と即断しない。何が見えているかを、値を出さずに示す（ログイン中の組織・プロジェクト・ID・環境・パス・権限）
-    orgs = get("/api/v1/organization")
+    orgs = get("/api/v1/organization", optional=True)  # マシン ID では 403 になる
     org_names = [o.get("name") for o in orgs.get("organizations", [])] if isinstance(orgs, dict) else []
     same_name = [p["id"] for p in allp if p.get("name") == name]
     die(
@@ -236,7 +239,7 @@ resolve_llm_mode() {
 }
 
 llm_model_name() { # アプリの既定のモデル名（GEMINI_MODEL は空にして渡すので、これが使われる）
-  sed -n 's/^DEFAULT_MODEL = "\(.*\)"/\1/p' app/agents/graph.py | head -n1
+  sed -n 's/^DEFAULT_MODEL = "\(.*\)"/\1/p' app/agents/llm.py | head -n1
 }
 
 key_fp() { # キーの値の SHA-256 の先頭 12 桁（承認の記録の照合用。値は復元できない）。引数ではなく、標準入力で渡す
