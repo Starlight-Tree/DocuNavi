@@ -24,6 +24,22 @@ services:
       - "127.0.0.1:3000:3000"
     volumes:
       - .:/workspaces/docunavi:cached
+      # 上のワークスペースは書き込み可。そのままだと、dev の中のコード（依存の導入スクリプトや、注入された指示に従う Claude）が、
+      # ホストで承認なしに動くファイルを書き換えられる。次を :ro で重ねて、dev からは読み取り専用にする。変更はホストで行う。
+      #   .devcontainer : initializeCommand（ホストで実行）と、docker-proxy の許可リスト
+      #   .git/hooks    : ホストの git が実行する
+      #   .git/config   : ホストの git が読む（core.hooksPath などで、実行するものを変えられる）
+      #   .githooks     : ホストの git が実行する（core.hooksPath の指す先）
+      #   .claude       : ホストの Claude Code が読む（settings.local.json の追加も防ぐ）。handoff（引き継ぎの作業物）だけ書き込み可
+      - ./.devcontainer:/workspaces/docunavi/.devcontainer:ro
+      # .git はコミットのために書き込み可。マウント先にしておくと、中から名前を変えて下の読み取り専用を外すことができない。
+      - ./.git:/workspaces/docunavi/.git
+      - ./.git/hooks:/workspaces/docunavi/.git/hooks:ro
+      # ファイル 1 つのマウントなので、ホストで config が書き換わった後は、dev を再起動するまで中の内容が古いことがある。
+      - ./.git/config:/workspaces/docunavi/.git/config:ro
+      - ./.githooks:/workspaces/docunavi/.githooks:ro
+      - ./.claude:/workspaces/docunavi/.claude:ro
+      - ./.claude/handoff:/workspaces/docunavi/.claude/handoff
       # コンテナを再ビルドしても Claude Code の履歴・認証情報が消えないよう、~/.claude を名前付きボリュームに永続化する。
       # gh の設定（トークンを含む）も、読み取り専用の細粒度トークンだけを置く前提で、同じく永続化する
       # （README の「開発環境の GitHub CLI（gh）」）。
