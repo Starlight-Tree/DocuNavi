@@ -8,14 +8,13 @@ import {
   MAX_MESSAGE_LENGTH,
   MAX_THREAD_ID_LENGTH,
   THREAD_ID_PATTERN,
+  chatFetch,
   streamEndpoint,
   isJapaneseMessage,
   parseChatFailure,
   parseChatPhase,
 } from '../api/chat';
 import type { ChatFailureInfo, ChatMetadata, ChatPhase } from '../api/chat';
-import { useAuth } from '../auth/AuthContext';
-import { createAuthedFetch } from '../auth/authFetch';
 import { CLASSIFICATION_NAME_PATTERN } from '../api/classifications';
 import { COLLECTION_NAME_PATTERN } from '../api/collections';
 import { parseSentAt } from '../lib/sentAt';
@@ -23,7 +22,7 @@ import { parseSourceRefs } from '../lib/sources';
 import type { SourceRef } from '../lib/sources';
 import { loadThreadId, saveThreadId } from '../lib/storage';
 import { fetchThreadMessages } from '../api/threads';
-import { useAuthedJsonFetch } from './useLoaded';
+import { useAuthedFetch, useAuthedJsonFetch } from './useLoaded';
 
 type ChatUIMessage = UIMessage<ChatMetadata>;
 
@@ -104,30 +103,43 @@ function parseHitCount(value: unknown): number | null | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
+function toChatMessage(message: ChatUIMessage): ChatMessage | null {
+  if (message.role === 'user') {
+    const item: ChatMessage = { id: message.id, role: 'user', text: userText(message) };
+    const sentAt = parseSentAt(message.metadata?.sent_at);
+    if (sentAt) item.sentAt = sentAt;
+    return item;
+  }
+  if (message.role !== 'assistant') return null;
+  const text = assistantText(message);
+  // 本文がまだ 1 文字も届いていない assistant は、空の吹き出しにせず、待機表示に任せる
+  if (!text) return null;
+  const item: ChatMessage = { id: message.id, role: 'assistant', text };
+  if (message.metadata?.context !== undefined) item.context = message.metadata.context;
+  const sources = parseSourceRefs(message.metadata?.sources);
+  if (sources) item.sources = sources;
+  const collection = parseCollection(message.metadata?.collection);
+  if (collection !== undefined) item.collection = collection;
+  const target = parseTarget(message.metadata?.target);
+  if (target !== undefined) item.target = target;
+  const hitCount = parseHitCount(message.metadata?.hit_count);
+  if (hitCount !== undefined) item.hitCount = hitCount;
+  return item;
+}
+
+/**
+ * 変換した結果。生成中は、AI SDK が最後の発言だけを新しいオブジェクトに置き換えるので、過去の発言は同じ結果を使い回す
+ * （`sources` などの参照が変わらず、過去の回答を組み直さずに済む）。結果が null の発言は、まだ途中のことがあるので覚えない。
+ */
+const converted = new WeakMap<ChatUIMessage, ChatMessage>();
+
 function toChatMessages(messages: ChatUIMessage[]): ChatMessage[] {
   const result: ChatMessage[] = [];
   for (const message of messages) {
-    if (message.role === 'user') {
-      const item: ChatMessage = { id: message.id, role: 'user', text: userText(message) };
-      const sentAt = parseSentAt(message.metadata?.sent_at);
-      if (sentAt) item.sentAt = sentAt;
-      result.push(item);
-    } else if (message.role === 'assistant') {
-      const text = assistantText(message);
-      // 本文がまだ 1 文字も届いていない assistant は、空の吹き出しにせず、待機表示に任せる
-      if (!text) continue;
-      const item: ChatMessage = { id: message.id, role: 'assistant', text };
-      if (message.metadata?.context !== undefined) item.context = message.metadata.context;
-      const sources = parseSourceRefs(message.metadata?.sources);
-      if (sources) item.sources = sources;
-      const collection = parseCollection(message.metadata?.collection);
-      if (collection !== undefined) item.collection = collection;
-      const target = parseTarget(message.metadata?.target);
-      if (target !== undefined) item.target = target;
-      const hitCount = parseHitCount(message.metadata?.hit_count);
-      if (hitCount !== undefined) item.hitCount = hitCount;
-      result.push(item);
-    }
+    const item = converted.get(message) ?? toChatMessage(message);
+    if (!item) continue;
+    converted.set(message, item);
+    result.push(item);
   }
   return result;
 }
@@ -258,26 +270,13 @@ export function useChat(): UseChat {
   const [history, setHistory] = useState<HistoryStatus>(() => (loadThreadId() !== null ? 'loading' : 'idle'));
   const historyAbortRef = useRef<AbortController | null>(null);
   const fetchJson = useAuthedJsonFetch();
-
-  // ログイン中は、送る直前にアクセストークンを付ける（期限が近ければ更新し、401 なら 1 回だけ更新して送り直す）
-  const { client: authClient, expire, denyAccess } = useAuth();
-  const authClientRef = useRef(authClient);
-  const expireRef = useRef(expire);
-  const denyAccessRef = useRef(denyAccess);
-  authClientRef.current = authClient;
-  expireRef.current = expire;
-  denyAccessRef.current = denyAccess;
+  const fetchStream = useAuthedFetch(chatFetch);
 
   const transport = useMemo(
     () =>
       new DefaultChatTransport<ChatUIMessage>({
         api: streamEndpoint(CHAT_STREAM_PATH),
-        fetch: createAuthedFetch(
-          () => authClientRef.current,
-          () => expireRef.current(),
-          undefined,
-          () => denyAccessRef.current(),
-        ),
+        fetch: fetchStream,
         headers: { Accept: 'text/event-stream' },
         // 履歴はサーバーが thread_id ごとに持つので、最後の発言だけを送る（最初の送信は thread_id も送らない）
         prepareSendMessagesRequest: ({ messages }) => {
@@ -302,7 +301,7 @@ export function useChat(): UseChat {
           return { body };
         },
       }),
-    [],
+    [fetchStream],
   );
   // サーバーが transient なデータ部分で知らせる、いまの段階と、失敗の付帯情報（履歴には入らない）
   const [phase, setPhase] = useState<ChatPhase | null>(null);

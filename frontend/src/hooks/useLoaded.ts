@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatApiError, isAbortError, jsonFetch } from '../api/chat';
+import type { chatFetch } from '../api/chat';
 import { useAuth } from '../auth/AuthContext';
 import { createAuthedFetch } from '../auth/authFetch';
 
@@ -10,8 +11,11 @@ export type Loaded<T> =
   | { status: 'error'; message: string }
   | { status: 'ready'; data: T };
 
-/** ログイン中ならトークンを付け、401 なら 1 回更新して送り直す fetch（チャットと同じ仕組み）。 */
-export function useAuthedJsonFetch() {
+/**
+ * ログイン中なら、送る直前にアクセストークンを付け（期限が近ければ更新し）、401 なら 1 回だけ更新して送り直す fetch。
+ * `baseFetch` はモジュールの関数を渡す（描画のたびに作ると、返す fetch も変わる）。
+ */
+export function useAuthedFetch(baseFetch: typeof chatFetch): typeof chatFetch {
   const { client, expire, denyAccess } = useAuth();
   const clientRef = useRef(client);
   const expireRef = useRef(expire);
@@ -24,12 +28,15 @@ export function useAuthedJsonFetch() {
       createAuthedFetch(
         () => clientRef.current,
         () => expireRef.current(),
-        jsonFetch,
+        baseFetch,
         () => denyRef.current(),
       ),
-    [],
+    [baseFetch],
   );
 }
+
+/** 上の fetch の、JSON を読むもの（チャット以外の API に使う）。 */
+export const useAuthedJsonFetch = () => useAuthedFetch(jsonFetch);
 
 /** load を実行して結果を状態にする。reload で取り直す。画面を離れる・取り直すときは前の取得を中断する。 */
 export function useLoaded<T>(load: ((signal: AbortSignal) => Promise<T>) | null): [Loaded<T>, () => void] {

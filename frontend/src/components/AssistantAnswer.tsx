@@ -30,12 +30,13 @@ export function AssistantAnswer({ text, context, sources: refs, generating, chil
 
   const showSources = docs.length > 0 && !generating;
   // 本文に引用の番号は出さない（出典は、回答の下の「N 件のソース」から開く）。LLM が付けた `[n]` は、生成の途中のものも含めて消す
-  const shown = hideOpenCitation(stripCitations(text));
+  // 生成中は一覧が何度も描き直されるので、本文が同じ過去の回答は、前に組んだ要素を使い回す
+  const body = useMemo(() => renderMarkdown(hideOpenCitation(stripCitations(text))), [text]);
 
   return (
     <>
       {/* 本文は必ずテキストとして描画する（HTML として解釈しない） */}
-      <div className="message-text markdown">{renderMarkdown(shown)}</div>
+      <div className="message-text markdown">{body}</div>
       {children}
       {(actions || showSources) && (
         <div className="message-actions">
