@@ -219,6 +219,8 @@ class Outcome:
         self.ingested += other.ingested
         self.transient |= other.transient
         self.config_error |= other.config_error
+        for reason, count in other.drops.items():
+            self.drops[reason] = self.drops.get(reason, 0) + count
 
 
 def process_batch(

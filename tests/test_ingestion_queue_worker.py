@@ -266,6 +266,16 @@ def test_dropped_messages_are_acked_even_when_embedding_fails():
     assert retries == ["l2"]
 
 
+def test_adding_outcomes_sums_the_drop_reasons_and_leaves_the_added_one_alone():
+    total = qw.Outcome()
+    first = qw.Outcome(dropped=2, drops={"action": 1, "key": 1})
+    total.add(first)
+    total.add(qw.Outcome(dropped=3, drops={"key": 2, "missing": 1}))
+    assert total.dropped == 5
+    assert total.drops == {"action": 1, "key": 3, "missing": 1}
+    assert first.drops == {"action": 1, "key": 1}
+
+
 # --- くり返し --------------------------------------------------------------------------------------------------
 
 
