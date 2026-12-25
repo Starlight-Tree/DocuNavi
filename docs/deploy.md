@@ -46,7 +46,7 @@ GCP の操作は原則 gcloud CLI で行います（Cloud Code など GCP 用の
 
 ### 使うとき
 
-使うタグは、`D=$(TZ=Asia/Tokyo date +%Y%m%d); git ls-remote --tags origin "deploy/v${D}*"; git tag -l "deploy/v${D}*"` で、リモートとローカルの両方の使用済みのタグを見て決めます（無ければ `deploy/v${D}`、あれば `-2` から）。`git tag deploy/v20261117 && git push origin deploy/v20261117`（push は承認を得てから）。タグは、実績のある軽量タグにします（注釈付きタグでトリガーが動くかは確かめていません）。承認は `gcloud alpha builds approve <ID> --location <リージョン>`（`beta` は地域指定に対応しない）でできます。読み取りでの確認は、`gcloud builds list --billing-project=docunavi-app --project docunavi-app`（成否）と、`gcloud run services describe docunavi … --format='yaml(status.traffic)'`（新しいリビジョンが 0% で、本番が 100% のまま）です。
+使うタグは、`D=$(TZ=Asia/Tokyo date +%Y%m%d); git ls-remote --tags origin "deploy/v${D}*"; git tag -l "deploy/v${D}*"` で、リモートとローカルの両方の使用済みのタグを見て決めます（無ければ `deploy/v${D}`、あれば `-2` から）。続けて `git tag "deploy/v${D}" && git push origin "deploy/v${D}"` を実行します（2 回目以降は、`${D}` の後に `-2` から付ける。push は承認を得てから）。タグは、実績のある軽量タグにします（注釈付きタグでトリガーが動くかは確かめていません）。承認は `gcloud alpha builds approve <ID> --location <リージョン>`（`beta` は地域指定に対応しない）でできます。読み取りでの確認は、`gcloud builds list --billing-project=docunavi-app --project docunavi-app`（成否）と、`gcloud run services describe docunavi … --format='yaml(status.traffic)'`（新しいリビジョンが 0% で、本番が 100% のまま）です。
 配備のあと、最後のステップ `prune-old-revisions` が古いリビジョンを消します。新しい順に 3 つと、トラフィックが向いている・タグが付いたリビジョンは残します（タグが付いた古いものは、タグを外すまで残る）。消せなくても警告だけで、ビルドは成功のままです（2026-11-15 の実際のビルドで動作を確認。証拠等級 A）。
 
 **切り替えからあとの手順は `./scripts/release.sh <ビルド ID>` にまとめてあります**（ホストで、あなたが実行。2026-11-17 に追加）。
@@ -223,7 +223,7 @@ IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}
 | チャットの失敗 | `chat_failures_total` が 10 分に 3 件以上（[ops/monitoring/alert-chat-failures.yaml](../ops/monitoring/alert-chat-failures.yaml)） | 利用が少ない（`chat_metrics` は 30 日で 2 件）ので、率でなく件数で見る |
 | Cloud Run の 5xx | `docunavi` の 5xx が 5 分に 5 件以上（[ops/monitoring/alert-cloudrun-5xx.yaml](../ops/monitoring/alert-cloudrun-5xx.yaml)） | チャットの指標に載らない失敗（起動・DB の 503 など）を拾う |
 
-別に、バックアップ失敗のアラート 2 本を 2026-11-11 に作成したと、利用者から報告を受けています（コンテナの閲覧用の権限ではアラートの一覧を読めない。証拠等級は利用者の報告。2026-11-20 にホストの Claude が、pg-backup の 2 件が存在し有効なことを読んだ〔ホストの報告〕。[pg-backup.md](pg-backup.md) の「失敗の通知の作成」）。
+バックアップ失敗のアラート 2 本は、2026-11-11 に作成しました（利用者の報告。[pg-backup.md](pg-backup.md) の「失敗の通知の作成」）。
 
 作り直すときは、同じ名前で 2 回作ると重複するので、先に一覧で確かめます:
 

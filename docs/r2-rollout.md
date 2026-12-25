@@ -126,9 +126,13 @@ env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT gcloud run jobs execute r2-wire
 確かめた（模擬）: `ops/r2_wire` の動き（`tests/test_r2_wire.py`。Cloud Run は偽物）、配備スクリプトが作るものと権限（`tests/test_r2_scripts.py`。gcloud は偽物）、
 PDF が無い・読めないときの API の動き（`tests/test_r2_store.py`）。
 
-確かめていない（本物の Cloud Run・R2 で）:
+### 切り替えのときの失敗と直し（本物の Cloud Run での `r2-wire-stage`）
 
-- `r2-wire-stage` の実行。**1 回目は、終了コード 3（403）で止まった**（2026-10-21）。サービスの更新時に Cloud Run が呼び出し側の `artifactregistry.repositories.downloadArtifacts` を確かめるのに、`r2-wirer` に無かったため。サービスは変わらなかった。`artifactregistry.reader`（リポジトリ単位）を足した。`secretmanager.viewer` が本当に要るかは未確認。
-  **2 回目は、終了コード 4 で止まった**（新しいリビジョン `docunavi-00005-zl7` は作られたが、タグも配信も無いので Cloud Run が退役させ、「準備済み」にならなかった。本番は変わらず）。最初の更新で、新しいリビジョンに 0% でタグ（`r2new`）を付ける形に直した。更新が通ったこと（環境変数 4 つ・ボリューム・マウントが入ったリビジョンができること）は、実機で確かめた。
+- **1 回目は、終了コード 3（403）で止まった**（2026-10-21）。サービスの更新時に Cloud Run が呼び出し側の `artifactregistry.repositories.downloadArtifacts` を確かめるのに、`r2-wirer` に無かったため。サービスは変わらなかった。`artifactregistry.reader`（リポジトリ単位）を足した。
+- **2 回目は、終了コード 4 で止まった**（新しいリビジョン `docunavi-00005-zl7` は作られたが、タグも配信も無いので Cloud Run が退役させ、「準備済み」にならなかった。本番は変わらず）。最初の更新で、新しいリビジョンに 0% でタグ（`r2new`）を付ける形に直した。更新が通ったこと（環境変数 4 つ・ボリューム・マウントが入ったリビジョンができること）は、実機で確かめた。
+
+### 確かめていないこと（本物の Cloud Run・R2 で）
+
+- `r2-wirer` に、`secretmanager.viewer` が本当に要るか。
 - ボリューム（`latest`）が、動いているインスタンスで、Secret の新しい版に追従するか。追従しなくても、401/403 での読み直しで復帰する設計だが、本物の R2 での 401/403 の経路は未確認。
 - 旧鍵の取り消し（`revoke-stale`）のあと、再起動なしで読み続けられること。確かめられるのは、次の本物の入れ替えのあと（早くて 2027 年 1 月）。**この基準は、切り替えの日には確かめられない。**（2026-11-20 の注記: 月次の入れ替えの Scheduler は、2026-11-01 に起動した記録が無い。[r2-key-issuer.md](r2-key-issuer.md) の冒頭の状態。）

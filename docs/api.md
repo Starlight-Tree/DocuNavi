@@ -147,14 +147,26 @@ data: [DONE]
   最後のテキスト部分は、`/chat` の `reply` と同じ文です。
 - **`message-metadata` の `context`**: `/chat` の `context` と同じ（今回のターンで検索された設定資料。完了の直前に届く）。
 - **`message-metadata` の `collection` と `hit_count`**: `/chat` と同じ意味（この会話の検索対象と、今回のターンの検索で拾ったチャンクの数。検索していなければ `hit_count` は `null`）。
-- **`message-metadata` の `target`**: この会話の質問の対象（`null` は絞らない）。`sources` の各 `target` は、回答を作った時点のその資料の対象（未分類は `null`。あとで分類が変わっても変わらない）。
-- **`message-metadata` の `sources`**: `context` の出典の見出しと同じ順の `{name, page, page_end, page_label, page_end_label, weak, collection, target, document_id, title, suggested_questions}`。`document_id` は資料の ID（`documents.id`。不明なら `null`）で、画面が出典から資料を直接開くのに使う。`title` は資料の題名（`documents.title`。無い・空白だけなら `null`。2026-11-15 に追加）で、画面の出典の表示名に使う（`null` ならファイル名）。`name`（ファイル名）が資料のキーで、`title` は表示用。`suggested_questions` は、その資料に答えがある「続けて聞く」の質問（最大 3 件、各 60 字以内の文字列の配列。`documents.suggested_questions`。取り込み後に `python -m app.ingestion.suggest` が作る）で、無い資料ではキー自体が無い。`collection` はその資料のグループ（未設定なら `null`）。`page` は Postgres の `chunks.page`（PDF の 1 始まりのページ）、
-  `page_end` はページをまたぐ表の最終ページ（またがなければ `null`）。値が不正なとき（1 未満・整数でない・`page_end` が `page` 以下）は `null`。
-  `page` と `page_end` は PDF の通し番号（1 始まり。PDF を開くリンクと照合に使う）。`page_label` と `page_end_label` は、PDF のページラベル（表紙・`i`・`1`・`A-1` など。PDF が決める表示用の番号）で、画面の表示に使う。ラベルが無い PDF・まだ再取り込みしていない資料・空白だけ・33 文字以上は `null`（その場合の表示は `page`）。`page_end_label` は `page_end` があるときだけ（2026-11-15 に追加）。
-  各要素の `weak` は、同じ検索の 1 位との類似度の差が 0.05（`app/agents/tools.py` の `WEAK_GAP`）を超える 2 件目以降と、GraphRAG で加えた参照先（`origin` が `graph`）で `true`。画面は「N 件のソース」の一覧に出さない
-  （LLM が受け取った抜粋は変えない。`frontend/src/lib/sources.ts` の `referenceCards` が除く。`weak` を出す折りたたみの一覧は、`frontend/src` に見つからない。2026-11-20 に確認）。それ以外で、類似度が無いとき（キーワードだけで拾った箇所など）と 1 件目は `false`。
-  LLM に渡す文面（`context`）にはページを載せない（ツールの `artifact` で画面にだけ渡す）。検索しなかったターン・入力ガードが拒否したターンは空の配列。
-  `/chat` の応答にはない。
+- **`message-metadata` の `target`**: この会話の質問の対象（`null` は絞らない）。
+- **`message-metadata` の `sources`**: `context` の出典の見出しと同じ順の配列。検索しなかったターン・入力ガードが拒否したターンは空の配列。`/chat` の応答にはない。各要素のキー:
+
+  | キー | 意味 | `null` や省略の条件 |
+  |---|---|---|
+  | `name` | ファイル名。資料のキー | なし |
+  | `title` | 資料の題名（`documents.title`）。画面の出典の表示名に使う（2026-11-15 に追加） | 無い・空白だけなら `null`（画面はファイル名を出す） |
+  | `document_id` | 資料の ID（`documents.id`）。画面が出典から資料を直接開くのに使う | 不明なら `null` |
+  | `collection` | その資料のグループ | 未設定なら `null` |
+  | `target` | 回答を作った時点の、その資料の対象（あとで分類が変わっても変わらない） | 未分類なら `null` |
+  | `page` | Postgres の `chunks.page`。PDF の通し番号（1 始まり）で、PDF を開くリンクと照合に使う | 1 未満・整数でないときは `null` |
+  | `page_end` | ページをまたぐ表の最終ページ（`page` と同じ通し番号） | またがない・整数でない・`page` 以下なら `null` |
+  | `page_label` | PDF のページラベル（表紙・`i`・`1`・`A-1` など。PDF が決める表示用の番号）。画面の表示に使う（2026-11-15 に追加） | ラベルが無い PDF・まだ再取り込みしていない資料・空白だけ・33 文字以上は `null`（表示は `page`） |
+  | `page_end_label` | `page_end` のページラベル（2026-11-15 に追加） | `page_end` が `null` のとき、または `page_label` と同じ条件で `null` |
+  | `weak` | 関連が弱い出典か（判定は下） | なし（`true` か `false`） |
+  | `suggested_questions` | その資料に答えがある「続けて聞く」の質問。最大 3 件、各 60 字以内の文字列の配列（`documents.suggested_questions`。取り込み後に `python -m app.ingestion.suggest` が作る） | 無い資料ではキー自体が無い |
+
+  `weak` は、同じ検索の 1 位との類似度の差が 0.05（`app/agents/tools.py` の `WEAK_GAP`）を超える 2 件目以降と、GraphRAG で加えた参照先（`origin` が `graph`）で `true`。それ以外で、類似度が無いとき（キーワードだけで拾った箇所など）と 1 件目は `false`。
+  `weak` が `true` の出典は、画面の「N 件のソース」の一覧に出さない（LLM が受け取った抜粋は変えない。`frontend/src/lib/sources.ts` の `referenceCards` が除く。`weak` を出す折りたたみの一覧は、`frontend/src` に見つからない。2026-11-20 に確認）。
+  LLM に渡す文面（`context`）にはページを載せない（ツールの `artifact` で画面にだけ渡す）。
 - **回答の文末の引用（2026-11-09 実装。本番への配備は [roadmap.md](roadmap.md) の 4c が 2026-11-09 の配備を記録している。この文書では独立に確かめていない）**: `context` の見出しは `[番号] ファイル名`（番号は 1 から。旧形式 `[ファイル名]` の保存済みの会話も読める）。LLM は、根拠にした文の末尾に `[1]` か
   `[1「根拠の語句」]` を付ける（番号は `sources` の n 番目。語句は、その資料の本文からそのまま写したもの）。サーバーは本文を書き換えず、別の対応表も返さない（本文の記法がそのまま対応）。
   画面は、2026-11-16 から、本文中の `[n]` `[n「語句」]` を表示せず消す（コピーする文からも除く。`frontend/src/lib/citations.ts` の `stripCitations`）。出典は、回答の下の「N 件のソース」から開く（番号の有無にかかわらず出すが、`weak` は除き、資料名・ページ・抜粋のすべてが同じものは 1 つにまとめる。N はその件数。`frontend/src/lib/sources.ts` の `referenceItems`、2026-11-20 にコードで確認）。
@@ -218,7 +230,11 @@ data: [DONE]
   422（不正な `thread_id`）、503（履歴の保存先を操作できない。固定メッセージで、例外の内容・接続先は含まない）。
 - **確認の状況:** Better Auth（Google ログイン）での動作は、2026-11-08 の本番の移行時に確認した。この文書では独立に確かめていない。
   テストは、メモリと、実際の `PgSaver` の直列化に合わせた偽の行で行った（`tests/test_threads.py`。本物の Postgres での実行は `tests/test_history_pg_backend.py`、`PG_TEST_URL` が要る）。
-  **個別には未確認:** 本番の Postgres での速度（2026-11-04〜16 の本番ログで `/threads` は p50 782 ms・p90 999 ms〔n=260〕と、ほかの読み取り系〔約 60 ms〕より遅かった。原因は推定で、題名のために最新のチェックポイント本体を毎回取って復号していたことと見ている。2026-11-25 に、題名を保存時に `checkpoints.metadata` の `title` へ入れ、一覧は本体を取らない形にした〔`app/thread_title.py`。ローカルの Postgres のテストで、題名があれば本体が返らないことを確認。本番での効果は未測定。`title` の無い古い行だけ、従来どおり復号する〕）、返答の生成中に同じ会話を削除したときの挙動。
+- **一覧の速度と、題名の保存（2026-11-25 に変更）:** 2026-11-04〜16 の本番ログでは、`/threads` は p50 782 ms・p90 999 ms（n=260）で、ほかの読み取り系（約 60 ms）より遅かった。原因は推定で、題名のために最新のチェックポイント本体を毎回取って復号していたことと見ている。
+  そこで、題名を保存時に `checkpoints.metadata` の `title` へ入れ、一覧は本体を取らない形にした（`app/thread_title.py`。ローカルの Postgres のテストで、題名があれば本体が返らないことを確認）。`title` の無い古い行だけ、従来どおり復号する。
+- **個別には未確認:**
+  - 本番の Postgres での速度（上の変更の効果は、本番では未測定）。
+  - 返答の生成中に同じ会話を削除したときの挙動。
 
 ## 資料グループのアクセス制御（`ACCESS_MODE`）
 

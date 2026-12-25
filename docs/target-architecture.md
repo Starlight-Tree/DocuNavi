@@ -20,6 +20,7 @@ Go の SSE 中継、Django、gRPC、組織・権限・課金は、いまの製�
 | 決定（未実装） | 利用者が方針を決めたが、まだ入っていない |
 | 候補 | 有望だが、採用していない |
 | 条件付き | 下の「採用条件」を満たしたときだけ採用する |
+| 廃止 | 一度入れたか、入れると決めたあとに、やめた |
 
 証拠等級: A = 実機・実測で確認 / B = 公式の文書 / C = 第三者の記事・別の AI の回答 / 不明。
 
@@ -41,15 +42,15 @@ Go の SSE 中継、Django、gRPC、組織・権限・課金は、いまの製�
 | Cloudflare R2（原本） | 実装済み | 本番で稼働 | - |
 | Next.js（Worker `docunavi`） | 実装済み（2026-11-08 から） | 本番で稼働。Cloud Run は 2026-10-25 に API のみのリビジョンを promote した（FastAPI は画面を配信しない） | 状態は roadmap の①（完了、2026-10-25）。配信は [architecture.md](architecture.md) の「画面はどう配信されるか」 |
 | Cloudflare Worker + プロキシ（`api.` の前段） | **廃止**（2026-11-09、利用者の決定。[decisions/0009](decisions/0009-drop-custom-domain-and-worker-front.md)） | 廃止前の測定: SSE の通過は測定済み（A、プローブ。下記） | 独自ドメインを使わないので置かない。画面の Worker `docunavi` と、認証の Worker `docunavi-api` は別物で、残る |
-| Cloud Run の `--use-http2` + h2c 対応サーバー（hypercorn） | **本番に適用済み**（2026-10-25） | 切断の伝わりをプローブで測定（A）。本番（`docunavi-00016-ces`）で、ブラウザーの停止ボタンによる取り消しを確認済み（A。roadmap の②） | 適用済み。旧リビジョン（HTTP/1.1）へ戻すと取り消しは効かなくなる |
+| Cloud Run の `--use-http2` + h2c 対応サーバー（hypercorn） | 実装済み（2026-10-25） | 切断の伝わりをプローブで測定（A）。本番（`docunavi-00016-ces`）で、ブラウザーの停止ボタンによる取り消しを確認済み（A。roadmap の②） | 適用済み。旧リビジョン（HTTP/1.1）へ戻すと取り消しは効かなくなる |
 | Hono | 実装済み（本番は 2026-12-25 の `6184c12` の配備で確認） | 認証の Worker `docunavi-api` の `workers/api/src/index.ts` が使う（Hono 4.13.28。`workers/api/package.json`。2026-12-26 にコードで確認） | - |
-| Go の SSE 中継 | **本番に配備済み**（2026-10-25） | 開発コンテナ内の疑似 SSE 測定（A）を経て、Cloud Run（`docunavi-sse-relay`、h2c）へ配備。`/chat/stream` を中継（[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)） | 画面の `NEXT_PUBLIC_STREAM_BASE_URL` 経由で稼働中 |
+| Go の SSE 中継 | 実装済み（2026-10-25） | 開発コンテナ内の疑似 SSE 測定（A）を経て、Cloud Run（`docunavi-sse-relay`、h2c）へ配備。`/chat/stream` を中継（[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)） | 画面の `NEXT_PUBLIC_STREAM_BASE_URL` 経由で稼働中 |
 | Go の読み取り API | 決定（未配備。コードは実装済み） | 目的は速度（[decisions/0017](decisions/0017-go-read-api-for-speed.md)。2026-11-25 に採用）。実装とローカルの検証は済み（2026-11-26 の記録。[ops/read-api/README.md](../ops/read-api/README.md)） | 画面が直接呼ぶ。チャットと解析は Python のまま。配備と本番の DB への書き込みは、それぞれ承認を得てから |
 | 認証の BFF（画面の Worker） | 候補（提案中） | 動機は XSS 対策（[decisions/0016](decisions/0016-auth-bff-in-web-worker.md)。2026-11-21 の提案。コード・設定は未着手） | 利用者の判断待ち |
 | gRPC のサーバーストリーミング | 条件付き | 未測定 | 下記 |
-| Django（組織・課金・管理画面） | **管理画面は 2026-10-26 に配備し、2026-11-08 に廃止した** | 学習用の試作（`ops/django-saas/`。測定は下の「Django の測定」）。運用者向けのロール割り当て画面は、非公開 Cloud Run（`docunavi-admin`）に配備したが廃止し、コード（`ops/access_admin/`）も削除した（[decisions/0003](decisions/0003-django-only-for-operator-admin.md)） | 本番の SaaS 組織・課金管理機能としては未着手・条件待ち。ロールの割り当ては CLI `python -m app.access_admin`（roadmap の⑧） <!-- check-docs: ignore（削除済みの `ops/access_admin/` を、歴史として書いている） --> |
+| Django（組織・課金・管理画面） | 廃止（管理画面。2026-10-26 に配備し、2026-11-08 に廃止）。組織・課金は条件付き | 学習用の試作（`ops/django-saas/`。測定は下の「Django の測定」）。運用者向けのロール割り当て画面は、非公開 Cloud Run（`docunavi-admin`）に配備したが廃止し、コード（`ops/access_admin/`）も削除した（[decisions/0003](decisions/0003-django-only-for-operator-admin.md)） | 本番の SaaS 組織・課金管理機能としては未着手・条件待ち。ロールの割り当ては CLI `python -m app.access_admin`（roadmap の⑧） <!-- check-docs: ignore（削除済みの `ops/access_admin/` を、歴史として書いている） --> |
 | Celery + Redis | 条件付き | 不明 | 下記。今の取り込みは Cloud Run の Job + Scheduler で足りている（A、本番で稼働） |
-| LLM ゲートウェイ（LiteLLM Proxy、Bifrost、claude-code-router / CCR） | 非推奨・廃止（削除済み）。LiteLLM gateway is removed and no longer used. | [decisions/0004](decisions/0004-no-llm-gateway.md)。アプリ内の実装（`app/agents/resilience.py`）で足りている | 採用しない。外部プロキシやルーティング層は置かない |
+| LLM ゲートウェイ（LiteLLM Proxy、Bifrost、claude-code-router / CCR） | 廃止（2026-10-31 に決定。削除済み） | [decisions/0004](decisions/0004-no-llm-gateway.md)。アプリ内の実装（`app/agents/resilience.py`）で足りている | 採用しない。外部プロキシやルーティング層は置かない |
 
 ## 測定済みのこと（プローブ。LLM・DB・秘密なし。2026-10-22〜24。証拠等級 A）
 
@@ -141,7 +142,7 @@ Go の SSE 中継を採用し、かつ Go と Python の間でサーバースト
 
 **非推奨・廃止（削除済み）。LiteLLM gateway is removed and no longer used.** LiteLLM Proxy、Bifrost、claude-code-router（CCR）などの外部 LLM ゲートウェイやルーティングのプロキシは採用しない（決定: [decisions/0004](decisions/0004-no-llm-gateway.md)）。
 - LLM の遅延・失敗への対処は、アプリの内側（`app/agents/resilience.py`）に置く。ヘッジ付き再試行に加え、別モデルへのフォールバックと有料キーへの切り替えは、設定したときだけ働く（[configuration.md](configuration.md) の「LLM の遅延・失敗への対処」「主モデルが落ちたとき（フォールバック）」「無料キーが 429 のとき（有料キーへの切り替え）」）。
-- 開発環境でも中間のプロキシは使わない。Gemini CLI is not part of the docunavi runtime（開発コンテナにも入れない）。Cloud Code・Gemini Code Assist・Data Agent Kit・Jupyter 系の VS Code 拡張も入れず、GCP の操作は原則 gcloud CLI で行う。画像生成の Cloud Run Job は星庭ジョブのリポジトリで管理し、このリポジトリに `job/` は置かない。詳細は [development.md](development.md) の「開発環境の方針」と [.claude/rules/dev-environment.md](../.claude/rules/dev-environment.md)。
+- 開発環境でも中間のプロキシは使わない。詳細は [.claude/rules/dev-environment.md](../.claude/rules/dev-environment.md)。
 
 ## やらないこと
 

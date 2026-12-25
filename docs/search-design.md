@@ -144,9 +144,6 @@ BM25 の経路と、`SEARCH_BACKEND` の切り替えは、なくしました。�
 
 - 画面が使う `/chat/stream` での回答の評価（`/chat` と同じグラフの経路で、測定は `/chat` と同じ `ainvoke`）。本物の LLM と DB で 1 回通ることは、2026-11-17 に本番で確認した（200・出典 2 件。[testing.md](testing.md)）。
 - 質問ごとの遅延と費用: 質問のたびに埋め込みの API を 1 回呼ぶ。評価では 8 件を 1 回で送って 1.1〜1.4 秒（1 件ずつの遅延は測っていない）。
-- Vertex AI で LLM を使う場合の本番構成: 質問の埋め込みは、既定では API キー（`GEMINI_API_KEY`）で呼ぶ（`vertexai=False` を明示）。
-  **2026-11-04 に、`EMBEDDING_USE_VERTEXAI=true` で、埋め込みを Vertex AI（ADC）で呼ぶ経路を足した**（`fae6ac5`。`app/ingestion/embedding.py`。実測と未確認の点は [configuration.md](configuration.md) の「埋め込みを Vertex AI で呼ぶ」）。
-  本番の Cloud Run サービスと取り込み Job 2 本は、いま `EMBEDDING_USE_VERTEXAI=true`（[deploy.md](deploy.md)・configuration.md。2026-11-20 に gcloud の読み取りで確認、証拠等級 A。切り替えた日付と、実際の呼び出しが Vertex AI で通っているかは未確認）。LLM は `GOOGLE_GENAI_USE_VERTEXAI` が本番に無いので、キーの経路（deploy.md の B）。
-  デプロイの手順（deploy.md）には、`DB_BACKEND=pg` と `DATABASE_URL`、`GEMINI_API_KEY`（`GOOGLE_GENAI_USE_VERTEXAI=true` でなければ回答の生成に要る。埋め込みは `EMBEDDING_USE_VERTEXAI=true` ならキー不要）が要る。
+- 本番の埋め込みの呼び出しが、実際に Vertex AI で通っているか。LLM と埋め込みの経路は [deploy.md](deploy.md) の「本番のいま」、埋め込みを Vertex AI で呼ぶ経路（2026-11-04 に追加、`fae6ac5`）の実測は [configuration.md](configuration.md) の「埋め込みを Vertex AI で呼ぶ」。
 - 最終確認の質問のうち、subagent の組の独立性は自己申告（14/19 が選定用の正解チャンクと重なる）。Claude の組は、先の結果を知った上で書いた。
 - 答えのある質問は 38 問で、1 問が約 2.6 ポイント。
