@@ -215,6 +215,21 @@ describe('ログイン: 画面', () => {
     expect(await screen.findByRole('textbox', { name: 'メッセージ' })).toBeInTheDocument();
   });
 
+  it('起動時にログインの状態を確かめられなければ、ログイン画面ではなく案内と再試行を出す。再試行で確かめられたら入れる', async () => {
+    installFetch(() => replyResponse());
+    const auth = fakeAuth();
+    auth.getUser.mockRejectedValueOnce(new Error('secret detail'));
+    const { user } = setup(auth);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('ログインの状態を確認できませんでした');
+    expect(document.body).not.toHaveTextContent('secret detail');
+    expect(screen.queryByRole('button', { name: 'Google でログイン' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '再試行' }));
+    expect(await screen.findByRole('textbox', { name: 'メッセージ' })).toBeInTheDocument();
+  });
+
   it('ログアウトすると、端末のセッションと会話の ID を消してログイン画面に戻る', async () => {
     installFetch(() => replyResponse({ thread_id: 'thread-9' }));
     const auth = fakeAuth();

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from './auth/AuthContext';
 import { AppSidebar, SidebarIcon } from './components/AppSidebar';
+import { AuthUnavailableScreen } from './components/AuthUnavailableScreen';
 import { useWideScreen } from './hooks/useWideScreen';
 import { Composer } from './components/Composer';
 import { DisplayNameDialog } from './components/DisplayNameDialog';
@@ -388,7 +389,7 @@ function ChatScreen() {
 }
 
 export default function App() {
-  const { state, signIn, signOut } = useAuth();
+  const { state, retry, signIn, signOut } = useAuth();
 
   if (state.status === 'loading') {
     return (
@@ -396,6 +397,9 @@ export default function App() {
         <p role="status">読み込み中…</p>
       </main>
     );
+  }
+  if (state.status === 'unavailable') {
+    return <AuthUnavailableScreen onRetry={retry} />;
   }
   if (state.status === 'signedOut') {
     return <LoginScreen notice={state.notice} onSignIn={() => void signIn()} />;

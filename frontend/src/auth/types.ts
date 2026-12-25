@@ -24,7 +24,7 @@ export class TokenUnavailableError extends Error {
 }
 
 export interface AuthClient {
-  /** いまのログイン中の利用者。ログインしていなければ null。 */
+  /** いまのログイン中の利用者。ログインしていなければ null。確かめられなかった（通信の失敗・サーバーの一時的な不調）ときは例外を投げる。 */
   getUser: () => Promise<AuthUser | null>;
   /** 有効なアクセストークン。期限が近ければ、ここで更新してから返す。ログインしていなければ null。一時的な失敗は TokenUnavailableError を投げる。 */
   getAccessToken: () => Promise<string | null>;
