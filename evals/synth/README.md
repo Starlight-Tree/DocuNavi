@@ -1,10 +1,13 @@
 # テスト用の架空資料（PDF）の一括生成
 
 資料の検索・回答を評価するための、**テスト用の架空資料**を大量に作る道具。本文は、配置したオープンモデルが書く。この道具は、
-生成の依頼を作り、結果を検証して、PDF と分類マニフェストにする。**アプリの検索対象ではない**（`storage/pdf/` にも `evals/corpora/` にも置かない）。
+生成の依頼を作り、結果を検証して、PDF と分類マニフェストにする。**アプリの検索対象ではない**（`evals/corpora/` には置かない。`storage/pdf/` へは、ローカルの画面で開くときに `synthetic-test/`〔Git 管理外〕へ写すだけ）。
 
-**状態（2026-11-04）:** ローカルの実装とテストだけ。GPU・vLLM・Cloud Run は一度も動かしていない（`gpu_worker.py` の `VllmEngine` は未実行）。
-reportlab での PDF 作成も、この環境には reportlab が無く、未実行（描画のテストはスキップされる）。
+**状態（2026-12-26 に、手元の `out/`〔Git 管理外〕と Git の履歴で確認）:** 生成から PDF 化まで、一度通っている。
+
+- 生成: 2026-11-04 に、GPU ジョブ（vLLM、`Qwen3.6-35B-A3B`、同時数 4）で 74 件を作った。規則の検証（`ingest`）で受け入れたのは 10 件、不合格は 64 件で、本文は下の「生成後の仕上げ」で整えた。読み込みの時間などは [gpu/README.md](gpu/README.md) の「重みの並列読み込み」。
+- PDF: 2026-11-04 に 74 件を描き、字体の埋め込み・記号の残り・字の欠けを確かめた（`1c90855`）。2026-11-19 に bible を 4 本から 12 本に増やし、いまの手元の PDF は 84 本。
+- 描画のテストは、reportlab が無い環境ではスキップされる。
 
 ## 流れ（第一候補: Cloud Run GPU Jobs + vLLM のオフライン一括推論）
 
@@ -23,8 +26,8 @@ bibles/*.yaml ─ plan ─▶ prepare ─▶ requests/round-NN.jsonl ─▶ 【G
 ## 使い方（ローカル。外部に接続しない）
 
 ```bash
-python -m evals.synth plan                                  # 依頼票の計画。各対象 20 件（既存を含む）→ 新規 74 件
-python -m evals.synth prepare --sample-per-target 2         # 8 件分の依頼 → out/requests/round-01.jsonl
+python -m evals.synth plan                                  # 依頼票の計画。各対象 20 件（既存を含む。bible に `documents` があれば、その件数）。bible が 4 本だったとき（2026-11-04）は、新規 74 件
+python -m evals.synth prepare --sample-per-target 2         # 各対象 2 件の依頼（bible が 4 本だったときは 8 件）→ out/requests/round-01.jsonl
 python -m evals.synth.gpu_worker --engine fake --requests out/requests/round-01.jsonl \
     --out out/results/round-01.jsonl --meta out/results/round-01.meta.json   # 偽のエンジンで GPU ジョブの代わり
 python -m evals.synth ingest --sample-per-target 2 --round 1
@@ -42,7 +45,7 @@ reportlab は `requirements.txt` のとおり、一時的な仮想環境に入�
 ## 同時数の比較（4 → 8 → 16）
 
 同じ依頼・同じ出力上限で、同時数だけを変えた GPU ジョブを別々に流し、全件完了までの時間・不合格・エラー・**合格文書あたりの費用**を比べる。
-台帳には触れない。同時数 16 を意味のある比較にするには、依頼が 16 件以上要る（各対象 4 件 = 16 件）。
+台帳には触れない。同時数 16 を意味のある比較にするには、依頼が 16 件以上要る（bible が 4 本だったときは、各対象 4 件 = 16 件）。
 
 ```bash
 python -m evals.synth bench-prepare --sample-per-target 4 --max-tokens-per-doc 3000     # 全試行で共有する依頼（違う入力は拒否）
@@ -114,7 +117,5 @@ python -m evals.synth bench-report                       # 並べて、推奨の
 
 ## 未確認・承認待ち
 
-- GPU 実機（vLLM、`LLM.chat` の引数、モデルの日本語品質、メモリ、同時数ごとの速度）。モデルの候補: Qwen3.6-35B-A3B の BF16 版（RTX PRO 6000）、Gemma 4 26B-A4B。
-- Cloud Run Jobs の GPU で、Cloud Storage のボリュームが使えるか（GPU の文書には記載がない）。
-- reportlab での PDF の見た目（描画のテストはスキップされた）。
+- GPU 実機での、同時数 8・16 の速度と、メモリの使用量（流したのは同時数 4 だけ）。モデルの日本語品質の評価。モデルの候補（Qwen3.6-35B-A3B の BF16 版〔RTX PRO 6000〕、Gemma 4 26B-A4B）のうち、流した記録があるのは Qwen だけ。
 - GCP のリソース作成・GPU の実行・IAM・本番への取り込み・push・デプロイ・Gemini の実 API は、対象・費用上限・コマンドを示して承認を得る。

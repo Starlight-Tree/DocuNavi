@@ -14,7 +14,7 @@
 
 ## 実行
 
-準備: `cd evals/promptfoo && npm ci`（`promptfoo@0.125.1`、MIT）。外部への送信を避けるため、次の環境変数を付けて実行する
+準備: `cd evals/promptfoo && npm ci`（`promptfoo@0.126.0`、MIT）。外部への送信を避けるため、次の環境変数を付けて実行する
 （`PROMPTFOO_DISABLE_TELEMETRY` は、効き目をネットワークで確かめていない）。
 
 ```bash

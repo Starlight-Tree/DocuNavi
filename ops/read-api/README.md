@@ -2,7 +2,7 @@
 
 読み取り専用の Go のサービス。返す経路は、`GET /health`、資料グループ・対象・資料種別・資料の一覧（`/collections` `/targets` `/doc-types` `/documents`）、
 資料 1 件の本文・PDF・画像（`/documents/{id}/chunks` `/file` `/hero`）、会話の一覧（`/threads`）。
-画面が直接呼ぶ（gateway にしない）。**未配備**（2026-11-26 時点。実装・ローカルの検証は済み。Cloud Run には無く、画面もまだ向けていない。本番は Prisma の上限で止まっていて、再開は 2026-12 以降）。決定と範囲は [ADR 0017](../../docs/decisions/0017-go-read-api-for-speed.md)。
+画面が直接呼ぶ（gateway にしない）。**未配備**（2026-12-26 の時点。実装・ローカルの検証は済み。Cloud Run には無く、画面もまだ向けていない。配備を待つ理由だった、Prisma の上限による本番の停止は、2026-12-25 に解けていた〔同日の作業の記録〕）。決定と範囲は [ADR 0017](../../docs/decisions/0017-go-read-api-for-speed.md)。
 
 チャット（`/chat` `/chat/stream`）・会話の発言（`/threads/{id}/messages`）と削除・書き込み・関係図（`/documents/{id}/graph` `/impact`）は、Python の API のまま（Go では 404）。
 

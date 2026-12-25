@@ -23,7 +23,7 @@
 | [testing.md](testing.md) | 現状 | テストの種類と実行方法（pytest・Vitest・E2E・実 API）、CI、本番の `/chat` の自動テスト、確認できていないこと |
 | [deploy.md](deploy.md) | 現状＋記録 | Cloud Run・Cloudflare へのデプロイ手順と、本番運用の記録 |
 | [pg-backup.md](pg-backup.md) | 現状 | 本番 Postgres のバックアップ（週 1 回、R2 へ）と復元の確認 |
-| [r2-key-issuer.md](r2-key-issuer.md) | 現状＋記録 | R2 のキーを発行・取り消す Job と、キーの期限・入れ替えの運用。冒頭の「状態」は 2026-11-20 の読み取り（gcloud、等級 A）で、本文は特記が無い限り 2026-10-21 時点。DB バックアップ用の `r2-issue-backup-rw` の詳細は [pg-backup.md](pg-backup.md) |
+| [r2-key-issuer.md](r2-key-issuer.md) | 現状＋記録 | R2 のキーを発行・取り消す Job と、キーの期限・入れ替えの運用。いまの状態は、同文書の冒頭。DB バックアップ用の `r2-issue-backup-rw` の詳細は [pg-backup.md](pg-backup.md) |
 | [alloydb-test-env.md](alloydb-test-env.md) | 現状 | 検証環境（AlloyDB Express）の再作成の名前・手順・落とし穴（Preview の製品。本番の移行ではない） |
 | [access-separation.md](access-separation.md) | 現状 | プロジェクトごとの権限・資格情報の分離の方針と、DocuNavi の対応表（GCP・Infisical・MCP）、整理の候補 |
 | [roadmap.md](roadmap.md) | 現状 | 順序と状態（何が済み、何が待ちか） |
@@ -33,10 +33,10 @@
 | 文書 | 状態 | 内容 |
 |---|---|---|
 | [target-architecture.md](target-architecture.md) | 設計メモ | 目標構成と、Go・Django などを採用する条件 |
-| [go-architecture-plan.md](go-architecture-plan.md) | 設計メモ＋記録 | Go と Python の役割分担の計画（Go の SSE 中継は、学習と検証が目的）。中継は 2026-10-25 から本番に配備済みで、本文上限・レート制限などを足した版を 2026-11-09 に配備（[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)）。それ以外の Go 化は未着手。冒頭の「現状」は 2026-11-20 に更新 |
-| [r2-ingest-design.md](r2-ingest-design.md) | 設計メモ＋記録 | PDF の取り込みの自動化（R2 の通知と Queue）。第 1 版（突き合わせ）と第 2 版（Queue）の両方が実装・配備済みで、冒頭の「状態」は 2026-11-20 の読み取り。Scheduler は週 1 回で、5 分おきは一時停止（2026-11-20 にホストの Claude が Scheduler を読んだ。ホストの報告で、コンテナは未再確認。[roadmap.md](roadmap.md)）。本文の叩き台と 2026-10-26 の切り替えは、当時の記録 |
-| [mcp-tool-design.md](mcp-tool-design.md) | 設計メモ＋記録 | 検索を MCP のツールにする設計。`docunavi-mcp` として 2026-10-21 に配備し、確認したのは接続と 1 回の検索まで。現在の状態は同文書の「配備と確認」の「現在の状態（2026-11-09 時点）」、順序は [roadmap.md](roadmap.md) |
-| [access-control-plan.md](access-control-plan.md) | 設計メモ＋記録 | ロール別の資料グループ制御の計画。フェーズ 1〜3 は実装済みで、本番は 2026-10-26 から `enforce`（配信中のリビジョンの環境変数でも `enforce`、2026-11-20、gcloud の読み取り、等級 A。仕様は [configuration.md](configuration.md)、状態は [roadmap.md](roadmap.md) の ⑧）。フェーズ 4（管理画面）は条件付き |
+| [go-architecture-plan.md](go-architecture-plan.md) | 設計メモ＋記録 | Go と Python の役割分担の計画。いまの状態は、同文書の冒頭。Go の SSE 中継の決定は [decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)、Go の読み取り API の決定は [decisions/0017](decisions/0017-go-read-api-for-speed.md)、実装は [ops/read-api/](../ops/read-api/README.md) |
+| [r2-ingest-design.md](r2-ingest-design.md) | 設計メモ＋記録 | PDF の取り込みの自動化（R2 の通知と Queue）の設計。いまの状態は、同文書の冒頭 |
+| [mcp-tool-design.md](mcp-tool-design.md) | 設計メモ＋記録 | 検索を MCP のツールにする設計（`docunavi-mcp`）。いまの状態は同文書、順序は [roadmap.md](roadmap.md) |
+| [access-control-plan.md](access-control-plan.md) | 設計メモ＋記録 | ロール別の資料グループ制御の計画。仕様は [configuration.md](configuration.md)、状態は [roadmap.md](roadmap.md) の ⑧ |
 | [image-generation-design.md](image-generation-design.md) | 設計メモ | 資料のヒーロー画像の自動生成。基盤を続けるか止めるかは未決定（[backlog.md](backlog.md)） |
 | [backlog.md](backlog.md) | 計画 | 画面・情報設計の改善案と、判断待ちの運用・基盤の項目、測ってから決める案の一覧。決定後に残った作業の行を含む（元は 2026-10-18 の画面レビュー） |
 

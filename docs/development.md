@@ -52,7 +52,7 @@
 - **起動後のモード:** `start` と `status` が LLM のモードを出します（キーの値は出さない）。記録は `/tmp/docunavi-dev-local/llm-mode`、実際のモードは `/health` の `mode`（`gemini` = 実 API）。食い違えば `status` が警告します。
 - **`autostart` の再利用:** 3 つのプロセスの記録があり、PID・所有者・コマンド・ポートの待ち受け・モード・モデル・キーの指紋がいまの要求と同じときだけ「起動済み」として何もしません。違う・記録が無いときは、止めずに理由を出して失敗します（`stop` → `start` はユーザーの判断）。
 - **起動時の検査:** API は、DB の資料と埋め込みが検索できる状態かを確かめ、合わなければ起動しません。ローカルの DB は 2026-11-11 に、資料 6 件・チャンク 80 件がすべて `ready`・埋め込み付き（768 次元）でした。足りないときの取り込み・再埋め込みは、件数・DB への変更・API 費用を示して承認を得てから行います。
-- **テストは分ける:** pytest と既存 E2E（3100・3101・8100）はモックのままです。エージェントは、テストのために通常の 3000 番をモックへ切り替えたり再起動したりしません。実 API のテストは、明示指定・承認制（下の「実 API の検証」）です。
+- **テストは分ける:** pytest と既存 E2E（3100・3101・8100）はモックのままです。エージェントは、テストのために通常の 3000 番をモックへ切り替えたり再起動したりしません。実 API のテストは、明示指定・承認制（[testing.md](testing.md) の「実 API の検証」）です。
 - **確認の状況:** 実 API モードでの起動、自動起動、ホストのブラウザーでの Google ログインと実 API への質問は、2026-11-11 に確認済みです（証拠等級 A、一部はユーザーの報告）。キーの所属プロジェクトと課金状態は未確認で、承認は「不明」のまま記録されています。
 
 ### Google ログインの設定（ローカル）
@@ -94,8 +94,8 @@
 | 変数 | プロジェクト | 使う場所 |
 |---|---|---|
 | `INFISICAL_PROJECT_ID_LOCAL` | `docunavi-local` | `scripts/dev-local.sh` |
-| `INFISICAL_PROJECT_ID_DEV` | 開発用（Secret の原本） | `workers/api/test-login.sh`、`infisical sm run --projectId …` のコマンド例 |
-| `INFISICAL_PROJECT_ID_PROD` | `docunavi-prod` | 文書の説明だけ |
+| `INFISICAL_PROJECT_ID_DEV` | 開発用（Secret の原本） | `workers/api/test-login.sh`、`scripts/prod_check.sh`、`scripts/prod_membership_check.sh`、`infisical sm run --projectId …` のコマンド例 |
+| `INFISICAL_PROJECT_ID_PROD` | `docunavi-prod` | `scripts/prod_run.sh`、`scripts/prod_check.sh`、`scripts/prod_membership_check.sh` |
 
 値は、Git 管理外の `.dev-local/infisical-ids.env`（権限 600。`INFISICAL_PROJECT_ID_LOCAL=…` の形で 3 行）に書くか、環境変数で渡します。スクリプトは、環境変数が空のときだけこのファイルを読み、どちらも無ければ案内を出して止まります。
 Infisical CLI がプロジェクトを選ぶ `.infisical.yaml` も Git 管理外です。`.infisical.yaml.example` をコピーして `<PROJECT_ID>` を直すか、`infisical init` で作ります。
@@ -130,7 +130,7 @@ Infisical CLI がプロジェクトを選ぶ `.infisical.yaml` も Git 管理外
   手元で検査するには、`pip install --require-hashes -r requirements-lint.txt` の後に `actionlint` と `zizmor --offline .` を実行します。
 - **Dependabot（`.github/dependabot.yml`）:** 版を上げるだけの PR は受け取りません（`open-pull-requests-limit: 0`。2026-12-25）。届くのはセキュリティ更新の PR だけで、エコシステムごと（github-actions・docker・gomod）に 1 つにまとめます。マージは手動で、CI が通ったことを確かめてから人が行います（自動マージは入れない）。
   マージ後のブランチの削除は、リポジトリの設定「Automatically delete head branches」で行います（GitHub の設定。有効かは設定画面で確かめる）。
-- **`frontend/package.json` の `overrides`（2026-11-20、`edc80aa`）:** `glob` を ^14.0.2、`minimatch` を ^11.0.1 に固定しています。ビルド時にだけ使う `@opennextjs/cloudflare`（1.20.17）が `glob` ^13 を求め、その連鎖（`glob` 13.0.7 → `minimatch` 10.2.6）に、中程度の脆弱性（GHSA-3g3m-2fjr-6pw4・GHSA-g3hv-75wg-m249）があったためです。**`@opennextjs/cloudflare` が、修正済みの `glob` を求める版を出したら、`overrides` を外します**（外したあと `npm audit` が 0 件のままか確かめる）。確認したのは、コピーでの `npm ci`、`npm audit` 0 件、型検査、Vitest 719 件、`build:cf`、CI 成功です。検証環境の Worker は、この `overrides` 入りのビルドで配備済みで、主要な URL が 200 でした（ホストの報告。ログイン後の画面は未確認）。本番は未配備です。Dependabot のアラート 10（minimatch）は、`edc80aa` のプッシュのあとに fixed になりました（2026-11-20 06:51 JST、ホストの報告）。
+- **`frontend/package.json` の `overrides`（2026-11-20、`edc80aa`）:** `glob` を ^14.0.2、`minimatch` を ^11.0.1 に固定しています。ビルド時にだけ使う `@opennextjs/cloudflare`（1.20.17）が `glob` ^13 を求め、その連鎖（`glob` 13.0.7 → `minimatch` 10.2.6）に、中程度の脆弱性（GHSA-3g3m-2fjr-6pw4・GHSA-g3hv-75wg-m249）があったためです。**`@opennextjs/cloudflare` が、修正済みの `glob` を求める版を出したら、`overrides` を外します**（外したあと `npm audit` が 0 件のままか確かめる）。
 
 ## 本番のログインが要る画面を確認する
 
@@ -178,7 +178,7 @@ LangGraph の会話・グラフ・state・ツール呼び出し・レイテン�
 
 - 構成: `api`（`docunavi-api`）、`frontend`（`docunavi-frontend`。`next dev`、3000 番）。ネットワークは `docunavi-frontend-net`、ボリュームは `frontend_next_node_modules`・`frontend_next_cache`。`api` はホストにポートを公開せず、公開するのは `frontend` の 3000 番だけです（`next.config.ts` の rewrites で `api` に届く）。起動順は `api` → `frontend`（`condition: service_healthy`）。
 - **ローカルの `api` は、実キーでは検索が動きません。** 本番の DB につながず、DB も持たない（2026-11-08 に `db` を廃止）ので、本物の LLM では起動の検査に失敗して unhealthy になるはずです（コード上の読み。実機では未確認）。モックモードで動かします。
-  `.env` の実キーなしで動かすときは `docker-compose.mock.yml` を重ねます: `docker compose -f docker-compose.yml -f docker-compose.mock.yml up -d --force-recreate api`（`.env` を読まず、会話履歴はメモリ）。2026-11-11 に、起動・環境変数が空・モックの固定文・ネットワークの 5 点を確認しました（画面の見た目は未確認）。
+  `.env` の実キーなしで動かすときは `docker-compose.mock.yml` を重ねます: `docker compose -f docker-compose.yml -f docker-compose.mock.yml up -d --force-recreate api`（`.env` を読まず、会話履歴はメモリ）。2026-11-11 に、起動・環境変数が空・モックの固定文・ネットワークの 4 点を確認しました（画面の見た目は未確認）。
 - 上書きの設定: 8000 番を `127.0.0.1` に公開するのは `docker-compose.api-port.yml`、画面でログインしたまま履歴を使うのは `docker-compose.auth.yml`（普段の `api` は `AUTH_MODE=off` で `GET /threads` が 404）。`auth.yml` は、`.env` に実際の認証の設定が要ります（無い・プレースホルダーのままだと公開鍵を取れず、`api` は起動に失敗して unhealthy になる）。**`auth.yml` は、Better Auth への移行後、動作を確かめていません。**
 - `docker compose down -v` はボリュームを消します。`node_modules` だけ消すときは、先に `docker compose down` して `docker volume rm docunavi_frontend_next_node_modules`。ホストの `docker compose` は、開発コンテナを「orphan」として警告しますが、**`--remove-orphans` は付けません**（開発コンテナが消える）。
 - 片方だけの再起動は `docker compose restart frontend`（または `api`）。ログは `docker compose logs -f frontend`。変更通知が届かずホットリロードが効かないときは、`docker-compose.yml` の `WATCHPACK_POLLING` のコメントを外します。
@@ -191,4 +191,4 @@ LangGraph の会話・グラフ・state・ツール呼び出し・レイテン�
 
 - 違い: マウントなし・`--reload` なし（イメージの `COPY` したコードを、`Dockerfile` の `CMD`＝hypercorn で動かす）/ ポートは公開しない / 再起動しない / `frontend` は付けない。普段の `docker compose up` にも `runServices` にも含まれず、名前を指定して起動します。
 - 手順（ホストで）: `docker compose up -d --build --wait api-prod`（`--wait` が無いと、起動の検査の途中で exec して「Connection refused」になる）→ `docker compose ps api-prod` → コンテナの中から `/health`（`docker compose exec api-prod python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/health').read().decode())"`。ローカルは履歴がメモリ）→ 後片付けは `docker compose rm -sf api-prod`（ログは先に `docker compose logs api-prod`）。
-- **未確認:** 2026-11-08 に手順を直した後の実行、`api` と `api-prod` の同時起動、`stopCompose` が `api-prod` も止めるか。
+- **未確認:** 2026-11-08 に手順を直した後の実行、`api` と `api-prod` の同時起動。

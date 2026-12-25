@@ -4,7 +4,7 @@
 
 [English](README.md) | 日本語
 
-資料（PDF）を根拠に答える RAG チャットボットです（FastAPI、LangGraph、Gemini、Postgres + pgvector、Cloudflare Workers 上の Next.js）。回答には出典の番号が付き、押すと資料が開きます。
+資料（PDF）を根拠に答える RAG チャットボットです（FastAPI、LangGraph、Gemini、Postgres + pgvector、Cloudflare Workers 上の Next.js）。回答の下の「N 件のソース」から、根拠の資料が開きます。
 題材の資料（`storage/pdf/`）は架空のものです。
 
 | 出典つきのチャット | 資料の一覧と絞り込み |

@@ -59,4 +59,5 @@ FastAPI + LangGraph → 検索 → 回答 + 参照元（source から署名付�
   Cloud Run から届くか、
   Docker イメージのビルドと `docker compose up`（開発コンテナに Docker が無い）、履歴が増え続けたときのサイズ。
   保存期間の方針は 90 日で、定期実行は 2026-10-20 に Cloud Run Job + Cloud Scheduler で設定した（最初は 7 日。この段落の他の項目は 2026-10-14 時点の記録）。削除の手段は `python -m app.history_admin`（`docs/configuration.md`）。
+  （2026-12-26 の注: 今の保存期間の方針は 7 日。2026-11-09 に決定。[configuration.md](configuration.md) の「会話履歴の保存先」）
   CI の `backend` ジョブには Postgres 17 のサービスコンテナを足した（`.github/workflows/ci.yml`）。

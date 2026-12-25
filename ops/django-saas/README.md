@@ -5,11 +5,12 @@
 
 ## 再現（開発コンテナ内。外部の認証サーバー・本番・課金には触れない）
 
+**先に、一時 Postgres 17 を、ポート 55432 に自分で用意する。** 起動・停止のスクリプト（`scripts/` にあった test-postgres-up.sh と test-postgres-down.sh）は、2026-11-08 の d693e86 で削除した（中身は `git show d693e86^:scripts/test-postgres-up.sh`）。削除の後に、この手順を通して流した記録は無い。
+
 ```bash
 cd /workspaces/docunavi
 python3 -m venv .venv-django && .venv-django/bin/pip install -r ops/django-saas/requirements.txt   # 製品の依存とは別の venv
-scripts/test-postgres-up.sh                                   # 一時 Postgres 17（ポート 55432）
-.venv-django/bin/python ops/django-saas/bench/bootstrap_db.py # DB・ロール・saas / chatbot（身代わり）スキーマ
+.venv-django/bin/python ops/django-saas/bench/bootstrap_db.py # DB・ロール・saas / chatbot（身代わり）スキーマ。接続先の既定は postgresql://postgres@127.0.0.1:55432/postgres（引数で変えられる）
 cd ops/django-saas
 SAAS_DB_USER=postgres ../../.venv-django/bin/python manage.py test       # 88 件（テストは DB の作成が要るので postgres で動かす）
 ../../.venv-django/bin/python manage.py seed_demo               # 架空データ（繰り返し可）。画面は manage.py runserver 127.0.0.1:8765 の /login/
@@ -19,7 +20,6 @@ F=/tmp/django-bench; ../../.venv-django/bin/python bench/make_fixtures.py $F
 ../../.venv/bin/python bench/jwt_app.py $F                    # JWT の検証（今の app/auth.py。アプリの環境で動かす）
 ../../.venv-django/bin/python bench/request_latency.py $F     # 1 リクエスト（プロセス内）
 ../../.venv-django/bin/python bench/http_latency.py $F        # 1 リクエスト（開発サーバー経由の HTTP。起動と停止は自動）
-cd ../.. && scripts/test-postgres-down.sh                     # 一時 Postgres を止めて、/tmp/pg を消す
 ```
 
 ## 構成
@@ -44,4 +44,4 @@ Claude Code 向けの規約と、層ごとの責務の表は [CLAUDE.md](CLAUDE.
 
 ## 戻し方
 
-`rm -rf ops/django-saas .venv-django`。一時 Postgres を起動・停止するスクリプト（`scripts/` にあった test-postgres-up.sh と test-postgres-down.sh）は 2026-11-08 の d693e86 で削除済みで、上の手順のうちそれを使う行は、いまはそのままでは動かない（試作の手順は未更新）。製品のファイル（`requirements*.txt` など）は変えていない。
+`rm -rf ops/django-saas .venv-django`。製品のファイル（`requirements*.txt` など）は変えていない。

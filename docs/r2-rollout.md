@@ -1,6 +1,6 @@
 # PDF を R2 から読む本番への切り替え（R2 の配線）
 
-アプリ（Cloud Run サービス `docunavi`）の PDF の置き場を、イメージの中の `storage/pdf/` から Cloudflare R2 に切り替える手順です。
+アプリ（Cloud Run サービス `docunavi`）の PDF の置き場を、イメージの中の `storage/pdf/` から Cloudflare R2 に切り替えた記録です（2026-10-21 に済み）。`r2-wire-*` の Job は、タグ `r2new`・`r2prev` が無いので、今はそのまま使えません。戻すときは [deploy.md](deploy.md) の `scripts/preview.sh rollback <リビジョン>` を使います。
 鍵の発行と入れ替えは [r2-key-issuer.md](r2-key-issuer.md)、コードは `app/r2_store.py`（読む側）と `ops/r2_wire/`（切り替える Job）。
 
 **状態（2026-10-21）: 本番は R2 構成で動いている。** 切り替え（`stage` → `promote`）は済んでいて、リビジョン `docunavi-00005-zl7`（タグ `r2new`。作成 02:32 JST）が 100% を受けていた
@@ -26,7 +26,7 @@
 
 ## 切り替えの前に知っておくこと
 
-1. **本番のイメージ（`cc5709c`）には、R2 を読むコードが入っていない。** R2 のコードは、そのあとのコミット（`ab95451` `2b8aeee` `efe3c97`。2026-11-14 の履歴の書き換えのあとは `ad8f05a` `2fc562d` `4a049e0`。対応は [history-rewrite.md](history-rewrite.md)）にある。
+1. **切り替え前の本番のイメージ（`cc5709c`）には、R2 を読むコードが入っていなかった。** R2 のコードは、そのあとのコミット（`ab95451` `2b8aeee` `efe3c97`。2026-11-14 の履歴の書き換えのあとは `ad8f05a` `2fc562d` `4a049e0`。対応は [history-rewrite.md](history-rewrite.md)）にある。
    配線だけしても、`PDF_STORE=r2` は無視される。先に、いまのコミットのイメージを配備する（手順 1）。`PDF_STORE` が未設定なら、動作は変わらない（`storage/pdf/` を読む）。
 2. **`/health` は、アプリが応答することと、モード・履歴の保存先の名前しか返さない（DB・Gemini・R2 には触れない。2026-11-14 に `app/api/routes.py` で確認）。** R2 の読み取りは `/health` では分からない。確認は、`r2-verify`（同じ形のボリュームで 6 件を読む）と、切り替えの後に画面で PDF を開くことで行う。
 3. **タグの URL（`r2new---…`）は API の確認用で、画面は通らない**（画面は Worker `docunavi` が本番の API に向く。タグ付き URL でのログインの戻りは未確認。[deploy.md](deploy.md)）。画面での確認は `promote` の後になる。問題があれば `rollback`（1 コマンド）。
@@ -36,9 +36,11 @@
 
 | 状況 | PDF の API（`/documents/{id}/file`） | 資料一覧（`/documents/{id}/chunks`） | 検索・チャット |
 |---|---|---|---|
-| R2 に無い | 404（固定文） | 200。`original_pdf: false` | 影響なし |
-| 名前は同じで中身が違う | 409（固定文） | 200。`original_pdf: false` | 影響なし |
-| R2 を読めない（鍵の失効・権限・通信・設定の不足） | 503（固定文。例外の文字列・鍵は出ない） | 200。`original_pdf: false` | 影響なし |
+| R2 に無い | 404（固定文） | 200。`original_pdf: false`（下の注） | 影響なし |
+| 名前は同じで中身が違う | 409（固定文） | 200。`original_pdf: false`（下の注） | 影響なし |
+| R2 を読めない（鍵の失効・権限・通信・設定の不足） | 503（固定文。例外の文字列・鍵は出ない） | 200。`original_pdf: false`（下の注） | 影響なし |
+
+注: `original_pdf` が `false` になるのは、DB の `documents.original_verified_at` に記録が無い資料だけ。記録がある資料は、R2 に聞かずに `true` を返す（`app/api/documents.py`）ので、3 つの状況のどれでも `true` のまま（`/file` は表のとおり）。
 
 テスト: `tests/test_r2_store.py`（`test_file_endpoint_*`、`test_the_document_screen_keeps_working_whatever_r2_answers`）、`tests/test_r2_store.py` の探索のテスト。
 つまり、R2 の障害は「PDF を開けない」だけで止まり、検索・チャット・資料一覧は動き続ける。
