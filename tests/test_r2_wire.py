@@ -306,6 +306,24 @@ def test_promote_goes_back_automatically_when_production_fails_health_after_the_
     assert serving(run) == {"docunavi-00003-b9t": 100}
 
 
+@pytest.mark.parametrize("condition", [{"state": "CONDITION_FAILED"}, {"state": "CONDITION_RECONCILING"}])
+def test_promote_goes_back_when_the_service_does_not_settle_after_the_switch(monkeypatch, condition) -> None:
+    run = staged()
+    normal = run.get_service
+
+    def unsettled() -> dict[str, Any]:
+        service = normal()
+        if wire.serving(service) == {run.latest: 100}:  # 新しいリビジョンへ移した後だけ、失敗するか、落ち着かない
+            service["terminalCondition"] = condition
+            service["reconciling"] = condition["state"] == "CONDITION_RECONCILING"
+        return service
+
+    monkeypatch.setattr(run, "get_service", unsettled)
+    assert wire.promote(run, CFG, Health(), no_sleep, Clock()) == 4
+    assert serving(run) == {"docunavi-00003-b9t": 100}
+    assert wire.tagged(run.get_service(), "r2new")[0] == run.latest
+
+
 def test_rollback_returns_production_to_the_tagged_previous_revision() -> None:
     run = staged()
     assert wire.promote(run, CFG, Health(), no_sleep, Clock()) == 0
