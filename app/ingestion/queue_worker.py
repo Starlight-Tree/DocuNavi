@@ -34,6 +34,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.ingestion.commands import call_embed as _call_embed
+from app.ingestion.commands import call_ingest as _call_ingest
+from app.ingestion.commands import call_suggest as _call_suggest
 from app.ingestion.embedding import DEFAULT_MAX_CALLS, DEFAULT_MAX_CHUNKS
 from app.ingestion.service import COLLECTION_PATTERN
 from app.ingestion.suggest import after_ingest
@@ -367,24 +370,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-chunks", type=int, default=DEFAULT_MAX_CHUNKS, help="埋め込みの対象の上限")
     parser.add_argument("--max-calls", type=int, default=DEFAULT_MAX_CALLS, help="埋め込みの API への送信回数の上限")
     return parser
-
-
-def _call_ingest(argv: Sequence[str]) -> int:
-    from app.ingestion.__main__ import main
-
-    return main(argv)
-
-
-def _call_embed(argv: Sequence[str]) -> int:
-    from app.ingestion.embed import main
-
-    return main(argv)
-
-
-def _call_suggest(argv: Sequence[str]) -> int:
-    from app.ingestion.suggest import main
-
-    return main(argv)
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:

@@ -24,6 +24,9 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 
+from app.ingestion.commands import call_embed as _call_embed
+from app.ingestion.commands import call_ingest as _call_ingest
+from app.ingestion.commands import call_suggest as _call_suggest
 from app.ingestion.embedding import DEFAULT_MAX_CALLS, DEFAULT_MAX_CHUNKS
 from app.ingestion.service import COLLECTION_PATTERN
 from app.ingestion.suggest import after_ingest
@@ -93,24 +96,6 @@ def run_sync(
             file=sys.stderr,
         )
     return 0
-
-
-def _call_ingest(argv: Sequence[str]) -> int:
-    from app.ingestion.__main__ import main
-
-    return main(argv)
-
-
-def _call_embed(argv: Sequence[str]) -> int:
-    from app.ingestion.embed import main
-
-    return main(argv)
-
-
-def _call_suggest(argv: Sequence[str]) -> int:
-    from app.ingestion.suggest import main
-
-    return main(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
