@@ -142,9 +142,10 @@ class GeminiSuggester:
 
 def usable(questions: Sequence[str]) -> list[str]:
     """保存してよい質問（`clean_questions` と同じ検査。URL を含むものは落とす）。"""
-    kept = clean_questions([q for q in questions if "http" not in q.lower() and "@" not in q])
-    # 文末が疑問の記号でないときは「？」を足す（モデルが付け忘れることがある）
-    return [q if q.endswith(("？", "?", "。")) else f"{q}？" for q in (kept or ())]
+    kept = [q.strip() for q in questions if q.strip() and "http" not in q.lower() and "@" not in q]
+    # 文末が疑問の記号でないときは「？」を足す（モデルが付け忘れることがある）。長さの検査は、足した後の形で行う
+    # （先に検査すると、上限ちょうどの質問が上限を超えて保存され、読むときに捨てられる）
+    return list(clean_questions([q if q.endswith(("？", "?", "。")) else f"{q}？" for q in kept]) or ())
 
 
 def _failure_of(value: Any, content_hash: str) -> tuple[int, float] | None:
