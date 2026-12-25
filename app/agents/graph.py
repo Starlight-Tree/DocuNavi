@@ -120,6 +120,10 @@ PHASE_SEARCHING = "searching"  # 資料を検索している（ツールの実�
 PHASE_GENERATING = "generating"  # 検索の結果を受けて、回答を LLM が作っている（2 回目の LLM 呼び出し）
 
 
+# ログに出す、フォールバックのモデルの呼び名（モデル名が分からないとき）
+DEFAULT_FALLBACK_NAME = "フォールバックのモデル"
+
+
 class FollowupContext(NamedTuple):
     """追質問が頼っている前の話題（検索語の補完と、前の根拠の持ち越しの材料）。"""
 
@@ -189,7 +193,7 @@ def _open_stream(
     messages: list[BaseMessage],
     hedge: HedgePolicy | None,
     fallback_llm: Any = None,
-    fallback_name: str = "フォールバックのモデル",
+    fallback_name: str = DEFAULT_FALLBACK_NAME,
     trace: FallbackTrace | None = None,
 ) -> Any:
     """LLM のチャンクのストリーム。ヘッジありなら、最初のチャンクが届いた試行を採る。
@@ -214,7 +218,7 @@ async def _stream_reply(
     messages: list[BaseMessage],
     hedge: HedgePolicy | None,
     fallback_llm: Any = None,
-    fallback_name: str = "フォールバックのモデル",
+    fallback_name: str = DEFAULT_FALLBACK_NAME,
     prefer_fallback: bool = False,
     breaker: PrimaryBreaker | None = None,
     on_fallback: Callable[[], None] | None = None,
@@ -283,6 +287,95 @@ async def _stream_reply(
     return message_chunk_to_message(full)
 
 
+class _ModelSetup(NamedTuple):
+    """グラフが使う LLM と、遅い・失敗したときの切り替えの方針。意味は `build_graph` の引数と同じ。"""
+
+    llm: BaseChatModel
+    # 追質問の検索語の補完に使う LLM。回答の生成だけを切り替えるときも、補完は Gemini のまま
+    rewrite_llm: BaseChatModel
+    hedge: HedgePolicy | None
+    fallback_llm: BaseChatModel | None
+    fallback_name: str
+    fallback_breaker: PrimaryBreaker | None
+    paid_llm: BaseChatModel | None
+    key_switch: KeySwitch | None
+    retrieval: str | None
+
+
+def _paid_from_env(key_switch: KeySwitch | None) -> tuple[BaseChatModel | None, KeySwitch | None]:
+    """GEMINI_API_KEY_PAID があれば、有料キーの LLM と、切り替えの保持を作る。"""
+    paid_llm = create_paid_llm()
+    if paid_llm is not None:
+        hold = key_switch_hold_seconds()
+        key_switch = key_switch or KeySwitch(hold, name="Gemini")
+        logger.info(
+            "LLM の有料キー: 無料キーが 429 で尽きたときだけ使う（切り替えたあとの %g 秒は、最初から有料キーを使う）",
+            hold,
+        )
+    return paid_llm, key_switch
+
+
+def _fallback_from_env(
+    breaker: PrimaryBreaker | None,
+) -> tuple[BaseChatModel | None, str, PrimaryBreaker | None]:
+    """GEMINI_FALLBACK_MODEL があれば、フォールバックの LLM・ログに出す名前・主モデルを飛ばす状態を作る。"""
+    fallback_llm = create_fallback_llm()
+    if fallback_llm is None:
+        return None, DEFAULT_FALLBACK_NAME, breaker
+    model = llm_fallback_model()
+    hold = llm_fallback_hold_seconds()
+    if breaker is None and hold > 0:
+        breaker = PrimaryBreaker(hold, name="Gemini")
+    logger.info(
+        "LLM のフォールバック: %s（主モデルの一時的な失敗が続いたときだけ使う。切り替えたあとの %g 秒は、"
+        "次の質問でも主モデルを飛ばす）",
+        model,
+        hold,
+    )
+    return fallback_llm, f"フォールバックのモデル（{model}）", breaker
+
+
+def _setup_from_env(
+    *,
+    hedge: HedgePolicy | None,
+    fallback_llm: BaseChatModel | None,
+    fallback_breaker: PrimaryBreaker | None,
+    paid_llm: BaseChatModel | None,
+    key_switch: KeySwitch | None,
+    retrieval: str | None,
+) -> _ModelSetup:
+    """llm を渡さないとき（本番）の構成を、環境変数から決める。渡された値（None 以外）は、そのまま使う。モックなら、環境変数の方針は適用しない。"""
+    llm = create_llm()
+    rewrite_llm = create_rewrite_llm(llm)
+    fallback_name = DEFAULT_FALLBACK_NAME
+    if not isinstance(llm, MockChatModel):
+        # 回答だけ Workers AI にするときは、ヘッジ・有料キー・フォールバックを使わない（Gemini へ自動では切り替えない）
+        workers_ai = answer_backend() == ANSWER_WORKERS_AI
+        if workers_ai:
+            llm = create_workers_ai_llm(timeout=llm_attempt_timeout_seconds())
+            hedge = None
+            logger.info("回答の生成: Cloudflare Workers AI（試験用。Gemini へは自動で切り替えない）")
+        if retrieval is None:
+            retrieval = retrieval_mode()
+        if hedge is None and not workers_ai:
+            hedge = llm_hedge_policy()
+        if paid_llm is None and not workers_ai:
+            paid_llm, key_switch = _paid_from_env(key_switch)
+        if fallback_llm is None and not workers_ai:
+            fallback_llm, fallback_name, fallback_breaker = _fallback_from_env(fallback_breaker)
+    return _ModelSetup(
+        llm=llm,
+        rewrite_llm=rewrite_llm,
+        hedge=hedge,
+        fallback_llm=fallback_llm,
+        fallback_name=fallback_name,
+        fallback_breaker=fallback_breaker,
+        paid_llm=paid_llm,
+        key_switch=key_switch,
+        retrieval=retrieval,
+    )
+
+
 def build_graph(
     llm: BaseChatModel | None = None,
     hedge: HedgePolicy | None = None,
@@ -316,45 +409,28 @@ def build_graph(
     checkpointer は会話履歴（thread_id ごとの状態）の保存先。渡さなければプロセス内メモリ（MemorySaver）で、
     再起動で消え、複数のワーカー・インスタンス間では共有されない。
     """
-    fallback_name = "フォールバックのモデル"
-    rewrite_llm = llm  # 追質問の検索語の補完に使う LLM。回答の生成だけを切り替えるときも、補完は Gemini のまま
     if llm is None:
-        llm = create_llm()
-        rewrite_llm = create_rewrite_llm(llm)
-        if not isinstance(llm, MockChatModel):
-            # 回答だけ Workers AI にするときは、ヘッジ・有料キー・フォールバックを使わない（Gemini へ自動では切り替えない）
-            workers_ai = answer_backend() == ANSWER_WORKERS_AI
-            if workers_ai:
-                llm = create_workers_ai_llm(timeout=llm_attempt_timeout_seconds())
-                hedge = None
-                logger.info("回答の生成: Cloudflare Workers AI（試験用。Gemini へは自動で切り替えない）")
-            if retrieval is None:
-                retrieval = retrieval_mode()
-            if hedge is None and not workers_ai:
-                hedge = llm_hedge_policy()
-            if paid_llm is None and not workers_ai:
-                paid_llm = create_paid_llm()
-                if paid_llm is not None:
-                    hold = key_switch_hold_seconds()
-                    key_switch = key_switch or KeySwitch(hold, name="Gemini")
-                    logger.info(
-                        "LLM の有料キー: 無料キーが 429 で尽きたときだけ使う（切り替えたあとの %g 秒は、最初から有料キーを使う）",
-                        hold,
-                    )
-            if fallback_llm is None and not workers_ai:
-                fallback_llm = create_fallback_llm()
-                if fallback_llm is not None:
-                    model = llm_fallback_model()
-                    fallback_name = f"フォールバックのモデル（{model}）"
-                    hold = llm_fallback_hold_seconds()
-                    if fallback_breaker is None and hold > 0:
-                        fallback_breaker = PrimaryBreaker(hold, name="Gemini")
-                    logger.info(
-                        "LLM のフォールバック: %s（主モデルの一時的な失敗が続いたときだけ使う。切り替えたあとの %g 秒は、"
-                        "次の質問でも主モデルを飛ばす）",
-                        model,
-                        hold,
-                    )
+        setup = _setup_from_env(
+            hedge=hedge,
+            fallback_llm=fallback_llm,
+            fallback_breaker=fallback_breaker,
+            paid_llm=paid_llm,
+            key_switch=key_switch,
+            retrieval=retrieval,
+        )
+    else:
+        setup = _ModelSetup(
+            llm=llm,
+            rewrite_llm=llm,
+            hedge=hedge,
+            fallback_llm=fallback_llm,
+            fallback_name=DEFAULT_FALLBACK_NAME,
+            fallback_breaker=fallback_breaker,
+            paid_llm=paid_llm,
+            key_switch=key_switch,
+            retrieval=retrieval,
+        )
+    llm, rewrite_llm, hedge, fallback_llm, fallback_name, fallback_breaker, paid_llm, key_switch, retrieval = setup
     direct = retrieval == RETRIEVAL_DIRECT
     system_prompt = DIRECT_SYSTEM_PROMPT if direct else SYSTEM_PROMPT
     if direct:
