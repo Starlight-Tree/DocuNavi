@@ -33,7 +33,7 @@
 | 画面 | `frontend/src/lib/sources.test.ts`、`frontend/src/DocumentPanel.test.tsx` | 「p.i」「p.A-1」「表紙」の表記、ラベル無しは通し番号、不正な値は無視 |
 | 関係図 | `tests/test_graph_api.py` | 表紙・目次の付いた入寮規程の PDF（実物）から、関係図が従来どおり作れる。表紙・目次を読み飛ばす処理（`_without_front_matter`）の**専用のテストは無い** |
 
-- 本物の Postgres（`PG_TEST_URL`）のテストは、`db/migrations/` の全ファイルを番号順に適用した使い捨ての DB で動きます（`0002` を含む）。この開発コンテナには Postgres が無く、**ローカルでは動かしていません**。CI では動いて成功しました（2026-11-15）。
+- 本物の Postgres（`PG_TEST_URL`）のテストは、`db/migrations/` の全ファイルを番号順に適用した使い捨ての DB で動きます（`0002` を含む）。`PG_TEST_URL` が無ければ飛ばします（`scripts/verify.sh` でも）。CI では、使い捨ての Postgres で動かします（2026-11-15 に成功を確認）。ローカルで動かすときは、pgvector 入りの Postgres の接続文字列を渡します（例は `tests/test_history_pg_backend.py` の冒頭。ローカルで Postgres 込みで通した記録は [ux-research.md](ux-research.md)）。
 - **確かめていないこと:** 表紙・目次の PDF の見た目（描画器が無い）、画面の実ブラウザーでの表示、本番の DB へのマイグレーション。
 
 RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）で回帰テストしています。2-gram 照合では拾えない言い換え（「気温差」→「温度差」など）は既知の取りこぼしです。
@@ -42,10 +42,12 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 
 `.github/workflows/ci.yml` は、`main` へのプッシュと PR で次を行います。デプロイは含みません。
 
-- バックエンドのテスト（Python 3.14）
+- バックエンドの整形と lint（ruff）、テスト（Python 3.14。使い捨ての Postgres つき）
 - フロントエンドの単体テスト・型検査・ビルド
-- Go のテスト、認証 Worker の型検査、ワークフローの静的検査
-- Docker イメージのビルドと起動確認（`/health`・画面・`/chat`）
+- 認証 Worker の型検査とテスト
+- Go（中継・疑似の上流・読み取り API）の `go vet` と `go test -race`
+- ワークフローの静的検査（actionlint・zizmor）
+- Docker イメージのビルドと起動確認（`/health`・`/chat`）
 - コミット件名の検査
 
 **`docker compose up` は CI では確かめていません**（CI は `docker build` したイメージを `docker run` するだけ）。
@@ -62,10 +64,10 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 | 画面・ログインなし（3100） | `npm run build:e2e` で作る `frontend/.next-e2e` |
 | 画面・ログインあり（3101） | `npm run build:e2e:auth` で作る `frontend/.next-e2e-auth`。認証サーバーの URL は `https://auth.e2e.invalid` |
 
-シナリオは 4 つ（チャット 1、認証 3）で、CI には入れていません。
+シナリオは 17 件（チャット 13、認証 4。2026-12-26 にコードで数えた）で、CI には入れていません。
 
-- チャット（`frontend/e2e/chat.e2e.ts`）: 質問を送ると、回答と出典が画面に出る。
-- 認証（`frontend/e2e/auth.e2e.ts`）: ① ログインして戻ると画面の状態が URL に戻る ② チャットが 401 を返すとトークンを 1 回だけ更新して送り直す ③ 更新できないとログイン画面に戻り、繰り返さない。
+- チャット（`frontend/e2e/chat.e2e.ts`）: 質問を送ると、回答と出典が画面に出る。ほかに、質問の対象と資料の選択、旧 URL（`?collection=`）、左のメニューとサイドバー、出典から開く右のパネル。
+- 認証（`frontend/e2e/auth.e2e.ts`）: ① ログインして戻ると画面の状態が URL に戻る ② チャットが 401 を返すとトークンを 1 回だけ更新して送り直す ③ 更新できないとログイン画面に戻り、繰り返さない ④ ログインすると会話の履歴がサイドバーに出る（0 件と取得の失敗は別の表示で、再読み込みで取り直せる）。
 
 仕組みと注意:
 
@@ -90,13 +92,13 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 
 **1 回の実行の予算**（`tests/real_api_budget.py`）:
 
-| 上限 | 値 | 下げる環境変数 |
-|---|---|---|
-| 外部 API 呼び出しの総数 | 20 回 | `REAL_API_MAX_CALLS` |
-| 質問 | 10 件 | `REAL_API_MAX_QUESTIONS` |
-| 実行全体 | 300 秒 | `REAL_API_MAX_SECONDS` |
+| 上限 | 既定 | 天井 | 環境変数 |
+|---|---|---|---|
+| 外部 API 呼び出しの総数 | 20 回 | 20 回 | `REAL_API_MAX_CALLS` |
+| 質問 | 10 件 | 10 件 | `REAL_API_MAX_QUESTIONS` |
+| 実行全体 | 300 秒 | 600 秒 | `REAL_API_MAX_SECONDS` |
 
-- 呼び出しの数には、再試行・ヘッジの追加を含み、偽の 503 は含みません。上限に達したら、送信の前に止めて結果を報告します。環境変数で下げられますが、天井は超えられません。
+- 呼び出しの数には、再試行・ヘッジの追加を含み、偽の 503 は含みません。上限に達したら、送信の前に止めて結果を報告します。環境変数で変えられますが、天井は超えられません。
 - `LLM_MAX_ATTEMPTS=2`、1 試行 30 秒、全体 60 秒に固定します。概算費用は約 $0.11 以下（トークン数は未測定）。
 
 **実行のしかた（承認制）:** 目的を `REAL_API_PURPOSE` に書かないと起動しません。`REAL_API_PURPOSE='…' bash scripts/dev-local.sh with-key -- npm run test:e2e:real-api`（`frontend/` で）。`ack-gemini` の承認が無いとキーを渡しません。質問文・回数・費用を示して承認を得てから実行します。
@@ -109,9 +111,18 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 
 ## 本番の /chat の自動テスト（テスト専用ユーザー）
 
-**まとめて実行するなら、ホストで `./scripts/prod_check.sh --chat | --stream | --screen`**（2026-11-17 に追加。テスト用ログインの有効化、利用資格の一時付与、確認、撤去、ログインの削除までを 1 コマンドで行い、後始末は失敗・中断でも行う。`--screen` は本番の画面を Playwright で開き、時刻・太字・色・吹き出しを見てスクリーンショットを残す）。`PREVIEW_DRY_RUN=1` で書き込みを実行せず確認できる。**実機の通しの実行は `--stream` だけ確認済み**（2026-11-17。200・出典 2 件・引用は原文どおり、資格とログインの撤去まで確認）。`--chat`・`--screen` は、同じ手順を手で実行して確認済みだが、スクリプトでの通しは未確認。以下は、その中身。
+**まとめて実行するなら、ホストで `./scripts/prod_check.sh --chat | --stream | --screen`**（`PREVIEW_DRY_RUN=1` で書き込みを実行せず確認できる）。
+テスト用ログインの有効化、利用資格の一時付与、確認、撤去、ログインの削除までを 1 コマンドで行い、後始末は失敗・中断でも行う（2026-11-17 に追加）。
 
-本番は `AUTH_MODE=required` で、`/chat` は Better Auth の JWT が要ります（Google ログインだけでは自動で叩けない）。そこで Worker `docunavi-api`（[workers/api/src/index.ts](../workers/api/src/index.ts)）に、**テスト専用のメール + パスワード認証**を、既定で無効のまま足してあります。
+| モード | 確かめること | スクリプトでの通しの実行 |
+|---|---|---|
+| `--chat` | `/chat` が、資格なしで 403、付けて 200 | 未確認（同じ手順を手で実行して確認済み） |
+| `--stream` | `/chat/stream` の応答と、出典・引用 | **確認済み**（2026-11-17。200・出典 2 件・引用は原文どおり、資格とログインの撤去まで確認） |
+| `--screen` | 本番の画面を Playwright で開き、時刻・太字・色・吹き出しを見てスクリーンショットを残す | 未確認（同じ手順を手で実行して確認済み） |
+
+以下は、その中身。
+
+本番は `AUTH_MODE=required` で、`/chat` は Better Auth の JWT が要ります（Google ログインだけでは自動で叩けない）。そこで Worker `docunavi-api`（[workers/api/src/auth.ts](../workers/api/src/auth.ts)）に、**テスト専用のメール + パスワード認証**を、既定で無効のまま足してあります。
 
 | 項目 | 内容 |
 |---|---|
@@ -121,7 +132,7 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 | JWT | `GET /api/auth/token`（ES256、15 分、`aud=docunavi`）を、Cloud Run の `/chat` に `Authorization: Bearer` で送る |
 | スクリプト | [scripts/prod_smoke_chat.py](../scripts/prod_smoke_chat.py)。既定はログインして JWT を取るだけ。`--send` で `/chat` を 1 回だけ叩く（本番の LLM・埋め込みを使う。課金）。`--create` は初回だけ |
 
-**運用（決定 2026-11-09。スクリプトの内容は 2026-11-18 に読んで確認）:** テストユーザーは DB に**残し**、本番 Worker の `TEST_LOGIN_TOKEN` は**使うときだけ**入れて、終わったら**削除**します（平時は無効）。認証情報の原本は Infisical（`INFISICAL_PROJECT_ID_DEV` のプロジェクト、環境 `dev`）の `TEST_LOGIN_EMAIL` `TEST_LOGIN_PASSWORD` `TEST_LOGIN_TOKEN` です。JWT は保存せず、毎回サインインして取ります。
+**運用（決定 2026-11-09、2026-12-26 に利用者が確定。スクリプトの内容は 2026-11-18 に読んで確認）:** テストユーザーは DB に**残し**、本番 Worker の `TEST_LOGIN_TOKEN` は**使うときだけ**入れて、終わったら**削除**します（平時は無効）。認証情報の原本は Infisical（`INFISICAL_PROJECT_ID_DEV` のプロジェクト、環境 `dev`）の `TEST_LOGIN_EMAIL` `TEST_LOGIN_PASSWORD` `TEST_LOGIN_TOKEN` です。JWT は保存せず、毎回サインインして取ります。
 有効にして無効に戻す経路は 2 つで、どちらもホストの利用者が実行します（Worker の Secret は本番への書き込みなので、エージェントは実行しない）。
 
 | 経路 | 有効にする | 無効に戻す |
@@ -129,7 +140,7 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 | `./scripts/prod_check.sh`（`--chat` `--stream` `--screen` `--browse`） | `TEST_LOGIN_EMAIL` と `TEST_LOGIN_TOKEN` の両方を `wrangler secret put` | 終了時に**必ず**、両方を `secret delete` し、`secret list` に `TEST_LOGIN` が残っていないことを確かめる（最大 3 回。残れば警告）。**実行前から有効だった場合も、終わると無効になる** |
 | `bash workers/api/test-login.sh on` / `off`（手で実行） | `on`: 同じ 2 つを入れる | `off`: `TEST_LOGIN_TOKEN` だけを削除する（`TEST_LOGIN_EMAIL` は残るが、トークンが無ければ無効） |
 
-**本番 Worker にいま設定されているかは、この文書では確認していません**（ホストで `bash workers/api/test-login.sh status` を実行すると、Secret の名前だけが見える）。「検証の間は有効のまま維持する」という扱いは、この運用（使うときだけ入れて削除。`prod_check.sh` は毎回削除する）とは別で、この文書の決定ではありません。維持するかどうかは、利用者に確認が要ります（[roadmap.md](roadmap.md) の記述との食い違いは、2026-11-18 に open question とした）。
+**本番 Worker にいま設定されているかは、2026-12-26 の時点で未確認です**（ホストで `bash workers/api/test-login.sh status` を実行すると、Secret の名前だけが見える）。
 
 手順（`test-login.sh` を使う場合。運用者がホストのターミナルで）:
 
@@ -138,7 +149,20 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 3. **終わったら無効にする:** `bash workers/api/test-login.sh off`（`TEST_LOGIN_TOKEN` を削除。入口は 400 に戻る）。`status` で Secret の名前を確かめられます。`prod_check.sh` を使った場合は、スクリプトが無効に戻します（上の表）。
 4. テストユーザーを消すとき（復元できない）: 本番 DB の `user` `account` `session` の該当行を SQL で削除します。
 
-**利用資格（`MEMBERSHIP_MODE=enforce`）の自動確認:** 開発コンテナで `bash scripts/prod_membership_check.sh`（`--deny-only` なら、①だけで課金なし）。テストユーザーで、①資格なしは `/chat` が 403 → ②一時的に `member add` → ③65 秒待って 200 → ④必ず `member remove`、を行う（途中で失敗しても外す）。待つのは、各インスタンスが判定を `ACCESS_CACHE_TTL_SECONDS`（既定 60 秒）控え、「資格なし」の控えは付与で消えないため。③は本番の LLM を 1 回呼ぶ（課金）。前提は上の `TEST_LOGIN_TOKEN` が有効なこと（`prod_check.sh --chat` は、有効化から後始末までを自分で行う）。**確かめていない:** 実際の Google ログインの経路。大きな変更のあとだけ、本人が画面でチャットを 1 回送って確かめる（決定 2026-11-16。パスワードの一般公開や保存済みセッションは足さない）。本番で合格を確認した（2026-11-16）。
+**利用資格（`MEMBERSHIP_MODE=enforce`）の自動確認:** 開発コンテナで `bash scripts/prod_membership_check.sh`（`--deny-only` なら、手順 1 だけで課金なし）。テストユーザーで、次を行います。
+
+1. 資格なしは `/chat` が 403
+2. 一時的に `member add`
+3. 65 秒待って 200
+4. 必ず `member remove`（途中で失敗しても外す）
+
+- **待つ理由:** 各インスタンスが判定を `ACCESS_CACHE_TTL_SECONDS`（既定 60 秒）控え、「資格なし」の控えは付与で消えないため。
+- **課金:** 手順 3 は本番の LLM を 1 回呼ぶ。
+- **前提:** 上の `TEST_LOGIN_TOKEN` が有効なこと（`prod_check.sh --chat` は、有効化から後始末までを自分で行う）。
+- **結果:** 本番で合格を確認した（2026-11-16）。
+- **確かめていない:** 実際の Google ログインの経路。大きな変更のあとだけ、本人が画面でチャットを 1 回送って確かめる（決定 2026-11-16。パスワードの一般公開や保存済みセッションは足さない）。
+
+テスト用ログインの限界と検証:
 
 - **限界:** Workers のレート制限はメモリ上で、インスタンス間では効きません。総当たりへの備えは、長いパスワードと、テストの間だけ有効にすることに頼っています。
 - **検証の状況:** ローカル（2026-11-08）で、無効時は 400、有効時はトークン無し・違うトークン・別のメールが 403、正しい組み合わせで登録・ログイン・JWT 取得、その JWT をアプリ（`AUTH_MODE=required`）が受理することを確認しました。**本番でも確認しました（2026-11-09）:** 登録・ログイン・JWT 発行・`/chat` 200。

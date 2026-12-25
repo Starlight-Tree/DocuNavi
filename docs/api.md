@@ -27,6 +27,31 @@
 | `target` | 省略可。質問の対象（`documents.target` の識別名。`[a-z0-9][a-z0-9-]*` で 1〜40 文字）。空文字・大文字・`collection` との同時指定は 422。下の「質問の対象」を参照 |
 | `document_ids` | 省略可。このターンの回答に使う資料（`documents.id` の整数の配列。1 件以上 500 件以下、重複は除く）。空の配列・0 以下や整数でない値・`target` / `collection` との同時指定は 422。下の「資料の選択」を参照 |
 
+`AUTH_MODE=required` のときは `Authorization: Bearer <アクセストークン>` が必要です（`/chat/stream` も同じ。[configuration.md](configuration.md) の「ログイン（認証）」）。
+トークンが無い・不正・期限切れなら `401`（`{"detail": "ログインが必要です。ログインし直してください。"}`、`WWW-Authenticate: Bearer`）、
+認証サービス（JWKS）に届かず検証できないときは `503`（固定メッセージ）です。`/health` は認証なしです。
+
+### 応答
+
+```json
+{
+  "reply": "…",
+  "thread_id": "…",
+  "context": "[1] ザーハード1.pdf\n…",
+  "mode": "mock",
+  "collection": null,
+  "target": null,
+  "hit_count": 2
+}
+```
+
+`collection` はこの会話の検索対象（`null` は「すべて」）、`hit_count` は今回のターンの検索で（類似度のしきい値を超えて）拾ったチャンクの数です。
+検索しなかったターン（モックモード・入力ガードの拒否・検索が要らない質問）は `null` で、検索して 0 件だった `0` とは別です。画面は「「<対象の表示名>」の中には、該当する資料がありませんでした。」を、
+対象（`target`）か旧 `collection` の指定があって `hit_count` が `0` のときだけ、最新の回答に出します（`frontend/src/components/MessageList.tsx`。検索の失敗は `hit_count` ではなく、下のエラーで伝わります）。
+
+`context` は今回のターンで検索された設定資料（検索しなかった・該当なしの場合は空）です。`mode` が `mock` のとき（`GEMINI_API_KEY` 未設定）は、
+資料を検索せず、`reply` は固定の返答で、`context` は空です。
+
 ### 検索対象（`collection`）
 
 - **省略:** 新しい会話は「すべて」の資料を探す（従来と同じ）。続きの会話は、その会話の検索対象のまま。
@@ -39,37 +64,20 @@
 - **識別名の検証:** 形（上の条件）が合わなければ 422。登録の有無は見ない（資料の無いグループは、エラーではなく 0 件になる）。
 - **LLM は変えられない:** 検索対象は、LLM が渡すツールの引数ではなく、会話の状態から検索へ渡す（LLM に見えるツールの引数は `query` だけ）。
 
-`AUTH_MODE=required` のときは `Authorization: Bearer <アクセストークン>` が必要です（`/chat/stream` も同じ。[configuration.md](configuration.md) の「ログイン（認証）」）。
-トークンが無い・不正・期限切れなら `401`（`{"detail": "ログインが必要です。ログインし直してください。"}`、`WWW-Authenticate: Bearer`）、
-認証サービス（JWKS）に届かず検証できないときは `503`（固定メッセージ）です。`/health` は認証なしです。
-
-レスポンス:
-
-```json
-{
-  "reply": "…",
-  "thread_id": "…",
-  "context": "[1] ザーハード1.pdf\n…",
-  "mode": "mock",
-  "collection": null,
-  "hit_count": 2
-}
-```
-
 ### 質問の対象（`target`）と、`collection` との関係
 
 資料の「対象」（`documents.target`。例: `zahard`・`minato-coffee`・`school`・`lune`）で、質問の範囲を絞る。検索は **権限の範囲 ∩ 対象**（対象を選んでも権限は広がらない）。
-一覧は `GET /targets`。会話ごとに固定で、会話の状態（チェックポイント）に残る。固定するのは**対象の識別子だけ**で、資料の集合ではない（続きの質問は、そのときの分類で探す）。
+一覧は `GET /targets`。会話ごとに、最初の発言で固定し、会話の状態（チェックポイント）に残る。固定するのは**対象の識別子だけ**で、資料の集合ではない（続きの質問は、そのときの分類で探す）。
 
 | 送る値 | 新しい会話 | 続きの会話 |
 |---|---|---|
-| どちらも省略 | 絞らない | 保存された範囲を復元する（`collection` も `target` も） |
+| どちらも省略 | 絞らない | 保存された範囲を復元する（`collection` も `target` も。広がらない） |
 | `target` だけ | その対象で固定。見えない・存在しない・資料のない対象は 403 | 保存と同じなら通す。違えば 409（保存が「絞らない」・旧 `collection` の会話も 409） |
 | `collection` だけ | 旧方式で固定 | 保存と同じなら通す。違えば 409（保存が `target` の会話も 409） |
-| 両方 | 422 | 422 |
+| 両方 | 422 | 422（黙って片方を捨てない） |
 
-`target` の保存された会話で `collection` を送る、またはその逆は、変換せず 409。旧 `collection` の会話は、`target` を足されても範囲を変えない。
-続きの会話の対象が空になった（資料が別の対象へ移った）ときは 200 で、検索は 0 件（`hit_count: 0`）。応答の `target` は、この会話の対象（`null` は絞らない）。
+`target` の保存された会話で `collection` を送る、またはその逆は、変換せず 409。旧 `collection` の会話は、`target` を足されても範囲を変えない（省略すれば、旧 `collection` のまま探す。全資料には広がらない）。
+続きの会話の対象は、確かめ直さない。対象が空になった（資料が別の対象へ移った）ときは 200 で、検索は 0 件（`hit_count: 0`）。応答の `target` は、この会話の対象（`null` は絞らない）。
 詳細・分類の変更・ロールバックは [configuration.md](configuration.md) の「対象と資料種別」。
 
 ### 資料の選択（`document_ids`）
@@ -81,12 +89,7 @@
 - 空の配列は 422（「選ばない」を「全部」と読み替えない）。画面も、0 件のときは送らない。
 - 応答の `target` / `collection` は、会話に固定されたもののまま（選択は反映されない）。
 
-`collection` はこの会話の検索対象（`null` は「すべて」）、`hit_count` は今回のターンの検索で（類似度のしきい値を超えて）拾ったチャンクの数です。
-検索しなかったターン（モックモード・入力ガードの拒否・検索が要らない質問）は `null` で、検索して 0 件だった `0` とは別です。画面は「「<対象の表示名>」の中には、該当する資料がありませんでした。」を、
-対象（`target`）か旧 `collection` の指定があって `hit_count` が `0` のときだけ、最新の回答に出します（`frontend/src/components/MessageList.tsx`。検索の失敗は `hit_count` ではなく、下のエラーで伝わります）。
-
-`context` は今回のターンで検索された設定資料（検索しなかった・該当なしの場合は空）です。`mode` が `mock` のとき（`GEMINI_API_KEY` 未設定）は、
-資料を検索せず、`reply` は固定の返答で、`context` は空です。
+### エラー
 
 エラー（`detail` は固定の日本語メッセージで、例外の内容は含まれません。詳細はサーバーログのみ）:
 
@@ -220,20 +223,9 @@ data: [DONE]
 ## 資料グループのアクセス制御（`ACCESS_MODE`）
 
 利用者のロールごとに、見える資料グループを制限できます（ロードマップ ⑧。仕様と運用は [configuration.md](configuration.md) の「資料グループのアクセス制御」）。
-既定の `ACCESS_MODE=off` は制限なしで、このページの他の記述のとおりです。`enforce` のときの違いは次のとおりです（`shadow` は制限せず、件数だけをログに出す）。
+既定の `ACCESS_MODE=off` は制限なしで、このページの他の記述のとおりです。`enforce` のときの経路ごとの違いは、[configuration.md](configuration.md) の「経路ごとの挙動（`enforce`）」の表にあります（`shadow` は制限せず、件数だけをログに出す）。
 
-| 経路 | `enforce` での挙動 |
-|---|---|
-| `GET /documents` | 見えるグループの資料だけ |
-| `GET /documents/{id}/chunks`・`/file`・`/graph`・`/impact`・`/hero` | 見えない資料は、存在しない資料と同じ 404（文も同じ） |
-| `GET /collections` | 見えるグループだけ |
-| `POST /chat`・`/chat/stream` | 見えない `collection` は 403。検索・回答・出典は見えるグループの範囲だけ |
-| `GET /threads/{id}/messages` | 会話は表示する。見えないグループの検索結果に基づく回答は、固定文（`この回答は、現在利用できない資料に基づいているため表示できません。`）に置き換える。保存された検索対象が見えなければ `collection` は null |
-| 上の資料・チャットの経路すべて | 見えるグループが 0 件なら 403（`利用できる資料がありません。`）。権限を引けなければ 503（固定文） |
-
-エラーの文はすべて固定で、見えないグループの名前を載せません。
-
-利用資格（`MEMBERSHIP_MODE`。資料の権限とは独立）は、上の経路に加えて `GET /threads`・`DELETE /threads/{id}` も確かめます。`/health` だけが公開です。仕様は [configuration.md](configuration.md) の「利用資格（アプリを使ってよい人）」。
+利用資格（`MEMBERSHIP_MODE`。資料の権限とは独立）は、その表の経路に加えて `GET /threads`・`DELETE /threads/{id}` も確かめます。`/health` だけが公開です。仕様は [configuration.md](configuration.md) の「利用資格（アプリを使ってよい人）」。
 
 ## `GET /documents`、`GET /documents/{id}/chunks`、`GET /documents/{id}/file`
 
@@ -272,8 +264,8 @@ data: [DONE]
     名前の合うファイルはあるが内容が DB と違う（または DB にハッシュが無い）ときは 409（`PDF が、DB に保存された資料と一致しません。`）。
   - 画面は、PDF を PDF.js（`pdfjs-dist`。[ADR 0014](decisions/0014-pdfjs-viewer.md)。2026-11-19 までは iframe のブラウザー内蔵表示）で見せる。認証ありの構成では、同じオリジンの中継（画面の Worker の `GET /api/documents/{id}/file?name=…`。Cookie から取った JWT を Bearer にして、この API を呼び、本文をそのまま返す。保存名は `name` を整えて `Content-Disposition` の `filename*` にする。[ADR 0013](decisions/0013-pdf-via-same-origin-relay.md)）を指す。この API の仕様は変わらず、Bearer だけを読む。認証なしの構成は、この API を直接指す。
     PC のブラウザーだけを確かめている（スマホ・iOS は未確認）。
-- **認証:** `AUTH_MODE=required` のときは `/chat` と同じ（`Authorization: Bearer`、失敗は固定メッセージの 401）。資料ごとの閲覧権限はまだ無く、
-  ログインした人は全員が全文を読めます。**`AUTH_MODE=off` は自分だけが使うローカル開発に限り、他の人が届く環境では `required` にしてください。**
+- **認証:** `AUTH_MODE=required` のときは `/chat` と同じ（`Authorization: Bearer`、失敗は固定メッセージの 401）。`ACCESS_MODE=enforce` では、見えるグループの資料だけを読めます（上の「資料グループのアクセス制御（`ACCESS_MODE`）」）。
+  `ACCESS_MODE=off`（既定）では、ログインした人（`MEMBERSHIP_MODE=enforce` なら、そのうち利用資格のある人）は全員が全文を読めます。**`AUTH_MODE=off` は自分だけが使うローカル開発に限り、他の人が届く環境では `required` にしてください。**
 - **エラー:** DB を読めないときは固定メッセージの 503（例外の内容・接続先は含まない）。`/chunks` で DB が未設定のときも 503。
 - 応答には `Cache-Control: no-store` が付きます。書き込みの API はありません（POST などは 405）。
 

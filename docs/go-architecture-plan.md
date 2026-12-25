@@ -1,6 +1,15 @@
 # Go 化計画（アプリ全体の役割分担）
 
-この文書は、`app/` と `ops/` を役割ごとに分け、**どこを Go にし、どこを Python のまま残すか**を決めるための計画です。**実装の契約ではありません。** 作成時（2026-10-25）はコードも本番も変えていませんでしたが、その後、中継（§4）だけが動きました。**現状（2026-11-20 に、コード・[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)・`ops/sse-relay/README.md`・Git の履歴を照らした。本番の状態は、それらの記録による）:** Go のコードは中継 `ops/sse-relay/` と疑似の上流 `ops/sse-fake-upstream/` だけ。中継は、同時数の上限・本文の上限・レート制限・書き込みの期限を足し、2026-11-09 に本番へ配備済み（同時数の上限は、本番では値を設定していない）。Queue の制御（B5）は Python のまま 2026-10-26 に配備済み。中継以外の Go 化（§3 の「候補」、§6 の段階 3 以降）は未着手。
+この文書は、`app/` と `ops/` を役割ごとに分け、**どこを Go にし、どこを Python のまま残すか**を決めるための計画です。**実装の契約ではありません。** 作成時（2026-10-25）はコードも本番も変えていませんでしたが、その後、中継（§4）が本番で動き、読み取り API の実装が加わりました。
+
+**現状（2026-12-26 に、コードと各文書の記録を照らした）:**
+
+- Go のコードは 3 つ: 中継 `ops/sse-relay/`、読み取り API `ops/read-api/`、疑似の上流 `ops/sse-fake-upstream/`。
+- **中継:** 同時数の上限・本文の上限・レート制限・書き込みの期限を足し、2026-11-09 に本番へ配備済み（同時数の上限は、本番では値を設定していない。[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)・`ops/sse-relay/README.md`）。いまの版は [deploy.md](deploy.md) の「本番のいま」。
+- **読み取り API:** 速度を目的に、読み取り系だけを画面から直接 Go へ移すと 2026-11-25 に決めた（[decisions/0017](decisions/0017-go-read-api-for-speed.md)）。資料の一覧・本文・PDF・画像と、会話の一覧を実装し、ローカルで検証済み。**未配備**（`ops/read-api/README.md`、2026-11-26）。
+- **Queue の制御（B5）:** Python のまま 2026-10-26 に配備済み。
+- ほかの Go 化（§3 の「候補」、§6 の段階 3 以降）は未着手。
+
 利用者の方針変更（2026-10-25）に基づきます: Go を学習用の部品に留めず、SSE・入口・Queue の制御・運用ツールを担う、中核のサービス言語の一つとして位置づける。
 一括の置き換えはしない。小さく、境界のはっきりした所から、旧実装と比べられる形で移す。
 
@@ -65,8 +74,8 @@ flowchart LR
 | Secret の参照 | `gemini-api-key` `gemini-api-key-paid` `database-url` と、ボリューム `/secrets/r2` | なし |
 | 最小台数 | 0 | 未設定（0 と思われる。未確認） |
 
-- コードの量（行数。2026-11-20 に `wc -l`）: `app/` 約 13,400 行（Python。`app/**/*.py` の合計）、`ops/sse-relay/main.go` 662 行 + テスト 1,315 行（35 件）。テストは `tests/` に pytest 多数。Go のテストは `go test` で、CI の `go` ジョブが `ops/sse-relay` と `ops/sse-fake-upstream` の `go vet` と `go test -race -count=1` を実行する（`8312874`、2026-11-01）。
-- 取り込みの Job の頻度（図には書かない）: 2026-10-26 の記録（[r2-ingest-design.md](r2-ingest-design.md)）は、`docunavi-ingest-sync` が毎時、`docunavi-ingest-queue` は Scheduler が 5 分おき。[roadmap.md](roadmap.md) の現状（2026-11-18）は、同期が週 1 回（日曜 00:00 JST）で、`docunavi-ingest-queue-every-5min` は一時停止。この文書では、どちらも確認していない。
+- コードの量（行数。2026-11-20 に `wc -l`）: `app/` 約 13,400 行（Python。`app/**/*.py` の合計）、`ops/sse-relay/main.go` 662 行 + テスト 1,315 行（35 件）。テストは `tests/` に pytest 多数。Go のテストは `go test` で、CI の `go` ジョブが `ops/sse-relay`・`ops/sse-fake-upstream`・`ops/read-api` の `go vet` と `go test -race -count=1` を実行する（`8312874`、2026-11-01。`ops/read-api` は `6605fef`、2026-11-25）。
+- 取り込みの Job の頻度（図には書かない）: 2026-10-26 の記録（[r2-ingest-design.md](r2-ingest-design.md)）は、`docunavi-ingest-sync` が毎時、`docunavi-ingest-queue` は Scheduler が 5 分おき。2026-12-26 の時点では、同期が週 1 回（日曜 00:00 JST）で、`docunavi-ingest-queue-every-5min` は一時停止（[deploy.md](deploy.md) の「本番のいま」）。
 
 ## 2. 役割ごとの分解
 
@@ -80,17 +89,23 @@ flowchart LR
 | 4 | ガードレール | `app/agents/guardrails.py` 270（ルールベース。ストリーミング用の `StreamingOutputGuard` を含む） | なし | なし | なし | 約 30 | 同上 |
 | 5 | 認証 | `app/auth.py` 299（JWKS の取得・キャッシュ、ES256/RS256 の検証、`sub` から履歴のキー） | Better Auth の JWKS | なし | なし（公開鍵） | 40 | 同上 |
 | 6 | 会話履歴・会話の一覧 | `app/history.py` 86、`app/api/threads.py` 362（LangGraph の Postgres チェックポインタ） | なし | `checkpoints` 系（LangGraph が作る表） | `database-url` | 約 60 | 同上 |
-| 7 | 履歴の保守 CLI | `app/history_admin.py` 106（SQL のみ。LangGraph を読み込まない） | なし | `checkpoints` 系 | `database-url` | 9 | Cloud Run Job `docunavi-history-cleanup`（2026-11-15 の記録では、本番の API と同じダイジェスト `docunavi@sha256:e34b160c…`。2026-11-20 の読み取りでは、Job はそのダイジェストのままで、本番のサービスは `docunavi-00091-juj`〔`docunavi@sha256:ac66b077…`〕に進んでいて、同じではない。値は [deploy.md](deploy.md) と [r2-ingest-design.md](r2-ingest-design.md) 冒頭） |
-| 8 | 資料の検索 | `app/search/` 1,086 行（うち `vector.py` 344 が、質問の埋め込み → pgvector。構成は [search-design.md](search-design.md)） | Gemini（埋め込み） | `chunks` | Gemini キー、`database-url` | 約 30 | 同上 |
-| 9 | 資料の一覧・原本 | `app/api/documents.py` 336、`app/pdf_originals.py` 187、`app/r2_store.py` 357 | R2（S3 互換。boto3） | `documents` `chunks` | `database-url`、`r2-app-read` | 約 17 + R2 約 100 | 同上 |
-| 10 | 条文の関係図（実験） | `app/api/graph.py` 192、`app/relations/` 約 430 | R2 / 原本 PDF | `documents` | 同上 | 約 40 | 同上 |
+| 7 | 履歴の保守 CLI | `app/history_admin.py` 106（SQL のみ。LangGraph を読み込まない） | なし | `checkpoints` 系 | `database-url` | 9 | Cloud Run Job `docunavi-history-cleanup` |
+| 8 | 資料の検索 | `app/search/` 1,086 行（うち `vector.py` 344 が、質問の埋め込み → pgvector。構成は [search-design.md](search-design.md)） | Gemini（埋め込み） | `chunks` | Gemini キー、`database-url` | 約 30 | Cloud Run `docunavi` |
+| 9 | 資料の一覧・原本 | `app/api/documents.py` 336、`app/pdf_originals.py` 187、`app/r2_store.py` 357 | R2（S3 互換。boto3） | `documents` `chunks` | `database-url`、`r2-app-read` | 約 17 + R2 約 100 | Cloud Run `docunavi` |
+| 10 | 条文の関係図（実験） | `app/api/graph.py` 192、`app/relations/` 約 430 | R2 / 原本 PDF | `documents` | 同上 | 約 40 | Cloud Run `docunavi` |
 | 11 | PDF の取り込み | `app/ingestion/pdf_parser.py` 301（pypdf）、`chunker.py` 439、`service.py`、`repository.py` | なし | `documents` `chunks` | `database-url` | 約 130 | Job（下の 13） |
 | 12 | 埋め込みの生成と保存 | `app/ingestion/embedding.py` 369、`embed.py` 126 | Gemini（埋め込み、課金あり） | `chunks` | Gemini キー、`database-url` | 約 30 | Job |
-| 13 | 取り込みの制御（定期の突き合わせ） | `app/ingestion/sync.py` 145（資料群を巡り、取り込み → 埋め込みの順に呼ぶ。終了コードの判断） | R2 | 11・12 経由 | `database-url` `gemini-api-key` `r2-app-read` | 19 | Cloud Run Job `docunavi-ingest-sync`（この文書の作成時の記録のイメージ `docunavi-ingest:a983807`〔出どころは未確認。下の §8 の注〕。2026-11-20 の読み取りでは、本番のサービスのリビジョン `docunavi-00091-juj` と同じダイジェスト `docunavi@sha256:ac66b077…`。[r2-ingest-design.md](r2-ingest-design.md) 冒頭） |
-| 14 | 取り込みの制御（Queue） | `app/ingestion/queue_worker.py` 432（Queue から pull、メッセージの検査、ack/retry の判断） | Cloudflare Queues の REST、R2 | 11・12 経由 | 上の 3 つ + `ingest-queue-token` | 39 関数（展開後 70 件） | **配備済み（2026-10-26）**。2026-10-26 の記録では、Cloud Run Job `docunavi-ingest-queue`（イメージ `docunavi-ingest:8a9ba33`）を Cloud Scheduler `docunavi-ingest-queue-every-5min` が 5 分おきに起動していた（[r2-ingest-design.md](r2-ingest-design.md) の「本番への切り替え」）。現在（2026-11-20 の読み取り。同文書の冒頭）は、Job のイメージは本番のサービスのリビジョン `docunavi-00091-juj` と同じダイジェスト `docunavi@sha256:ac66b077…`。この Scheduler は一時停止（同文書と roadmap.md の記録。この文書では未確認） |
+| 13 | 取り込みの制御（定期の突き合わせ） | `app/ingestion/sync.py` 145（資料群を巡り、取り込み → 埋め込みの順に呼ぶ。終了コードの判断） | R2 | 11・12 経由 | `database-url` `gemini-api-key` `r2-app-read` | 19 | Cloud Run Job `docunavi-ingest-sync` |
+| 14 | 取り込みの制御（Queue） | `app/ingestion/queue_worker.py` 432（Queue から pull、メッセージの検査、ack/retry の判断） | Cloudflare Queues の REST、R2 | 11・12 経由 | 上の 3 つ + `ingest-queue-token` | 39 関数（展開後 70 件） | Cloud Run Job `docunavi-ingest-queue`（2026-10-26 に配備。Scheduler は一時停止） |
 | 15 | 運用の Job | `ops/r2_key_issuer`（671 行）、`ops/r2_wire`（429 行）、`ops/budget_guard`（72 行） | Cloudflare / Cloud Run / Billing の API | なし | 各々 | `test_r2_key_issuer` `test_r2_wire` `test_budget_guard` | Cloud Run Job、Cloud Run functions |
 | 16 | 検索の MCP サーバー | `ops/mcp_search/main.py` 133（`app.search.vector` を使う） | Gemini | `chunks`（読み取り専用ロール） | `database-url-readonly` `gemini-api-key` | 13 | Cloud Run `docunavi-mcp`（非公開） |
 | 17 | 画面 | `frontend/`（Next.js） | API | なし | 公開用の値のみ | 単体 + E2E | Cloudflare Worker |
+
+Job のイメージの履歴（いまの値は [deploy.md](deploy.md) の「本番のいま」）:
+
+- 7（`docunavi-history-cleanup`）: 2026-11-15 の記録では、本番の API と同じダイジェスト `docunavi@sha256:e34b160c…`。2026-11-20 の読み取りでは、Job はそのダイジェストのままで、本番のサービスは `docunavi-00091-juj`（`docunavi@sha256:ac66b077…`）に進んでいて、同じではない（[deploy.md](deploy.md) の D と [r2-ingest-design.md](r2-ingest-design.md)）。
+- 13（`docunavi-ingest-sync`）: この文書の作成時の記録は `docunavi-ingest:a983807`（出どころは未確認。下の §8 の注）。2026-11-20 の読み取りでは、`docunavi-00091-juj` と同じダイジェスト `docunavi@sha256:ac66b077…`（[r2-ingest-design.md](r2-ingest-design.md)）。
+- 14（`docunavi-ingest-queue`）: 2026-10-26 の記録では、イメージ `docunavi-ingest:8a9ba33` を、Cloud Scheduler `docunavi-ingest-queue-every-5min` が 5 分おきに起動していた（[r2-ingest-design.md](r2-ingest-design.md) の「本番への切り替え」）。2026-11-20 の読み取りでは、イメージは 13 と同じダイジェスト（同文書）。
 
 境界の性質で見ると、次の 3 つが重要。
 
@@ -104,15 +119,16 @@ flowchart LR
 | 区分 | 役割 | 理由 |
 |---|---|---|
 | **Go（すでに Go。育てる）** | 1 SSE の入口 | 長時間接続・切断の伝播・接続数の制御が主題で、Go の標準ライブラリで足りている。監査と改善は §4。 |
+| **Go で実装済み・未配備**（2026-11-25 に決定。[decisions/0017](decisions/0017-go-read-api-for-speed.md)） | 9 資料の一覧・原本、6 のうち会話の一覧 | 目的は速度。画面が直接呼ぶ読み取り専用の API（`ops/read-api/`）。作成時の区分は、9 が「今は決めない」、6 が「Python のまま」だった。 |
 | **Go へ移す候補（比較してから）** | 14 Queue の制御（B5 の後）、7 履歴の保守 CLI、13 突き合わせの制御（14 とまとめて） | 境界（終了コード・SQL だけ）がはっきりしている。ただし**移す価値は未測定**で、旧実装と並べて比べる（§6）。 |
-| **Go へ移す候補（今は決めない）** | 5 認証（入口での検証）、9 資料の一覧・原本（読み取り専用 API） | 入口に置くと「中継を通らない経路」との二重化・信頼の境界の変更が生じる（§5）。先に 1 の改善と、入口の役割の決定が要る。 |
-| **Python のまま残す** | 3 回答の生成、4 ガードレール、8 検索、11 PDF 解析・チャンク化、12 埋め込み、2 `/chat` `/chat/stream` の処理、6 会話履歴・一覧、10 関係図、16 MCP | LLM・埋め込み・PDF・LangGraph のライブラリが Python に寄っている。4 はストリーミングの状態を 3 と共有する。6 は LangGraph の保存形式。 |
+| **Go へ移す候補（今は決めない）** | 5 認証（入口での検証） | 入口に置くと「中継を通らない経路」との二重化・信頼の境界の変更が生じる（§5）。先に 1 の改善と、入口の役割の決定が要る。 |
+| **Python のまま残す** | 3 回答の生成、4 ガードレール、8 検索、11 PDF 解析・チャンク化、12 埋め込み、2 `/chat` `/chat/stream` の処理、6 会話履歴（会話の発言・削除）、10 関係図、16 MCP | LLM・埋め込み・PDF・LangGraph のライブラリが Python に寄っている。4 はストリーミングの状態を 3 と共有する。6 は LangGraph の保存形式。 |
 | **今は移さない** | 15 運用の Job（鍵の発行・Cloud Run の切り替え・予算の停止） | 動いていて、触る頻度が低く、書き換えの利得が学習だけ。壊したときの影響（鍵・課金・本番の切り替え）が大きい割に、得るものが小さい。必要になったら再検討する。 |
 | 対象外 | 17 画面 | Next.js のまま。 |
 
 ## 4. 中継（`ops/sse-relay/main.go`）の監査
 
-利用者の指示の「役割」に対して、`main.go`（2026-10-25 時点で 234 行）を読んだ結果。2026-11-20 に、現在の `main.go`（662 行）・`main_test.go`・README・[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)・Git の履歴と照らして、「状態」を現在に更新した（変わった行は「根拠」に当時の判定を残す。変わらない行は、`main.go` を読み直して確かめた）。区分: ✔ 実装あり（確認の程度つき）/ △ 一部 / ✗ 無い。
+利用者の指示の「役割」に対して、`main.go`（2026-10-25 時点で 234 行）を読んだ結果。2026-11-20 に、現在の `main.go`（662 行）・`main_test.go`・README・[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)・Git の履歴と照らして、「状態」を現在に更新した（変わった行の当時の判定は、表の下に残す。変わらない行は、`main.go` を読み直して確かめた）。区分: ✔ 実装あり（確認の程度つき）/ △ 一部 / ✗ 無い。
 
 | 役割 | 状態 | 根拠 |
 |---|---|---|
@@ -120,16 +136,27 @@ flowchart LR
 | クライアント切断を上流の取り消しまで伝える | ✔ 本番で 1 回確認（等級 A） | 切断の 21 ms 後に API が取り消しを記録。生成の終盤だった可能性があり、**提供元で生成・課金が止まったことは未確認**。ローカルの疑似 SSE では 1〜3 ms で伝播（20/20） |
 | バッファせず即時に flush | ✔ | `FlushInterval = -1`、`X-Accel-Buffering: no`。単体テストあり。**本番での逐次表示は、長い回答では未確認**（roadmap の「未確認」） |
 | 上流のタイムアウト | ✗ | `ReadHeaderTimeout 10s`（受信側）だけ。上流への接続・応答ヘッダー待ちの期限が無い（`http.DefaultTransport` の 30 s の接続期限のみ）。上流が応答しないとき、Cloud Run の 120 秒まで待つ |
-| 下流の書き込みタイムアウト | ✔ 単体テストで確認。2026-11-09 に本番へ配備（実環境では未測定） | `Server.WriteTimeout` は付けない（長い SSE を切らないため）。代わりに、書き込みと flush のたびに期限（定数 `defaultWriteStall` = 30 秒。フラグ・環境変数は無い）を付け、読まない・遅い下流を切る（上流も取り消される。`TestRelayDropsAStalledDownstreamWithoutGrowingMemory`）。2026-10-25 の判定は「△ 意図して無し。止まった受け手を切る仕組みは無い」（`1779611` で追加） |
+| 下流の書き込みタイムアウト | ✔ 単体テストで確認。2026-11-09 に本番へ配備（実環境では未測定） | `Server.WriteTimeout` は付けない（長い SSE を切らないため）。代わりに、書き込みと flush のたびに期限（定数 `defaultWriteStall` = 30 秒。フラグ・環境変数は無い）を付け、読まない・遅い下流を切る（上流も取り消される。`TestRelayDropsAStalledDownstreamWithoutGrowingMemory`。`1779611` で追加） |
 | アイドルタイムアウト | ✗ | 本文が止まったままでも、`: ping` を送り続け、上流が止まっているのか生きているのか区別せず待つ。上流が `: ping` を送り続ける限り、実質いつまでも開いている（上限は Cloud Run の 120 秒） |
-| 接続数・同時実行数の制御 | ✔ コードと単体テスト、Cloud Run の試験用サービスで確認（各 1 回、A。§8）。本番は値を設定していない（案 C） | 環境変数 `MAX_CONCURRENT_STREAMS`（既定 100、0 で無制限）。超えた要求は待たせず 503（日本語の固定 `detail`・`Retry-After: 5`・許可した Origin の CORS）で断り、上流へは届かない（`084791e`）。本番の中継は値を設定していないので（利用者の決定。[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)）、コードの既定（100）のまま。2026-10-25 時点の設定（Cloud Run の `containerConcurrency 20`・最大 2 台 = 40 本）では 100 に届かず、実質の上限は Cloud Run 側（それを超えた要求は Cloud Run が受け付ける側で待たされる〔挙動は未確認〕）。2026-10-25 の判定は「✗ 上限なし」 |
-| 新しい接続の開始のレート制限（2026-10-25 の監査には無かった項目） | ✔ 単体テストで確認。2026-11-09 に本番へ配備し、ログで確認（各 1 回。応答コードそのものは未確認） | 既定は 60 回/分・バースト 10（`SSE_RATE_LIMIT_PER_MIN` `SSE_RATE_LIMIT_BURST`。0 で無効）。キーはクライアント IP だけで、既定は接続元。`SSE_RATE_LIMIT_TRUST_XFF=true` のときだけ `X-Forwarded-For` を右端から `SSE_RATE_LIMIT_TRUSTED_PROXIES` 段目で読む（本番は 1 段目。Cloud Run 直受けの確認は README）。超えたら 429（日本語の固定 `detail`・`Retry-After`）。キー数の上限（10,000）と掃除がある。`: ping` と開いている接続は数えない（`1779611` `4ec194e`）。2 台のときの数え方・画面での見え方は未確認 |
-| 観測性（接続数・エラー率・遅延をログ・メトリクスで） | △ 拒否・切断の件数のログだけ | 標準の `log` による文字列のログ。出すのは、起動時の設定、`stream_limit_rejected`（そのときの現在数つき）`rate_limited` `body_too_large` `downstream_stalled` の件数、上流への中継の失敗だけ（クライアントの切断は出さない。本文・Authorization・IP は出さない）。リクエストごとの記録（開始・終了・状態・所要時間・切断の理由）が無い。メトリクス無し。Cloud Logging が付ける request ログに頼っている。2026-10-25 の判定は「✗」 |
-| 上流が失敗したときの SSE 上の `error` イベント | ✗ | `ErrorHandler` が **本文なしの 502** を返す。画面は HTTP の失敗として扱う（`frontend/src/api/chat.ts` を 2026-11-20 に読んだ結果: 502 は本文が JSON でなく `detail` が無いので、汎用の「サーバーが一時的に応答できません（HTTP 502）」の文になる。実機では未確認。2026-10-25 の時点では読んでいなかった）。ヘッダー送信後（途中）の上流の失敗は、接続が閉じるだけ。**既知の課題:** 上流に届かず 502 を返した後、同じ HTTP/1.1 の接続を使い回した次の要求が "connection reset" になることがある（ローカルの単体テストで 60 回中 52 回。同時数の上限の有無に関係しない）。原因は 502 のとき要求本文を読まずに閉じるためと推測（未検証）。2026-11-09 以降の既定（`SSE_MAX_BODY_BYTES` が 0 より大きいと、本文を読み切ってから上流へ送る）で再現するかは未確認（単体テスト `TestRelayReleasesSlotWhenUpstreamFails` が使う `newRelay` は、本文の上限が無く〔`maxBody` が 0〕、本文を先読みしない構成。本番の既定〔`SSE_MAX_BODY_BYTES` が 0 より大きい〕は、本文を全部読んでから上流へ送るので、構成が違う。そのテストのコメントは、使い回した接続が reset されることがある、と書くだけで、本文の上限の有無には触れていない）。本番のブラウザー〜中継は HTTP/2 のはずで影響は未確認。直さず記録のみ。実 API の段階 1b で確認する |
+| 接続数・同時実行数の制御 | ✔ コードと単体テスト、Cloud Run の試験用サービスで確認（各 1 回、A。§8）。本番は値を設定していない（案 C） | 環境変数 `MAX_CONCURRENT_STREAMS`（既定 100、0 で無制限）。超えた要求は待たせず 503 で断り、上流へは届かない（`084791e`） |
+| 新しい接続の開始のレート制限（2026-10-25 の監査には無かった項目） | ✔ 単体テストで確認。2026-11-09 に本番へ配備し、ログで確認（各 1 回。応答コードそのものは未確認） | 既定は 60 回/分・バースト 10（`SSE_RATE_LIMIT_PER_MIN` `SSE_RATE_LIMIT_BURST`。0 で無効）。クライアント IP ごとに数え、超えたら 429（`1779611` `4ec194e`） |
+| 観測性（接続数・エラー率・遅延をログ・メトリクスで） | △ 拒否・切断の件数のログだけ | 標準の `log` による文字列のログ。出すのは、起動時の設定、`stream_limit_rejected`（そのときの現在数つき）`rate_limited` `body_too_large` `downstream_stalled` の件数、上流への中継の失敗だけ（クライアントの切断は出さない。本文・Authorization・IP は出さない）。リクエストごとの記録（開始・終了・状態・所要時間・切断の理由）が無い。メトリクス無し。Cloud Logging が付ける request ログに頼っている |
+| 上流が失敗したときの SSE 上の `error` イベント | ✗ | `ErrorHandler` が **本文なしの 502** を返し、画面は HTTP の失敗として扱う。ヘッダー送信後（途中）の上流の失敗は、接続が閉じるだけ |
 | ヘルスチェック | ✗ | `/healthz` 等が無い（`/chat/stream` 以外は 404）。Cloud Run の起動確認は TCP |
 | 最小権限 | ✗（2026-10-25 の確認のまま。以後の変更は未確認） | `docunavi-run`（API と同じ SA）で動くが、中継は Secret も DB も要らない |
-| 本文サイズの上限 | ✔ 単体テストで確認。2026-11-09 に本番へ配備し、ログで確認（1 回。応答コードそのものは未確認） | 既定 1 MiB（`SSE_MAX_BODY_BYTES`。0 で無制限）。`Content-Length` が超えていれば読まずに 413、chunked などで読みながら超えても 413（日本語の固定 `detail`）。上流へ送るのは、上限内で読み切った本文だけ。2 MiB の本文で `body_too_large content_length_over_limit=true` をログで確認した記録（README）。画面が 413 をどう見せるかは、コードでは日本語の `detail` をそのまま出す（`SERVER_DETAIL_STATUSES`）が、実機では未確認。2026-10-25 の判定は「✗ 付けていない」（`1779611`） |
-| CI | ✔ `ci.yml` の `go` ジョブ（`8312874`、2026-11-01） | `ops/sse-relay` と `ops/sse-fake-upstream` の `go vet` と `go test -race -count=1`。Go の版は `go.mod` から読み、2 つの `go.mod` と一致するかも検査する。2026-10-25 の判定は「✗ `ci.yml` は回さない」 |
+| 本文サイズの上限 | ✔ 単体テストで確認。2026-11-09 に本番へ配備し、ログで確認（1 回。応答コードそのものは未確認） | 既定 1 MiB（`SSE_MAX_BODY_BYTES`。0 で無制限）。超えたら 413。上流へ送るのは、上限内で読み切った本文だけ（`1779611`） |
+| CI | ✔ `ci.yml` の `go` ジョブ（`8312874`、2026-11-01） | `ops/sse-relay`・`ops/sse-fake-upstream`・`ops/read-api` の `go vet` と `go test -race -count=1`。Go の版は `go.mod` から読み、3 つの `go.mod` と一致するかも検査する |
+
+表の補足:
+
+- **接続数・同時実行数の制御:** 断る応答は、日本語の固定 `detail`・`Retry-After: 5`・許可した Origin の CORS。本番の中継は値を設定していないので（利用者の決定。[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)）、コードの既定（100）のまま。2026-10-25 時点の設定（Cloud Run の `containerConcurrency 20`・最大 2 台 = 40 本）では 100 に届かず、実質の上限は Cloud Run 側（それを超えた要求は Cloud Run が受け付ける側で待たされる〔挙動は未確認〕）。
+- **レート制限:** キーはクライアント IP だけで、既定は接続元。`SSE_RATE_LIMIT_TRUST_XFF=true` のときだけ `X-Forwarded-For` を右端から `SSE_RATE_LIMIT_TRUSTED_PROXIES` 段目で読む（本番は 1 段目。Cloud Run 直受けの確認は README）。429 は、日本語の固定 `detail`・`Retry-After`。キー数の上限（10,000）と掃除がある。`: ping` と開いている接続は数えない。2 台のときの数え方・画面での見え方は未確認。
+- **上流が失敗したときの画面:** 502 は本文が JSON でなく `detail` が無いので、汎用の「サーバーが一時的に応答できません（HTTP 502）」の文になる（`frontend/src/api/chat.ts` を 2026-11-20 に読んだ結果。実機では未確認。2026-10-25 の時点では読んでいなかった）。
+- **上流が失敗したときの既知の課題:** 上流に届かず 502 を返した後、同じ HTTP/1.1 の接続を使い回した次の要求が "connection reset" になることがある（ローカルの単体テストで 60 回中 52 回。同時数の上限の有無に関係しない）。原因は、502 のとき要求本文を読まずに閉じるためと推測（未検証）。
+  2026-11-09 以降の既定（`SSE_MAX_BODY_BYTES` が 0 より大きいと、本文を読み切ってから上流へ送る）で再現するかは未確認。単体テスト `TestRelayReleasesSlotWhenUpstreamFails` が使う `newRelay` は、本文の上限が無く（`maxBody` が 0）、本文を先読みしない構成で、本番の既定と違う（そのテストのコメントは、使い回した接続が reset されることがある、と書くだけで、本文の上限の有無には触れていない）。
+  本番のブラウザー〜中継は HTTP/2 のはずで、影響は未確認。直さず記録のみ。実 API の段階 1b で確認する。
+- **本文サイズの上限:** `Content-Length` が超えていれば読まずに 413、chunked などで読みながら超えても 413（日本語の固定 `detail`）。2 MiB の本文で `body_too_large content_length_over_limit=true` をログで確認した記録がある（README）。画面は、コードでは日本語の `detail` をそのまま出す（`SERVER_DETAIL_STATUSES`）が、実機では未確認。
+- **2026-10-25 の判定（いまと違う行）:** 下流の書き込みタイムアウトは「△ 意図して無し。止まった受け手を切る仕組みは無い」、接続数・同時実行数の制御は「✗ 上限なし」、観測性は「✗」、本文サイズの上限は「✗ 付けていない」、CI は「✗ `ci.yml` は回さない」。
 
 ### 改善の項目（優先度順）
 
@@ -198,7 +225,7 @@ flowchart LR
 - **中継の Cloud Run の設定は、そのままでは 500 に届かない。** 現在 `containerConcurrency 20`・最大 2 台 = 40 本。500 を測るには、同時実行数か最大台数を上げる必要がある（メモリ 256 MiB で足りるかは未確認。ローカルの 1000 本では中継が 85〜94 MB だった、A）。Go 側の実装の上限と Cloud Run の同時実行数を**一致させる**（Cloud Run の値だけを上げない）。
 - **コストの主張はしない。** 「Go にするとインスタンス数・コストが下がる」は、API を Python のまま残す限り、**中継の層でしか言えない**。中継が増える分、サービスが 1 つ増える。削減になるかは、段階 2 の測定の後に初めて書ける。
 - **切断伝播は Python でも本番で確認済み**（h2c + hypercorn。roadmap ②、A）。「切断を上流まで伝えるのは Python では難しい」は当てはまらない。中継が足すのは、接続の層での追跡・制御で、切断伝播の有無ではない。
-- **測定の費用:** 疑似の上流なら、Gemini を呼ばず課金は起きない。実際の質問を使う負荷試験は、課金と 429 を伴うので、別途承認を取る（CLAUDE.md の「実 API の呼び出し」）。
+- **測定の費用:** 疑似の上流なら、Gemini を呼ばず課金は起きない。実際の質問を使う負荷試験は、課金と 429 を伴うので、別途承認を取る（[.claude/rules/dev-environment.md](../.claude/rules/dev-environment.md) の「実 API の経路」）。
 
 要件として追加するもの（§4 の P2 に含める）: 同時接続数の上限（超過時は 503 + `Retry-After`、または SSE の `error`）、1 接続あたりのメモリの目標（段階 1 の測定で決める）、アクティブ接続数・切断数・p95/p99・エラー率のログまたはメトリクス、Cloud Run の `containerConcurrency` と Go 側の上限の一致。
 
@@ -247,7 +274,7 @@ Go 版を載せるときの注意（比較してから判断）: Python の取�
 |---|---|
 | 入口を経由する経路が増え、中継の障害が全体の障害になる | §5 で経路を決めるまで、`/chat/stream` だけに留める。経路を増やすときは、旧経路（直接）を残す |
 | 二重化（検証・タイムアウト・CORS）で、どこが正かが分からなくなる | 役割ごとに「一次の持ち主」を表にして残す（§5 の決定時） |
-| 言語が増え、保守・CI・配備の手間が増える | Go は標準ライブラリだけ（依存を足さない）で始める。CI に Go を入れる（§4 P1。2026-11-01 に済み）。イメージ・Job を増やすたびに利用者の承認を取る |
+| 言語が増え、保守・CI・配備の手間が増える | Go は標準ライブラリだけ（依存を足さない）で始める（例外は、読み取り API の `pgx`。[decisions/0017](decisions/0017-go-read-api-for-speed.md)）。CI に Go を入れる（§4 P1。2026-11-01 に済み）。イメージ・Job を増やすたびに利用者の承認を取る |
 | 比較なしの書き換えで、本番の挙動が変わる | 段階 3 以降は旧実装と並べる。本番の Job・サービスは、比較が済むまで変えない |
 | 中継の SA が過大（`docunavi-run`） | §4 P2。専用 SA へ（利用者が実行） |
 | 根拠のない主張を書く | 測定済み / 本番確認済み / 未確認を分けて書く（§8）。この文書の更新時も守る |
@@ -260,13 +287,27 @@ Go 版を載せるときの注意（比較してから判断）: Python の取�
 |---|---|
 | 測定済み（A。開発コンテナの疑似 SSE、各 1 回） | 1000 本の同時接続で全構成エラー 0。中継が足す遅延は数 ms。切断は 1〜3 ms で上流に届く（20/20）。中継のメモリは 85〜94 MB。詳細: [target-architecture.md](target-architecture.md) の「Go の SSE 中継の測定」 |
 | 本番で確認済み（A。各 1 回。2026-10-25） | 実質問が中継経由で 200（3.0 秒）。CORS の `OPTIONS` 200。同時 2 本が 200 + `[DONE]`。切断の 21 ms 後に API が取り消しを記録 |
-| 本番の記録（2026-11-09 の配備後。README・ADR 0005 の記録で、ログの確認が各 1 回。この文書では再確認していない） | 本番の中継は、本文上限・レート制限・書き込みの期限を含むイメージ `bc3d297`（`4ec194e` に対応。history-rewrite.md の 2 つの表）。起動ログに `max_body=1048576 rate=60/分 burst=10 trust_xff=true hops=1`。2 MiB の本文で `body_too_large content_length_over_limit=true`。左端を毎回変えた 14 回の POST のうち 2 回が `rate_limited`。Cloud Run 直受けは、試験用の `/echo` で右端から 1 段目が実接続元と確認した（利用者の判断。試験用サービスは削除済み）。応答コードそのもの・画面の見え方・2 台のときの数え方・詰まった下流の切断（実環境）は未確認 |
-| 測定済み（A。Cloud Run の試験用の中継と疑似上流、各 1 回、2026-10-25 18:23〜18:30 JST。§4 の段階 1） | 1・10・25・50・75・100 本の同時接続がすべて成功（HTTP/2、上流の `active` は本数どおり、エラー 0。最初のバイトまでの時間は 100 本で p50 約 100 ms、max 598 ms）。100 本を保持して 101 本目を足すと、0.11 秒で 503（日本語の `detail`、`Retry-After: 5`、許可した Origin の CORS ヘッダー）になり、上流には届かなかった（`started` は 100 のまま）。中継のログに `stream_limit_rejected active_streams=100 limit=100`。25 本の切断は 25 本とも上流に伝わり（`client_disconnected` +25）、`active` は約 46 ms で 0 に戻った。中継は 1 インスタンスで 100 本を処理した。試験用のサービス・イメージ・サービスアカウントは削除済み |
-| 判断（利用者の決定、2026-10-25。案 C） | **本番の中継に `MAX_CONCURRENT_STREAMS` を適用しない。** 本番の中継は Cloud Run の同時実行数 20 × 最大 2 台 = 40 本、API 側も 2 台 × 同時 20 = 40 本（どちらも 2026-10-25 に確認した設定）で、100 の上限は届かない（効果がない）。20 にすると中継自身が 503 を返せるが、上限は台ごとで、別の台が空いていても 503 になりうる。決定の時点（2026-10-25）の本番の中継のイメージは `ac95150`（上限のコードを含まない。`gcloud run services describe` で確認）で、設定・同時実行数・イメージは変えない、という決定だった。**その後、2026-11-09 に、別の決定で、本文上限・レート制限・書き込みの期限を含むイメージ `bc3d297` へ配備した。** このイメージには上限のコードも入っているが、`MAX_CONCURRENT_STREAMS` は設定しておらず、案 C は変わらない（README・ADR 0005） |
-| 再検討の条件（どれも未実施。始めるときは承認を取る） | ① 中継のメモリ・CPU の実測（Cloud Run。試験の時刻範囲で Cloud Monitoring を読む）② 段階 1b: 実 API・Gemini を通した 5〜10 接続（課金・429 を伴う）③ 中継の Cloud Run の同時実行数を、Go の上限より少し大きく設定する案の検討（Cloud Run の値だけを上げない。上の §4）④ 100 本を切る試験（切断の伝播は 25 本までしか見ていない）⑤ 503 のあとのクライアントの再試行の設計（`chat.ts` は `Retry-After` を 429 のときだけ読む〔2026-11-20 にコードで確認〕ので、中継の 503 の `Retry-After: 5` は画面で使われない。中継の 429 には使われうる。実機では未確認） |
+| 本番の記録（2026-11-09 の配備後。README・ADR 0005 の記録で、ログの確認が各 1 回。この文書では再確認していない） | 本文上限・レート制限・書き込みの期限を含むイメージ `bc3d297` を配備し、本文上限とレート制限が働くことをログで確認。応答コードそのもの・画面の見え方・2 台のときの数え方・詰まった下流の切断（実環境）は未確認 |
+| 測定済み（A。Cloud Run の試験用の中継と疑似上流、各 1 回、2026-10-25 18:23〜18:30 JST。§4 の段階 1） | 1・10・25・50・75・100 本の同時接続がすべて成功。101 本目は 0.11 秒で 503 になり、上流には届かなかった。25 本の切断は 25 本とも上流に伝わった |
+| 判断（利用者の決定、2026-10-25。案 C） | **本番の中継に `MAX_CONCURRENT_STREAMS` を適用しない。** 本番は中継・API とも 40 本までで、100 の上限は届かない（効果がない） |
+| 再検討の条件（どれも未実施。始めるときは承認を取る） | 5 つ（下の ①〜⑤） |
 | 一般論（C。未検証） | Go は gateway・SSE・worker・CLI に向き、Python は AI・データ処理に向く。この計画の分担はこの考え方に沿うが、**この製品で効果があるかは測っていない** |
-| 未確認 | 中継の `: ping`（API の 10 秒ごとの ping と区別がつかない）。長い回答の逐次表示（本番）。接続数の負荷の上限のうち、Cloud Run での中継のメモリ・CPU、100 本の切断、実 API を通した負荷（疑似の上流の 100 本は上の行で測定済み）。詰まった下流の切断（実環境。単体テストはある）。2 台に増えたときのレート制限の数え方。モデル提供元での生成停止・課金停止。中継を通すことでの体感遅延の差（本番で比較していない）。Cloud Run が上限を超えた要求をどう扱うか（試験は Go の上限より大きい同時実行数で行ったので、同じ値のときの挙動は見ていない）。画面が 413・429・502・503 をどう見せるか（`chat.ts` を 2026-11-20 に読んだ結果: 413・429・503 は本文の日本語の `detail` をそのまま出し、502 は本文が無いので汎用の文。実機では未確認） |
+| 未確認 | 中継の `: ping`。長い回答の逐次表示（本番）。Cloud Run での中継のメモリ・CPU。100 本の切断。実 API を通した負荷。詰まった下流の切断（実環境）。2 台に増えたときのレート制限の数え方。モデル提供元での生成停止・課金停止。中継を通すことでの体感遅延の差。Cloud Run が上限を超えた要求をどう扱うか。画面が 413・429・502・503 をどう見せるか |
 | 判断が済んでいない | 入口の範囲と認証の置き場（§5）。段階 3 以降をやるか。同時接続の段階目標（§4）の測定を始めるか、実際の質問での負荷試験をやるか（課金・429 を伴う）。§4 の未着手の改善（P1 の構造化ログ・上流のタイムアウトなど）に進むか |
+
+表の補足:
+
+- **本番の記録（2026-11-09）:** イメージ `bc3d297` は `4ec194e` に対応する（history-rewrite.md の 2 つの表）。起動ログに `max_body=1048576 rate=60/分 burst=10 trust_xff=true hops=1`。2 MiB の本文で `body_too_large content_length_over_limit=true`。左端を毎回変えた 14 回の POST のうち 2 回が `rate_limited`。Cloud Run 直受けは、試験用の `/echo` で右端から 1 段目が実接続元と確認した（利用者の判断。試験用サービスは削除済み）。
+- **Cloud Run の試験（2026-10-25）:** HTTP/2 で、上流の `active` は本数どおり、エラー 0。最初のバイトまでの時間は 100 本で p50 約 100 ms、max 598 ms。101 本目は、100 本を保持して足した。503 は日本語の `detail`、`Retry-After: 5`、許可した Origin の CORS ヘッダーつきで、上流の `started` は 100 のまま。中継のログに `stream_limit_rejected active_streams=100 limit=100`。25 本の切断では `client_disconnected` +25、`active` は約 46 ms で 0 に戻った。中継は 1 インスタンスで 100 本を処理した。試験用のサービス・イメージ・サービスアカウントは削除済み。
+- **案 C の理由:** 本番の中継は Cloud Run の同時実行数 20 × 最大 2 台 = 40 本、API 側も 2 台 × 同時 20 = 40 本（どちらも 2026-10-25 に確認した設定）。上限を 20 にすると中継自身が 503 を返せるが、上限は台ごとで、別の台が空いていても 503 になりうる。
+- **案 C と、その後の配備:** 決定の時点（2026-10-25）の本番の中継のイメージは `ac95150`（上限のコードを含まない。`gcloud run services describe` で確認）で、設定・同時実行数・イメージは変えない、という決定だった。2026-11-09 に、別の決定で `bc3d297` へ配備した。このイメージには上限のコードも入っているが、`MAX_CONCURRENT_STREAMS` は設定しておらず、案 C は変わらない（README・ADR 0005）。
+- **再検討の条件:**
+  - ① 中継のメモリ・CPU の実測（Cloud Run。試験の時刻範囲で Cloud Monitoring を読む）。
+  - ② 段階 1b: 実 API・Gemini を通した 5〜10 接続（課金・429 を伴う）。
+  - ③ 中継の Cloud Run の同時実行数を、Go の上限より少し大きく設定する案の検討（Cloud Run の値だけを上げない。上の §4）。
+  - ④ 100 本を切る試験（切断の伝播は 25 本までしか見ていない）。
+  - ⑤ 503 のあとのクライアントの再試行の設計（`chat.ts` は `Retry-After` を 429 のときだけ読む〔2026-11-20 にコードで確認〕ので、中継の 503 の `Retry-After: 5` は画面で使われない。中継の 429 には使われうる。実機では未確認）。
+- **未確認の補足:** 中継の `: ping` は、API の 10 秒ごとの ping と区別がつかない。負荷は、疑似の上流の 100 本だけ測定済み。詰まった下流の切断は、単体テストがある。体感遅延は、本番で比較していない。Cloud Run の扱いは、試験を Go の上限より大きい同時実行数で行ったので、同じ値のときの挙動を見ていない。画面は、`chat.ts` を 2026-11-20 に読んだ結果では、413・429・503 は本文の日本語の `detail` をそのまま出し、502 は本文が無いので汎用の文。実機では未確認。
 
 ## 9. 次に承認が要るもの
 

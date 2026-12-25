@@ -22,6 +22,8 @@
 
 API の `AUTH_BASE_URL`・`CORS_ORIGINS` は画面の origin、`AUTH_JWKS_URL` は認証サービス直です。
 
+VPC ピアリング `servicenetworking-googleapis-com` が、ACTIVE のまま残っています（2026-12-26 に読み取りで確認、A）。削除の再試行は、利用者に求められたときだけ行います。
+
 ## サービスアカウントと Secret（名前だけ）
 
 - `docunavi-gcp-run`（psql・migrate）: プロジェクトロールなし。`alloy-postgres-password` `alloy-migrator-url` `alloy-ca` の accessor だけ。
@@ -54,15 +56,20 @@ API の `AUTH_BASE_URL`・`CORS_ORIGINS` は画面の origin、`AUTH_JWKS_URL` �
 - **`docunavi-gcp-psql`:** `postgres:18-alpine`、`PGPASSWORD` は Secret。`--args` は `-c` の重複を拒否するので、`sh -c 'psql … -c … -c …'` の 1 本に包みます。
 - **区切り:** `--args` はカンマ区切りです。引数にカンマ（SQL など）があれば、先頭で区切りを宣言します（`--args='^@^…@…'`。本文に `@` があれば `^#^`）。
 - **`-` で始まる値:** `--args -m,…` は別フラグと解釈されます。`--command=python '--args=-m,app.ingestion.embed,…'` と `=` 形式にします。
-- `docunavi-gcp-migrate` は `db/migrate.py --apply`。`docunavi-gcp-ingest` は `-m app.ingestion.embed --apply --max-calls N`、続けて `-m app.ingestion.suggest --apply`。**埋め込みは 1 件 1 回の呼び出しなので、1 回で終えるには `--max-calls` を件数以上に**（足りないときは上限の分だけ進み、再実行で続きから入る）。Vertex の 429 は途中で止まり、再実行で続きから入ります（原因は未確認）。
+- `docunavi-gcp-migrate` は `db/migrate.py --apply`。`docunavi-gcp-ingest` は `-m app.ingestion.embed --apply --max-calls N`、続けて `-m app.ingestion.suggest --apply`。**埋め込みは 1 件 1 回の呼び出しなので、1 回で終えるには `--max-calls` を件数以上に**（足りないときは上限の分だけ進み、再実行で続きから入る）。Vertex の 429 は途中で止まり、再実行で続きから入ります（`suggest` に待って再試行する処理は無い。429 は実行を止める設計）。429 の原因は未確認です（本文は設計上ログに出さない。2026-11-18 の呼び出しは毎分約 16 回・1 回数百トークンで、`gemini-3.1-flash-lite` の固定の上限〔global の入力トークン 25,000,000／分。`gcloud beta quotas info list` で確認〕には遠く、Vertex 側の一時的な混雑という推測にとどまる）。
 
 ## 作り直す順序
 
 1. API 有効化、PSC、クラスタ・インスタンス（Express と PSC の併用は可、2026-11-17、A）。
 2. パスワードを Infisical と Secret Manager に作り、CA を取得して Secret に入れる。
 3. `docunavi-gcp-psql` で準備 SQL と検証、イメージをビルドして `docunavi-gcp-migrate`、`docunavi-gcp-ingest`。
-4. 認証サービスと API を作る（`/health` が 200、無認証の `/chat` が 401）。
-5. 画面の Worker を、ホストで `--name docunavi-gcp-web` を付けて配備（`deploy-web.sh` の既定値は本番。architecture.md）。
+4. 認証サービスと API を、利用者本人の権限で作る（`agent-deployer` はこのプロジェクトに無い。`/health` が 200、無認証の `/chat` が 401）。
+5. 画面の Worker を、ホストで配備する（開発コンテナには Cloudflare の資格情報が無い）。`frontend/deploy-web.sh` の既定値は本番なので使わない。
+   - 実行前に `wrangler whoami` でアカウントを確かめる。
+   - `frontend/` を別の場所へコピーしてビルドする（2026-11-20 は `git archive` の展開）。`frontend/.env.local` を持ち込まないよう `.env*` は除く。元の `frontend/node_modules` は開発コンテナと共有する Linux 用なので、そこで `npm ci` をしない。
+   - ビルドの環境変数: `NEXT_PUBLIC_AUTH_ENABLED=1`、`NEXT_PUBLIC_API_BASE_URL` と `NEXT_PUBLIC_STREAM_BASE_URL` はどちらも Cloud Run `docunavi-gcp` の URL（中継なし）、`AUTH_PROXY_TARGET` は `docunavi-gcp-auth` の URL、`FILE_PROXY_TARGET`（PDF の中継 `/api/documents/*/file` が API を呼ぶ先。ビルド時に埋め込む。空だと 404）は `docunavi-gcp` の URL。値は、配備済みの画面の中身から割り出した推定（以前の配備の記録は無い）。
+   - コピーの中で `npm ci` → `npm run build:cf` → `wrangler deploy --name docunavi-gcp-web` を実行する（`--name` で本番の `docunavi` には触れない）。
+   - 配備後に、`/`・`/api/auth/ok`・`/api/auth/get-session` が 200 で、ビルドに検証用の URL だけが入っている（本番と `localhost` の URL が無い）ことを確かめる。前の版は `wrangler deployments list --name docunavi-gcp-web` で確かめる。
 6. Google OAuth の承認済みリダイレクト URI に、画面の origin の `/api/auth/callback/google` を足す（ユーザーの操作）。`app_members` に本人を入れ、`MEMBERSHIP_MODE=enforce` にする。
 
 検証環境の URL は README・About に載せません。
