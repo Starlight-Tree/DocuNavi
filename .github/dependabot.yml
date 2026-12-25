@@ -1,4 +1,5 @@
-# GitHub Actions の SHA 固定（.github/workflows/ci.yml）と、Docker のベースイメージ、Go のモジュールを最新に保つ。
+# 版を上げるだけの PR は受け取らない（open-pull-requests-limit: 0。2026-12-25）。セキュリティ更新の PR には効かないので、そちらは届く。
+# 0 を外すと、GitHub Actions の SHA 固定（.github/workflows/ci.yml）・Docker のベースイメージ・Go のモジュールの PR が、また週次で届く。
 # セキュリティ更新は公表の直後に出る（schedule・cooldown は効かない）ので、同時に出た分を ecosystem ごとに 1 つの PR にまとめる（applies-to: security-updates）。
 # pip / npm は、依存の固定（requirements*.in → uv pip compile）が落ち着いてから足す。
 version: 2
@@ -7,6 +8,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     # 公開から 7 日たったリリースだけを提案する（侵害されたリリースが報告される猶予を置く）
     cooldown:
       default-days: 7
@@ -35,6 +37,7 @@ updates:
       - /ops/sse-fake-upstream
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
     commit-message:
@@ -63,6 +66,7 @@ updates:
       - /ops/read-api
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
     commit-message:
