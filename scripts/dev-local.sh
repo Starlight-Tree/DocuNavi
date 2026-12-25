@@ -132,12 +132,14 @@ def die(msg):
     sys.exit("dev-local: " + msg)
 
 
-def get(path):
+def get(path, optional=False):
     # 既定の User-Agent（Python-urllib）は、Infisical の手前の Cloudflare が 403（error code: 1010）で弾く
     req = urllib.request.Request(B + path, headers={"Authorization": "Bearer " + tok, "User-Agent": "dev-local/1.0"})
     try:
         return json.load(urllib.request.urlopen(req, timeout=20))
     except urllib.error.HTTPError as e:
+        if optional:
+            return {}
         if e.code in (401, 403):
             hint = (
                 "マシン ID（~/.infisical/identity）の権限と Client Secret の期限（TTL 180 日）を確認してください（Infisical の docunavi-local に Viewer で入っているか）。"
@@ -157,7 +159,7 @@ allp = get("/api/v1/workspace").get("workspaces", [])
 projects = [p for p in allp if p.get("id") == want_id]
 if not projects:
     # 「存在しない」と即断しない。何が見えているかを、値を出さずに示す（ログイン中の組織・プロジェクト・ID・環境・パス・権限）
-    orgs = get("/api/v1/organization")
+    orgs = get("/api/v1/organization", optional=True)  # マシン ID では 403 になる
     org_names = [o.get("name") for o in orgs.get("organizations", [])] if isinstance(orgs, dict) else []
     same_name = [p["id"] for p in allp if p.get("name") == name]
     die(
