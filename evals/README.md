@@ -21,7 +21,7 @@
 ```
 
 **ザーハードが .txt だった時代の実測**（`results/baseline_bm25.json`・`_k2`・`_app`・`_app_k2`）は、比較の記録として残してあります（コードは読みません。
-上書きしないよう、`--app` には `--out` を付けます）。ザーハードを PDF にした後の実測（`baseline_bm25_zahard*.json`・`baseline_bm25_app_pdf*.json`）は、
+上書きしないよう、`--app` には `--out` を付けます）。ザーハードを PDF にした後の実測（`baseline_bm25_zahard.json`・`baseline_bm25_app_pdf.json` と、それぞれの `_k2`）は、
 質問ごとに返るファイルと本文、指標とも、ファイル名の拡張子を除いて同じです（`tests/test_eval_retrieval.py` が確かめる）。
 2026-11-15 に、ザーハード・カフェ・取扱説明書の PDF にも、入寮規程と同じ表紙・目次・ページラベル（ザーハードは各まとまりの見出しも）を足しました。
 その後の実測は `results/baseline_bm25_*_frontmatter*.json`（`app_pdf` `zahard` `cafe` `guides`、k=5 と k=2。上の PDF 版は、足す前の記録として残してあります）。
@@ -51,6 +51,7 @@
 | パス | 内容 |
 |---|---|
 | `questions.yaml` | 質問と正解。項目の意味はファイル先頭のコメント |
+| `results/baseline_bm25_{app_pdf,zahard}_current.json` / `_current_k2.json`・`results/baseline_bm25_cafe_current.json` | **退行の検知（`tests/test_eval_retrieval.py`）が読む、今の PDF・今の質問での BM25 の実測（2026-12-26）。** PDF や質問を変えたら、上書きして取り直す（下の「更新のしかた」）。2026-11-15 の実測との差は 2 問: カフェの c004 が外れた（2026-11-18 に店舗案内の本文を書き換えたため）、guides の a004 のキーワード一致が増えた（質問の文も変わった） |
 | `results/baseline_bm25_zahard.json` / `_zahard_k2.json` | ザーハード（`storage/pdf/zahard/` の PDF）を、`questions.yaml` の 36 問で採点した BM25 の実測。k=5 / k=2。質問ごとの返した本文と失敗の種類を含む。**アプリが LLM に渡す件数（`TOP_K`）は k=2** |
 | `results/baseline_bm25_app_pdf.json` / `_app_pdf_k2.json` | アプリが検索する全資料（ザーハード + カフェ + guides の PDF）を、全部の質問（68 件）で採点した実測。k=5 / k=2 |
 | `results/baseline_bm25_{app_pdf,zahard,cafe,guides}_frontmatter.json` / `_frontmatter_k2.json` | **表紙・目次・ページラベルを足した後（2026-11-15）の BM25 の実測。** 質問・指標の取り方は上の PDF 版と同じ。差は、ザーハードのキーワード一致が 1 問（q017）減ったこと（本文の下の注記） |
@@ -135,13 +136,24 @@ LLM が「資料に無い」と答えられるかは、この評価では測れ�
 
 ## 更新のしかた
 
-- 質問を足す、または検索を変えたら、「実行」の、測る資料の k=5 と k=2 の 2 コマンドで baseline を取り直し、数字が変わったときだけコミットする
-  （`generated_at` だけが変わる差分は、コミットしない）。
-- `tests/test_eval_retrieval.py` は、現在の検索が baseline より該当数を減らしたら失敗する（CI の `backend` ジョブで動く）。
-  資料が変わったときは skip になるので、baseline を取り直す。アプリ全体の baseline（`_app`）は、件数ではなく質問ごとの
+- `tests/test_eval_retrieval.py` は、現在の検索が baseline より該当数を減らしたら失敗する（CI の `backend` ジョブで動く）。読むのは
+  `results/baseline_bm25_*_current*.json` と `baseline_bm25_menu.json`。アプリ全体（`_app_pdf_current`）は、件数ではなく質問ごとの
   返るファイルの並びまで一致を求める（動いたら、良くも悪くも知らせる）。
-- guides の PDF を作り直したら（`source/make_pdfs.py`）、`storage/pdf/guides/` に写し、`--corpus evals/corpora/guides` の k=5 / k=2 と、`--app` の 2 コマンドを取り直す。
-- 資料群を足す・PDF を差し替えたら、`--app` の 2 コマンドも取り直す（資料の sha256 が変わると、アプリ全体の退行の検知は skip になる）。
+- **質問・検索・PDF のどれかを変えたら、下のコマンドで `_current` を上書きして取り直す。** PDF を変えたまま取り直さないと、退行の検知は skip になる。
+  数字か資料の sha256 が変わったときだけコミットする（`generated_at` だけが変わる差分は、コミットしない）。該当数が減ったら、理由を確かめてから取り直す。
+- `_current` と menu のほかの `results/baseline_*.json` は、その時点の記録なので上書きしない。
+- guides の PDF を作り直したら（`source/make_pdfs.py`）、`storage/pdf/guides/` に写してから、下の `--app` の 2 コマンドを流す。
+- `--app` は `storage/pdf/` の全部を読む。Git 管理外の資料群（`synthetic-test/` など）があるときは、別の場所に `git archive HEAD` で出したツリーで流す。
+
+```bash
+R=evals/results/baseline_bm25
+.venv/bin/python -m scripts.eval_retrieval --mode bm25 --k 5 --corpus storage/pdf/zahard --questions evals/questions.yaml --out ${R}_zahard_current.json
+.venv/bin/python -m scripts.eval_retrieval --mode bm25 --k 2 --corpus storage/pdf/zahard --questions evals/questions.yaml --out ${R}_zahard_current_k2.json
+.venv/bin/python -m scripts.eval_retrieval --mode bm25 --k 5 --corpus evals/corpora/cafe --out ${R}_cafe_current.json
+.venv/bin/python -m scripts.eval_retrieval --mode bm25 --k 5 --app --out ${R}_app_pdf_current.json
+.venv/bin/python -m scripts.eval_retrieval --mode bm25 --k 2 --app --out ${R}_app_pdf_current_k2.json
+```
+
 - 質問の元は `tests/rag_eval_cases.py` と同じもの（q001-q029）を含む。両方を変えるときは同期テストが落ちる。
 
 ## 限界

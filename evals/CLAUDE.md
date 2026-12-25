@@ -16,7 +16,7 @@
 
 ## synth/（テスト用の架空資料の一括生成）
 
-アプリの検索対象ではない。出力は `synth/out/`（Git 管理外）で、`corpora/` `fixtures/` には置かない。ローカルの画面で PDF を開くときだけ、`storage/pdf/synthetic-test/`（Git 管理外）に写す（`synth/README.md`）。GPU・有料の手順は承認が要る（`synth/README.md`、`synth/gpu/README.md`）。
+既定ではアプリの検索対象に入れない。ただし 2026-11-09 の本番の読み取りでは、`default` ロールに `synthetic-test` が付いていた（[decisions/0002](../docs/decisions/0002-role-based-collection-access.md)）。いまの割り当ては未確認。出力は `synth/out/`（Git 管理外）で、`corpora/` `fixtures/` には置かない。ローカルの画面で PDF を開くときだけ、`storage/pdf/synthetic-test/`（Git 管理外）に写す（`synth/README.md`）。GPU・有料の手順は承認が要る（`synth/README.md`、`synth/gpu/README.md`）。
 
 ## PDF の前提
 
@@ -51,5 +51,5 @@
 - 実 API を呼ぶのは、次の 2 種類（回答の評価の `eval_answers.py` は d693e86 で削除済み。LLM を呼ぶ評価を新しく作るときも同じ）。始める前に、質問文・回数・概算費用を示して承認を得る。手順は `.claude/skills/search-eval/SKILL.md`。
   - 質問・資料の埋め込み（`scripts/eval_vector.py embed-queries` `scripts/eval_pipeline.py embed` `scripts/eval_graph.py embed`。どれも `--apply` を付けたときだけ。LLM は呼ばない）。
   - グラフ全体の評価（`evals/golden/runner.py` と、それを使う `evals/promptfoo/`。LLM と埋め込みを呼ぶ。`GOLDEN_REAL=1` と Vertex AI が要る。条件は `evals/golden/README.md` の冒頭）。
-- `results/` の既存の実測ファイルを上書きしない。取り直すときは `--out` で別名にする。記録として残すものがある（README の「ザーハードが .txt だった時代の実測」）。
+- `results/` の既存の実測ファイルを上書きしない。取り直すときは `--out` で別名にする（例外は、退行の検知が読む `baseline_bm25_*_current*.json` と `baseline_bm25_menu*.json`。README の「更新のしかた」）。記録として残すものがある（README の「ザーハードが .txt だった時代の実測」）。
 - 評価の数字を出したら、質問の数・上位何件・どの構成かを添える。確認していない構成の数字を「実測」と書かない。

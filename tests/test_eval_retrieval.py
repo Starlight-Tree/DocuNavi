@@ -27,9 +27,9 @@ pytestmark = pytest.mark.usefixtures("approved_pdfs")
 
 RESULTS = ROOT / "evals" / "results"
 QUESTIONS = ROOT / "evals" / "questions.yaml"
-# ザーハードの PDF 版の baseline（storage/pdf/zahard/ の PDF を、取り込みと同じ経路で読んだ BM25 の実測）。
-# baseline_bm25.json / _k2.json は、ザーハードが .txt だった時代の実測（比較の記録として残す。コードは読まない）
-ZAHARD_BASELINES = ["baseline_bm25_zahard.json", "baseline_bm25_zahard_k2.json"]
+# 退行の検知が読む baseline は `*_current*.json`（今の PDF・今の質問での BM25 の実測。PDF や質問を変えたら上書きして取り直す）。
+# ほかの baseline_bm25_*.json は、その時点の記録（上書きしない）
+ZAHARD_BASELINES = ["baseline_bm25_zahard_current.json", "baseline_bm25_zahard_current_k2.json"]
 
 # 実資料に依存しない小さな資料。「林檎」は 3 ファイルすべてに出る
 CORPUS = {
@@ -362,9 +362,9 @@ def test_runs_without_llm_or_network(tmp_path):
 
 @pytest.mark.parametrize("name", ZAHARD_BASELINES)
 def test_current_search_does_not_regress_from_the_committed_baseline(name, tmp_path):
-    # evals/results/baseline_bm25_zahard*.json は「現行 BM25 の実測」。同じ PDF・同じ質問で、
+    # evals/results/baseline_bm25_zahard_current*.json は「現行 BM25 の実測」。同じ PDF・同じ質問で、
     # 該当数が baseline を下回ったら退行。上回ったら改善なので baseline を取り直す
-    # （python -m scripts.eval_retrieval --mode bm25 --k 5 --corpus storage/pdf/zahard --questions evals/questions.yaml）。
+    # （コマンドは evals/README.md の「更新のしかた」）。
     # 件数が少ないので、割合ではなく件数で比べる
     baseline = json.loads((RESULTS / name).read_text(encoding="utf-8"))
     out = tmp_path / "r.json"
@@ -382,7 +382,7 @@ def test_current_search_does_not_regress_from_the_committed_baseline(name, tmp_p
     current = json.loads(out.read_text(encoding="utf-8"))
     if current["corpus"]["pdf_sha256"] != baseline["corpus"]["pdf_sha256"]:
         pytest.skip(
-            "PDF が変わった。baseline を取り直す（--corpus storage/pdf/zahard --questions evals/questions.yaml）"
+            "PDF が変わった。baseline_bm25_zahard_current*.json を取り直す（evals/README.md の「更新のしかた」）"
         )
 
     now, then = current["summary"]["counts"], baseline["summary"]["counts"]
@@ -414,7 +414,7 @@ def test_pdf_baselines_match_the_text_era_baselines_apart_from_the_zahard_file_n
     assert as_text(now)["results"] == then["results"]
 
 
-@pytest.mark.parametrize("name", ["baseline_bm25_app_pdf.json", "baseline_bm25_app_pdf_k2.json"])
+@pytest.mark.parametrize("name", ["baseline_bm25_app_pdf_current.json", "baseline_bm25_app_pdf_current_k2.json"])
 def test_app_search_matches_the_committed_baseline(name):
     # アプリが検索する全資料（storage/pdf/ の PDF。ザーハードも PDF）を、全部の質問で。
     # 件数ではなく、質問ごとに返るファイルの並びまで一致を求める。資料群を足したときに、既存の質問の結果が
@@ -424,7 +424,9 @@ def test_app_search_matches_the_committed_baseline(name):
     questions = [q for path in baseline["question_sets"] for q in ev.load_questions(ROOT / path)]
     current = ev.run(questions, baseline["mode"], baseline["k"], collections=tools.load_collections())
     if current["corpus"]["sha256"] != baseline["corpus"]["sha256"]:
-        pytest.skip("資料が変わった。baseline を取り直す（python -m scripts.eval_retrieval --mode bm25 --app）")
+        pytest.skip(
+            "資料が変わった。baseline_bm25_app_pdf_current*.json を取り直す（evals/README.md の「更新のしかた」）"
+        )
 
     now = {r["id"]: r["retrieved_files"] for r in current["results"]}
     then = {r["id"]: r["retrieved_files"] for r in baseline["results"]}
@@ -841,7 +843,7 @@ def test_a_page_of_an_extraction_miss_is_not_checked_when_it_is_allowed(tmp_path
 
 
 CAFE_DIR = ROOT / "evals" / "corpora" / "cafe"
-CAFE_BASELINE = ROOT / "evals" / "results" / "baseline_bm25_cafe.json"
+CAFE_BASELINE = ROOT / "evals" / "results" / "baseline_bm25_cafe_current.json"
 
 
 @pytest.mark.skipif(
@@ -855,7 +857,7 @@ def test_cafe_pdf_search_does_not_regress_from_the_committed_baseline(tmp_path):
     assert ev.main(["--corpus", str(CAFE_DIR), "--k", str(baseline["k"]), "--out", str(out)]) == 0
     current = json.loads(out.read_text(encoding="utf-8"))
     if current["corpus"]["pdf_sha256"] != baseline["corpus"]["pdf_sha256"]:
-        pytest.skip("PDF が変わった。baseline を取り直す（--corpus evals/corpora/cafe）")
+        pytest.skip("PDF が変わった。baseline_bm25_cafe_current.json を取り直す（evals/README.md の「更新のしかた」）")
 
     now, then = current["summary"]["counts"], baseline["summary"]["counts"]
     regressed = {name: (then[name], now[name]) for name in then if now[name] < then[name]}
