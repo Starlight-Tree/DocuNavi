@@ -412,6 +412,10 @@ def build_graph(
         last = state["messages"][-1] if state["messages"] else None
         return isinstance(last, HumanMessage) and is_smalltalk(last.text)
 
+    def prompt_for(state: AgentState) -> str:
+        """この履歴に続く返答を作るときのプロンプト。挨拶・お礼だけのターンは検索していないので、「検索は済んでいる」前提の方は使わない。"""
+        return SMALLTALK_SYSTEM_PROMPT if is_smalltalk_turn(state) else system_prompt
+
     def route_after_guard(state: AgentState) -> str:
         if state.get("guard_reason"):
             return END
@@ -431,8 +435,7 @@ def build_graph(
         # 過去の質問のうち、いま見えないグループの検索結果に基づく部分は、LLM にも渡さない（範囲が渡されていなければ何も見えない扱い）
         scope = (config.get("configurable") or {}).get(ACCESS_SCOPE_KEY)
         history, _ = mask_hidden_turns(state["messages"], scope if isinstance(scope, Scope) else Scope.NONE)
-        # 挨拶・お礼だけのターンは検索していないので、「検索は済んでいる」前提のプロンプトは使わない
-        prompt = SMALLTALK_SYSTEM_PROMPT if is_smalltalk_turn(state) else system_prompt
+        prompt = prompt_for(state)
         messages = [SystemMessage(content=prompt), *history]
         # 同じ質問の中で先の呼び出しがフォールバックに切り替わっていたら、落ちている主モデルを待たずに始める
         sticky = bool(state.get("fallback_used"))
@@ -456,7 +459,7 @@ def build_graph(
                 trace=trace,
                 paid_llm=paid_with_tools,
                 key_switch=key_switch,
-                system_prompt=system_prompt,
+                system_prompt=prompt,
             )
         else:
 
@@ -607,7 +610,8 @@ def build_graph(
 
     async def guard_output(state: AgentState) -> dict:
         last = state["messages"][-1]
-        safe = sanitize_output(last.text, system_prompt)
+        # 照合の相手は、この返答を作ったときのプロンプト（返答の直前までの履歴で決まる）
+        safe = sanitize_output(last.text, prompt_for({**state, "messages": state["messages"][:-1]}))
         if safe == last.text:
             return {}
         # 同じ id で置換し、漏れた本文を履歴（次ターンの LLM 入力）にも残さない

@@ -13,7 +13,15 @@ from typing import Any
 import pytest
 
 from app.agents import tools
-from app.agents.graph import DIRECT_SYSTEM_PROMPT, SMALLTALK_SYSTEM_PROMPT, build_graph, skip_smalltalk_search
+from app.agents.graph import (
+    DIRECT_SYSTEM_PROMPT,
+    EVENT_TEXT,
+    SMALLTALK_SYSTEM_PROMPT,
+    STREAM_TOKENS_KEY,
+    build_graph,
+    skip_smalltalk_search,
+)
+from app.agents.guardrails import OUTPUT_FALLBACK_REPLY
 from app.api.routes import _turn_inputs
 from app.scope import ACCESS_SCOPE_KEY, Scope
 from tests.fakes import FakeSearch
@@ -112,3 +120,25 @@ def test_a_refused_input_still_calls_neither_search_nor_llm(
 
     assert queries == [] and llm.calls == []
     assert final.get("guard_reason")
+
+
+# 挨拶用プロンプトだけにある文（24 文字以上）。DIRECT_SYSTEM_PROMPT との照合では漏洩と判定されない
+LEAKED = "ユーザーの発言は挨拶やお礼だけで、資料の検索はしていません。日本語で一文か二文の短い返事をし"
+
+
+def test_a_leak_of_the_smalltalk_prompt_is_replaced(queries: list[str], skip_on: None) -> None:
+    assert LEAKED in SMALLTALK_SYSTEM_PROMPT
+    final, _ = ask(build_graph(RecordingLLM(calls=[], answer=LEAKED), retrieval="direct"), "こんにちは")
+
+    assert final["messages"][-1].content == OUTPUT_FALLBACK_REPLY
+
+
+def test_a_leak_of_the_smalltalk_prompt_is_not_streamed(queries: list[str], skip_on: None) -> None:
+    graph = build_graph(RecordingLLM(calls=[], answer=LEAKED), retrieval="direct")
+    config = {"configurable": {"thread_id": "s", ACCESS_SCOPE_KEY: Scope.ALL, STREAM_TOKENS_KEY: True}}
+
+    async def run() -> str:
+        events = graph.astream(_turn_inputs("こんにちは", None), config, stream_mode="custom")
+        return "".join([e["text"] async for e in events if e["type"] == EVENT_TEXT])
+
+    assert asyncio.run(run()) == ""  # 本文は 1 文字も流れない
