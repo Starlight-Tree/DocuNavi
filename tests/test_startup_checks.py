@@ -119,7 +119,7 @@ def test_a_failed_combined_query_reports_the_cause_with_the_fixed_message(monkey
             yield
 
     use(monkeypatch, Broken(PROBE_OK, [DOC]))
-    with pytest.raises(access.AccessConfigError, match="20261026045921") as failure:
+    with pytest.raises(access.AccessConfigError, match="0001_schema") as failure:
         asyncio.run(startup_checks.run_startup_checks())
     assert "postgresql://" not in str(failure.value)
 

@@ -602,7 +602,7 @@ class ProbePool:
 def test_startup_fails_when_the_migration_is_missing_or_the_default_role_is_gone(monkeypatch):
     monkeypatch.setenv("ACCESS_MODE", "enforce")
     monkeypatch.setattr(access, "get_pool", lambda: ProbePool(error=RuntimeError("postgresql://u:pw@h/x")))
-    with pytest.raises(access.AccessConfigError, match="20261026045921") as failure:
+    with pytest.raises(access.AccessConfigError, match="0001_schema") as failure:
         asyncio.run(access.verify_access_config())
     assert "postgresql://" not in str(failure.value)
 

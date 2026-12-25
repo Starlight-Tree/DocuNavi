@@ -366,9 +366,7 @@ def check_config() -> str:
 def check_probe_row(mode: str, row: dict[str, Any]) -> None:
     """起動時の検査の結果（`PROBE_COLUMNS_SQL` の 1 行）を判定する。default ロールが無ければ AccessConfigError。"""
     if not row["default_roles"]:
-        raise AccessConfigError(
-            "roles に default ロールがありません。マイグレーション 20261026045921 の初期データを確認してください。"
-        )
+        raise AccessConfigError("roles に default ロールがありません。ロールの初期データを確認してください。")
     if not row["default_collections"]:
         logger.warning("default ロールに資料グループが割り当てられていません。ロールの無い利用者は、何も見えません")
     logger.info("アクセス制御: %s（user_roles の割り当て %d 件）", mode, row["assignments"])
@@ -377,7 +375,7 @@ def check_probe_row(mode: str, row: dict[str, Any]) -> None:
 async def verify_access_config() -> None:
     """起動時の検査。ACCESS_MODE が shadow / enforce で使えない状態なら、AccessConfigError で起動を失敗させる。
 
-    off は何も読まない。それ以外は DB が要り、マイグレーション（20261026045921）の表と default ロールが無ければ失敗する。
+    off は何も読まない。それ以外は DB が要り、マイグレーション（`db/migrations/0001_schema.sql`）の表と default ロールが無ければ失敗する。
     本番の起動は `app/startup_checks.py` が、資料の検査とまとめて 1 回の問い合わせで行う。これは、まとめられないときの単独の経路。
     """
     mode = check_config()
@@ -395,7 +393,7 @@ async def verify_access_config() -> None:
             row: dict[str, Any] = (await cursor.fetchall())[0]
     except Exception as exc:  # noqa: BLE001 - 型の名前だけを残す
         raise AccessConfigError(
-            f"ロールの表を読めませんでした ({type(exc).__name__})。マイグレーション 20261026045921 が適用済みか確認してください。"
+            f"ロールの表を読めませんでした ({type(exc).__name__})。マイグレーション（db/migrations/0001_schema.sql）が適用済みか確認してください。"
         ) from exc
     check_probe_row(mode, row)
 
