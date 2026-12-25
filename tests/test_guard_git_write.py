@@ -105,3 +105,65 @@ def test_gh_comments_ask(command: str) -> None:
 def test_gh_read_commands_pass() -> None:
     assert run_hook("gh pr view 1") is None
     assert run_hook("gh run list --limit 3") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git add conf.txt && git commit -m x",
+        "git add conf.txt; git commit -m x",
+        "git add conf.txt\ngit commit -m x",
+        "git stage conf.txt && git commit -m x",
+        "git -C . add conf.txt && git -C . commit -m x",
+        "git commit -m a && git add conf.txt && git commit -m b",
+    ],
+)
+def test_add_and_commit_in_one_command_are_denied(command: str) -> None:
+    # フックはコマンドの実行前に動くので、同じコマンドの中でこれからステージする内容は検査できない
+    result = guard.decide(command, ".", no_diff)
+    assert result is not None and result[0] == "deny"
+    assert "分けて" in result[1]
+
+
+@pytest.mark.parametrize(
+    "command", ["git add conf.txt", "git add conf.txt && git status", "git commit -m 'fix: x' && git add conf.txt"]
+)
+def test_add_without_a_following_commit_passes(command: str) -> None:
+    assert guard.decide(command, ".", no_diff) is None
+
+
+def staged_repo(path: Path) -> Path:
+    """偽のキーをステージした、一時のリポジトリ。"""
+    path.mkdir()
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    (path / "conf.txt").write_text(f"KEY={FAKE_GOOGLE_KEY}\n")
+    subprocess.run(["git", "-C", str(path), "add", "conf.txt"], check=True)
+    return path
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C repo commit -m 'fix: x'",
+        "git -C {repo} commit -m 'fix: x'",
+        "git -C . -C repo commit -m 'fix: x'",
+        "cd repo && git commit -m 'fix: x'",
+        "cd {repo} || exit 1; git commit -m 'fix: x'",
+        "cd . && cd repo\ngit commit -m 'fix: x'",
+    ],
+)
+def test_the_diff_is_read_from_the_repository_being_committed(tmp_path: Path, command: str) -> None:
+    repo = staged_repo(tmp_path / "repo")
+    result = guard.decide(command.format(repo=repo), str(tmp_path))
+    assert result is not None and result[0] == "deny"
+    assert "conf.txt:1" in result[1]
+
+
+@pytest.mark.parametrize(
+    "command",
+    ['cd "$REPO" && git commit -m "fix: x"', "cd - && git commit -m 'fix: x'", "git -C missing commit -m 'fix: x'"],
+)
+def test_a_commit_in_an_unknown_directory_is_denied(tmp_path: Path, command: str) -> None:
+    result = guard.decide(command, str(tmp_path), no_diff)
+    assert result is not None and result[0] == "deny"
+    assert "フォルダー" in result[1]

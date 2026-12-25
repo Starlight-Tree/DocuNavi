@@ -6,6 +6,8 @@
   - git commit: 件名が英語の Conventional Commits（72 文字以内）でない → 拒否（検査は scripts/check_commit_messages.py。
     -m と標準入力のヒアドキュメントの件名だけを見る。-F ファイルや --amend だけのときは見ない）
   - gh pr comment / pr review / issue comment / api（コメント・レビューの書き込み）→ 確認。本文に秘密のパターンがあれば拒否
+  - git add と git commit を、1 つのコマンドに並べる → 拒否（フックは実行の前に動くので、これからステージする内容を検査できない。分けて流す）
+    差分は、git -C と、同じコマンドの中の cd の行き先で見る。行き先のフォルダーが分からない commit → 拒否
 拒否の理由には、パターン名とファイル名・行番号だけを出す（値は出さない）。
 
 限界: コマンド文字列の解析なので、別名・スクリプト経由・シェルの変数展開は防げない。誤操作と軽い取り込みへの網で、
@@ -60,6 +62,16 @@ def git_subcommand(tokens: list[str]) -> tuple[str | None, list[str]]:
     while i < len(tokens) and tokens[i].startswith("-"):
         i += 2 if tokens[i] in GIT_GLOBAL_WITH_VALUE else 1
     return (tokens[i], tokens[i + 1 :]) if i < len(tokens) else (None, [])
+
+
+def git_directory(tokens: list[str], cwd: str) -> str:
+    """git を動かすフォルダー（-C は、書いた順に重なる）。"""
+    i = 1
+    while i < len(tokens) and tokens[i].startswith("-"):
+        if tokens[i] == "-C" and i + 1 < len(tokens):
+            cwd = os.path.join(cwd, os.path.expanduser(tokens[i + 1]))
+        i += 2 if tokens[i] in GIT_GLOBAL_WITH_VALUE else 1
+    return cwd
 
 
 def has_no_verify(args: list[str], *, short_n: bool) -> bool:
@@ -172,6 +184,9 @@ def check_segment(tokens: list[str], cwd: str, diff_for: Callable[..., str]) -> 
         if sub == "commit":
             if has_no_verify(args, short_n=True):
                 return "deny", "git commit の --no-verify（-n）は使いません。フックが落ちた原因を直してください"
+            cwd = git_directory(tokens, cwd)
+            if not os.path.isdir(cwd):
+                return "deny", "コミットするフォルダーが分からないので、差分の秘密を検査できません。cd と git -C には、変数や - でなく、そのままのパスを書いてください"
             hits = scan_diff(diff_for(cwd, "--staged"))
             if any(a in {"-a", "--all"} or (a.startswith("-") and not a.startswith("--") and "a" in a.split("m")[0]) for a in args):
                 hits += scan_diff(diff_for(cwd))
@@ -193,17 +208,24 @@ def decide(command: str, cwd: str = ".", diff_for: Callable[..., str] = git_diff
     leaked = secrets_in(command)
     parts = segments(command)
     decision: Decision | None = None
+    staged_here = False  # このコマンドの中で、先に git add している
     has_commit = False
     for tokens in parts:
+        if tokens[0] == "cd":
+            cwd = os.path.join(cwd, os.path.expanduser(tokens[1] if len(tokens) > 1 else "~"))
         found = check_segment(tokens, cwd, diff_for)
         if found and (decision is None or found[0] == "deny"):
             decision = found
         program = os.path.basename(tokens[0])
-        is_commit = program == "git" and git_subcommand(tokens)[0] == "commit"
+        subcommand = git_subcommand(tokens)[0] if program == "git" else None
+        is_commit = subcommand == "commit"
+        staged_here = staged_here or subcommand in {"add", "stage"}
         has_commit = has_commit or is_commit
         is_comment = program == "gh" and tuple(tokens[1:3]) in GH_COMMENT_COMMANDS
         if leaked and (is_commit or is_comment):
             return "deny", "コマンドの本文に秘密のパターンがあります: " + ", ".join(leaked)
+        if is_commit and staged_here and not (decision and decision[0] == "deny"):
+            decision = "deny", "git add と git commit は、別のコマンドに分けてください（1 つに並べると、ステージする内容の秘密を検査できません）"
     if has_commit and not (decision and decision[0] == "deny"):
         problems = subject_problems(command)
         if problems:
