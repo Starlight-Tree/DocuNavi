@@ -133,7 +133,8 @@ def die(msg):
 
 
 def get(path):
-    req = urllib.request.Request(B + path, headers={"Authorization": "Bearer " + tok})
+    # 既定の User-Agent（Python-urllib）は、Infisical の手前の Cloudflare が 403（error code: 1010）で弾く
+    req = urllib.request.Request(B + path, headers={"Authorization": "Bearer " + tok, "User-Agent": "dev-local/1.0"})
     try:
         return json.load(urllib.request.urlopen(req, timeout=20))
     except urllib.error.HTTPError as e:
