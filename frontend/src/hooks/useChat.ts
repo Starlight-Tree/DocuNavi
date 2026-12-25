@@ -207,7 +207,8 @@ export interface UseChat {
   hasConversation: boolean;
   /**
    * 範囲が、サーバーに反映されなかった可能性があるとき true（直近の回答の messageMetadata が、送った範囲と合わない・
-   * 範囲を返さない旧 API）。回答が最後まで届いていないとき・範囲を指定していないときは false。
+   * 範囲を返さない旧 API）。回答が最後まで届いていないとき・直近のターンで範囲を送っていないとき（すべて・資料を選んだターン・
+   * 保存済みの会話を開いただけ）は false。
    */
   scopeMismatch: boolean;
   /**
@@ -258,12 +259,23 @@ export function useChat(): UseChat {
     documentIdsRef.current = ids;
     setDocumentIdsState(ids);
   }, []);
-  const applyScope = useCallback((next: ChatScope, unknown: boolean, unavailable = false) => {
-    scopeRef.current = next;
-    setScopeState(next);
-    setScopeUnknown(unknown);
-    setScopeUnavailable(unavailable);
+  // 直近のターンで、範囲（対象・旧グループ）を本文に載せたか。届いた応答の処理が次の描画より先に読むので ref でも持つ
+  const [scopeSent, setScopeSentState] = useState(false);
+  const scopeSentRef = useRef(false);
+  const setScopeSent = useCallback((sent: boolean) => {
+    scopeSentRef.current = sent;
+    setScopeSentState(sent);
   }, []);
+  const applyScope = useCallback(
+    (next: ChatScope, unknown: boolean, unavailable = false) => {
+      scopeRef.current = next;
+      setScopeState(next);
+      setScopeUnknown(unknown);
+      setScopeUnavailable(unavailable);
+      setScopeSent(false);
+    },
+    [setScopeSent],
+  );
   // 送信・再試行・リセットのたびに進める。リセット前の送信の完了が、新しい送信の pending を落とさないようにする
   const jobRef = useRef(0);
   // 保存された会話があるときは、起動の直後から取得する（取得が始まるまで、空の案内を一瞬出さない）
@@ -298,10 +310,11 @@ export function useChat(): UseChat {
           if (chosen !== null && chosen.length > 0) body.document_ids = chosen;
           else if (current.kind === 'target') body.target = current.name;
           else if (current.kind === 'collection') body.collection = current.name;
+          setScopeSent(body.target !== undefined || body.collection !== undefined);
           return { body };
         },
       }),
-    [fetchStream],
+    [fetchStream, setScopeSent],
   );
   // サーバーが transient なデータ部分で知らせる、いまの段階と、失敗の付帯情報（履歴には入らない）
   const [phase, setPhase] = useState<ChatPhase | null>(null);
@@ -325,6 +338,9 @@ export function useChat(): UseChat {
       const id = message?.role === 'assistant' ? message.metadata?.thread_id : undefined;
       if (validThreadId(id)) {
         if (id !== threadIdRef.current) {
+          // 資料を選んで始めた会話は、対象を送っていないので、サーバーでは「すべて」で固定される。画面の範囲もそろえる
+          // （対象のまま持つと、次に対象を送って 409 になる）
+          if (threadIdRef.current === null && !scopeSentRef.current) applyScope(ALL_SCOPE, false);
           threadIdRef.current = id;
           setThreadId(id);
           saveThreadId(id);
@@ -332,7 +348,7 @@ export function useChat(): UseChat {
         return;
       }
     }
-  }, [chat.messages]);
+  }, [applyScope, chat.messages]);
 
   const messages = useMemo(() => toChatMessages(chat.messages), [chat.messages]);
   const pending = chat.status === 'submitted' || chat.status === 'streaming';
@@ -361,6 +377,7 @@ export function useChat(): UseChat {
   }, [chat.messages]);
 
   const scopeMismatch =
+    scopeSent &&
     scope.kind !== 'all' &&
     !pending &&
     lastMeta !== null &&
