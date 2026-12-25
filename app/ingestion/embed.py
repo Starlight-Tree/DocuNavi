@@ -77,9 +77,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.max_chunks < 1 or args.max_calls < 1 or (args.concurrency is not None and args.concurrency < 1):
         print("--max-chunks・--max-calls・--concurrency は 1 以上にしてください。", file=sys.stderr)
         return 2
+    load_dotenv()  # use_vertex() も .env の値を見るので、先に読む
     concurrency = args.concurrency if args.concurrency is not None else (VERTEX_CONCURRENCY if use_vertex() else 1)
 
-    load_dotenv()
     url = database_url()
     if not url:
         print(

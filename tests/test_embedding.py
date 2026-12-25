@@ -4,6 +4,7 @@
 （実行の承認を得てから確かめる）。
 """
 
+import contextlib
 import math
 import threading
 from types import SimpleNamespace
@@ -462,6 +463,23 @@ def test_apply_on_vertex_ai_does_not_need_an_api_key(_env, monkeypatch, capsys):
     monkeypatch.setattr(cli, "GeminiEmbedder", lambda *args, **kwargs: object())
     assert cli.main(["--apply"]) == 1
     assert "GEMINI_API_KEY" not in capsys.readouterr().err
+
+
+def test_the_default_concurrency_follows_vertex_ai_set_in_the_env_file(_env, monkeypatch, capsys):
+    monkeypatch.setenv("EMBEDDING_USE_VERTEXAI", "")
+    monkeypatch.setenv("D1_API_URL", "https://unused.invalid")
+    monkeypatch.setattr(cli, "load_dotenv", lambda *a, **k: monkeypatch.setenv("EMBEDDING_USE_VERTEXAI", "true"))
+    monkeypatch.setattr(cli, "sync_client", lambda *a, **k: contextlib.nullcontext(object()))
+    monkeypatch.setattr(cli, "D1EmbeddingStore", lambda client: object())
+    seen = {}
+
+    def fake_embed_pending(*args, **kwargs):
+        seen.update(kwargs)
+        raise cli.D1Error("stop")
+
+    monkeypatch.setattr(cli, "embed_pending", fake_embed_pending)
+    assert cli.main([]) == 1
+    assert seen["concurrency"] == cli.VERTEX_CONCURRENCY
 
 
 @pytest.mark.parametrize("flag", ["--max-chunks", "--max-calls"])
