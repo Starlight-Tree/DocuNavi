@@ -71,7 +71,7 @@ flowchart LR
     A --> G[Gemini]
     A --> DB[("Postgres + pgvector<br/>Prisma Postgres")]
     AU --> DB
-    R2[("Cloudflare R2<br/>PDF・バックアップ")] -.取り込み.-> DB
+    R2[("Cloudflare R2<br/>PDF・<br/>バックアップ")] -.取り込み.-> DB
 ```
 
 詳細は [docs/architecture.md](docs/architecture.md)。選んだ理由（学習のために入れた Go の中継を含む）は [docs/decisions/](docs/decisions/README.md)。
