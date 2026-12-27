@@ -19,40 +19,13 @@
 - **LLM の不安定さへの対処。** ヘッジ（遅いときに同じ要求を重ねて送る）、別モデルへのフォールバック、無料枠が尽きたときの有料キーへの切り替え（[docs/configuration.md](docs/configuration.md)）。
 - **ロール別のアクセス制御とログイン。** 見える資料グループはロールで決まり、権限はサーバーが決めます。Better Auth（Google）の JWT を検証します。
 
-## アーキテクチャ
+## 開発方針
 
-本番（Prisma Postgres）:
+**AI 駆動開発です。AI への規則、ADR、テスト、評価で進め方を縛っています。**
 
-```mermaid
-flowchart LR
-    B[ブラウザー] --> W["Cloudflare Worker<br/>docunavi (Next.js)"]
-    B -->|"/chat/stream (SSE)"| R["Go の SSE 中継<br/>Cloud Run"]
-    B -->|"/chat ほか"| A
-    R --> A["FastAPI + LangGraph<br/>Cloud Run"]
-    B -->|ログイン| AU["Cloudflare Worker<br/>docunavi-api (Better Auth)"]
-    A --> G[Gemini]
-    A --> DB[("Postgres + pgvector<br/>Prisma Postgres")]
-    AU --> DB
-    R2[("Cloudflare R2<br/>PDF・バックアップ")] -.取り込み.-> DB
-```
-
-質問は、入力ガード → エージェント（資料を検索するツール呼び出しのループ）→ 出力ガードの順に LangGraph で処理します。詳細は [docs/architecture.md](docs/architecture.md)。選んだ理由（学習のために入れた Go の中継を含む）は [docs/decisions/](docs/decisions/README.md)。
-
-### 検証環境（AlloyDB Express）
-
-`docunavi-gcp-*` は、テストと検証のための別スタックです。PostgreSQL 互換の AlloyDB Express と、本番とは異なる認証サービス・接続構成（Private Service Connect、SSE の中継なし）で、アプリが動くことを確かめます。本番（Prisma Postgres）とは独立していて、ダミーデータだけを使います。データの継続的な同期も、自動のフェイルオーバーもありません。この構成を本番に採用するかは未決定です。詳細と制限は [docs/architecture.md](docs/architecture.md#検証環境alloydb-express)。
-
-```mermaid
-flowchart LR
-    B[ブラウザー] --> W["Cloudflare Worker<br/>docunavi-gcp-web"]
-    W -->|"/api/auth/*"| AU["Cloud Run<br/>docunavi-gcp-auth"]
-    B -->|"/chat, /chat/stream"| A["Cloud Run<br/>docunavi-gcp<br/>FastAPI + LangGraph"]
-    A --> G[Gemini]
-    A -->|PSC| DB[("AlloyDB Express")]
-    AU -->|PSC| DB
-```
-
-チャット（SSE を含む）は、ブラウザーから API へ直接つなぎます（Go の中継は通しません）。
+- **AI への規則:** [CLAUDE.md](CLAUDE.md) に、承認が要る操作（プッシュ・デプロイ・クラウドへの書き込み）を書き、`.claude/hooks/` のフックが危ないコマンドを止めます。
+- **設計の判断:** 重要な決定とその理由を、ADR に残します（[docs/decisions/](docs/decisions/README.md)）。
+- **検証:** キーなしのモックで動くテスト（[docs/testing.md](docs/testing.md)）と、検索の構成ごとの評価（[evals/README.md](evals/README.md)）。
 
 ## クイックスタート
 
@@ -70,19 +43,81 @@ cp .env.example .env.local   # 初回だけ
 npm run dev
 ```
 
-テスト: `pip install -r requirements-dev.txt && pytest` と `cd frontend && npm test`。テストはキーなしのモック（固定の返答、資料の検索なし）で動きます。
+## 仕組み
+
+```mermaid
+flowchart LR
+    Q["質問"] --> I["入力ガード"]
+    I --> AG["エージェント<br/>（ツール<br/>呼び出しの<br/>ループ）"]
+    AG -->|"検索"| S["資料<br/>（BM25 + pgvector、<br/>リランク）"]
+    S -->|"見つけた箇所"| AG
+    AG --> O["出力ガード"]
+    O --> R["出典つきの<br/>回答"]
+```
+
+質問は、入力ガード → エージェント（資料を検索するツール呼び出しのループ）→ 出力ガードの順に LangGraph で処理します。回答の下のボタンから、出典の資料とページを開けます。検索の設計と測り方は [docs/search-design.md](docs/search-design.md)。
+
+## アーキテクチャ
+
+### 本番（Prisma Postgres）
+
+```mermaid
+flowchart LR
+    B[ブラウザー] --> W["Cloudflare Worker<br/>docunavi (Next.js)"]
+    B -->|"/chat/stream (SSE)"| R["Go の SSE 中継<br/>Cloud Run"]
+    B -->|"/chat ほか"| A
+    R --> A["FastAPI + LangGraph<br/>Cloud Run"]
+    B -->|ログイン| AU["Cloudflare Worker<br/>docunavi-api (Better Auth)"]
+    A --> G[Gemini]
+    A --> DB[("Postgres + pgvector<br/>Prisma Postgres")]
+    AU --> DB
+    R2[("Cloudflare R2<br/>PDF・バックアップ")] -.取り込み.-> DB
+```
+
+詳細は [docs/architecture.md](docs/architecture.md)。選んだ理由（学習のために入れた Go の中継を含む）は [docs/decisions/](docs/decisions/README.md)。
+
+### 検証環境（AlloyDB Express）
+
+`docunavi-gcp-*` は、テストと検証のための別スタックです。PostgreSQL 互換の AlloyDB Express と、本番とは異なる認証サービス・接続構成（Private Service Connect、SSE の中継なし）で、アプリが動くことを確かめます。本番（Prisma Postgres）とは独立していて、ダミーデータだけを使います。データの継続的な同期も、自動のフェイルオーバーもありません。この構成を本番に採用するかは未決定です。詳細と制限は [docs/architecture.md](docs/architecture.md#検証環境alloydb-express)。
+
+```mermaid
+flowchart LR
+    B[ブラウザー] --> W["Cloudflare Worker<br/>docunavi-gcp-web"]
+    W -->|"/api/auth/*"| AU["Cloud Run<br/>docunavi-gcp-auth"]
+    B -->|"/chat, /chat/stream"| A["Cloud Run<br/>docunavi-gcp<br/>FastAPI + LangGraph"]
+    A --> G[Gemini]
+    A -->|PSC| DB[("AlloyDB Express")]
+    AU -->|PSC| DB
+```
+
+チャット（SSE を含む）は、ブラウザーから API へ直接つなぎます（Go の中継は通しません）。
 
 ## ドキュメント
+
+文書は日本語です。
+
+### まず読む
 
 | 文書 | 内容 |
 |---|---|
 | [docs/README.md](docs/README.md) | 全文書の索引 |
 | [docs/features.md](docs/features.md) | 機能一覧（条件・制限つき） |
+
+### 設計
+
+| 文書 | 内容 |
+|---|---|
 | [docs/architecture.md](docs/architecture.md) | 処理の流れとディレクトリ構成 |
 | [docs/configuration.md](docs/configuration.md) | 環境変数、LLM の遅延・失敗への対処 |
 | [docs/api.md](docs/api.md) | API の仕様 |
-| [docs/testing.md](docs/testing.md) | テストの実行方法、主要シナリオ、未検証事項 |
 | [docs/decisions/](docs/decisions/README.md) | 重要な決定と、その理由 |
+| [CLAUDE.md](CLAUDE.md) | AI コーディングエージェント向けの規則 |
+
+### 検証・記録
+
+| 文書 | 内容 |
+|---|---|
+| [docs/testing.md](docs/testing.md) | テストの実行方法、主要シナリオ、未検証事項 |
 | [evals/README.md](evals/README.md) | 評価の手順と結果 |
 
 ## このリポジトリについて
