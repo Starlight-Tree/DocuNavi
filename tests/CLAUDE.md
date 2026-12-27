@@ -1,49 +1,50 @@
-# tests/（バックエンドのテスト）
+# tests/ (backend tests)
 
-全体の方針・禁止事項は、ルートの [CLAUDE.md](../CLAUDE.md)。実行の手順と CI は [docs/testing.md](../docs/testing.md)。`app/` のテストの注意は [app/CLAUDE.md](../app/CLAUDE.md) の「テスト」。
+Project-wide rules: root [CLAUDE.md](../CLAUDE.md). How to run, and CI: [docs/testing.md](../docs/testing.md). Notes on `app/` tests: [app/CLAUDE.md](../app/CLAUDE.md) "Tests".
 
-`pytest`（`pyproject.toml`: `testpaths = ["tests"]`、`pythonpath = ["."]`）。**実 API・本物の DB・外部の認証サーバーを呼ばない。** 画面側のテストは `frontend/`（Vitest・Playwright）。Django の試作のテストは `ops/django-saas/saas/tests/`（別の venv。製品の `pytest` には含まれない）。
+- `pytest` (`pyproject.toml`: `testpaths = ["tests"]`, `pythonpath = ["."]`). **Never call the real API, a real DB or an external auth server.**
+- UI tests live in `frontend/` (Vitest, Playwright). The Django prototype's tests live in `ops/django-saas/saas/tests/` (separate venv; not part of the product `pytest`).
 
-## 置き場所（フラット。移動しない）
+## Layout (flat; do not move files)
 
-ファイルが多い（約 80）が、領域別のサブディレクトリーは作らない。`from tests.fakes import …` のように `tests.` から import するテストがあり、移すと import・`monkeypatch` の対象・CI が崩れる。**ファイル名の先頭で領域を分ける。**
+About 80 files, but create no per-area subdirectories: some tests import from `tests.` (e.g. `from tests.fakes import …`), and moving files breaks imports, `monkeypatch` targets and CI. **The file-name prefix marks the area.**
 
-| 領域 | ファイル名 | 例 |
+| Area | File names | Example |
 |---|---|---|
-| API（HTTP・SSE・切断・エラー） | `test_chat_*` `test_api_errors` `test_health` `test_http_smoke` `test_threads*` `test_documents*` `test_document_*` `test_graph_api` `test_collections*` `test_collection_scope` | `test_chat_stream.py` |
-| LLM・グラフ・ガード | `test_llm_*` `test_real_api_faults`（`real_api_faults.py` の検査） `test_hedged_stream` `test_key_switch` `test_guardrails` `test_streaming_guard` `test_dangling_tool_calls` `test_checkpointer_injection` | `test_llm_fallback.py` |
-| 検索 | `test_search_*` `test_embedding` `test_fake_search` | `test_search_pipeline.py` |
-| 認証・アクセス制御 | `test_auth` `test_access*` | `test_access.py` |
-| 履歴 | `test_history_*` | `test_history_store.py` |
-| 取り込み・R2・PDF | `test_ingestion*` `test_r2_*` `test_zahard_pdf` | `test_ingestion_sync.py` |
-| 運用（ops/） | `test_budget_guard*` `test_mcp_search` `test_cloudbuild*` | `test_budget_guard.py` |
-| 評価の道具（scripts/・evals/） | `test_eval_*` `test_bm25_*` `test_relations` | `test_eval_graph.py` |
-| 開発環境のガード・フック | `test_guard_*` `test_hook_event_log` `test_session_rules_hook` `test_check_sensitive_terms` `test_preview_script` | `test_guard_cloud_cli.py` |
+| API (HTTP, SSE, disconnects, errors) | `test_chat_*` `test_api_errors` `test_health` `test_http_smoke` `test_threads*` `test_documents*` `test_document_*` `test_graph_api` `test_collections*` `test_collection_scope` | `test_chat_stream.py` |
+| LLM, graph, guards | `test_llm_*` `test_real_api_faults` (checks `real_api_faults.py`) `test_hedged_stream` `test_key_switch` `test_guardrails` `test_streaming_guard` `test_dangling_tool_calls` `test_checkpointer_injection` | `test_llm_fallback.py` |
+| Search | `test_search_*` `test_embedding` `test_fake_search` | `test_search_pipeline.py` |
+| Auth, access control | `test_auth` `test_access*` | `test_access.py` |
+| History | `test_history_*` | `test_history_store.py` |
+| Ingestion, R2, PDF | `test_ingestion*` `test_r2_*` `test_zahard_pdf` | `test_ingestion_sync.py` |
+| Operations (ops/) | `test_budget_guard*` `test_mcp_search` `test_cloudbuild*` | `test_budget_guard.py` |
+| Evaluation tools (scripts/, evals/) | `test_eval_*` `test_bm25_*` `test_relations` | `test_eval_graph.py` |
+| Dev-environment guards and hooks | `test_guard_*` `test_hook_event_log` `test_session_rules_hook` `test_check_sensitive_terms` `test_preview_script` | `test_guard_cloud_cli.py` |
 
-## fixture と補助モジュール
+## Fixtures and helper modules
 
-| 種類 | 置き場所 | 命名 |
+| Kind | Location | Naming |
 |---|---|---|
-| 全テストに効く pytest fixture（`autouse`） | `conftest.py` | `fake_search`（検索を偽物に）、`vector_only_search`（検索の重ねを off に）。**勝手に増やさない** |
-| 共通の pytest fixture（`client` `searching_llm`） | `conftest.py` | 名詞。`monkeypatch` で戻る形にする |
-| 偽物・テストデータの部品（pytest の外から import するもの） | `tests/<話題>.py`。既存: `fakes.py`（偽の検索・LLM）、`pdf_fixtures.py` `bm25_fixtures.py`（PDF・コーパス）、`zahard_corpus.py` `rag_eval_cases.py`（評価用の資料と質問）、`real_api_faults.py` | `test_` で始めない（pytest が拾うため）。新しい部品は `<話題>_fixtures.py` か `fakes.py` に足す |
-| 手動・E2E 用のサーバー | `tests/*_server.py`（`e2e_server.py` は Playwright、`real_api_server.py` は実 API の検証用） | `test_` で始めない。起動はテストの外 |
-| 1 ファイルだけで使う fixture | そのテストファイルの中 | 他のファイルが要るようになったら `conftest.py` か補助モジュールへ |
+| pytest fixtures applied to every test (`autouse`) | `conftest.py` | `fake_search` (fakes search), `vector_only_search` (turns the search layers off). **Add no more unasked** |
+| Shared pytest fixtures (`client` `searching_llm`) | `conftest.py` | Nouns. Must restore via `monkeypatch` |
+| Fakes and test-data parts imported from outside pytest | `tests/<topic>.py`. Existing: `fakes.py` (fake search and LLM), `pdf_fixtures.py` `bm25_fixtures.py` (PDFs, corpora), `zahard_corpus.py` `rag_eval_cases.py` (evaluation documents and questions), `real_api_faults.py` | Never start with `test_` (pytest would collect it). New parts go in `<topic>_fixtures.py` or `fakes.py` |
+| Servers for manual use and E2E | `tests/*_server.py` (`e2e_server.py`: Playwright; `real_api_server.py`: real-API verification) | Never start with `test_`. Started outside the tests |
+| Fixture used by one file only | In that test file | Move to `conftest.py` or a helper module once another file needs it |
 
-既存のファイルの改名・移動はしない（上の理由）。**新しいファイルから**この表に従う。
+Do not rename or move existing files. The table applies **to new files**.
 
-## 守ること
+## Rules
 
-- **検索を差し替える名前を変えない。** `conftest.py` は `tools.search_chunks_async` を、`test_search_pipeline*.py` は `search_vector.search` などを `monkeypatch` する。モジュール・関数を移したら、差し替えも同じ変更で直す（空振りして本物を呼ぶ）。
-- **本物の検索を確かめるテストは `@pytest.mark.real_search`**（差し替えを外す）。DB と埋め込みは、そのテスト自身が偽物にする。
-- **モックモードに固定する。** `conftest.py` は `GEMINI_API_KEY` `DATABASE_URL` を空にして import する。`.env` に実キーがあっても動く。この冒頭を変えない。
-- **API の応答にエラー本文・サーバーのパスが出ないことを、テストで確かめる**（固定メッセージ）。
-- 実 API を呼ぶ検証（`tests/real_api_*`、`npm run test:e2e:real-api`）は課金。確認なしに実行しない。
-- 関係図（`/documents/{id}/graph` `/impact`）の辺には、作った時刻（`updated_at`、秒単位）が付く。2 回の応答を比べるテストは、`app.relations.extract.datetime` を固定する（`test_access.py::test_the_default_role_behaves_exactly_like_access_mode_off` が、固定しないで 2026-11-01 に約 15% 失敗していた）。
+- **Never rename what the search patches target.** `conftest.py` monkeypatches `tools.search_chunks_async`; `test_search_pipeline*.py` monkeypatches `search_vector.search` and others. When moving a module or function, fix the patches in the same change (otherwise they miss and the real one gets called).
+- **Tests of the real search use `@pytest.mark.real_search`** (removes the patch). Such a test fakes the DB and embeddings itself.
+- **Mock mode is pinned.** `conftest.py` empties `GEMINI_API_KEY` and `DATABASE_URL` before importing, so tests run even with real keys in `.env`. Do not change that preamble.
+- **Assert in tests that API responses carry no error body or server path** (fixed messages).
+- Real-API verification (`tests/real_api_*`, `npm run test:e2e:real-api`) costs money. Never run it without confirmation.
+- Relation-graph edges (`/documents/{id}/graph`, `/impact`) carry a creation time (`updated_at`, to the second). A test comparing two responses must freeze `app.relations.extract.datetime`; unfrozen, `test_access.py::test_the_default_role_behaves_exactly_like_access_mode_off` failed about 15% of runs.
 
-## 実行
+## Running tests
 
 ```bash
-.venv/bin/python -m pytest -q                 # .venv/bin/pytest のシバンが古いパスを指すことがあるので、python -m を使う
+.venv/bin/python -m pytest -q                 # use `python -m`: the shebang of .venv/bin/pytest can point at a stale path
 .venv/bin/python -m pytest tests/test_search_pipeline.py
 ```

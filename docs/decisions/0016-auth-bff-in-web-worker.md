@@ -242,7 +242,7 @@ J9 の反証（R1〜R9。出典の「R の番号」）と、この ADR で足し
 0016 が「決定」になったとき（利用者の承認のあと）に行う。いまは、どれも直していない。
 - **[0013](0013-pdf-via-same-origin-relay.md) の状態の行を直す。** 本文は書き換えない（`decisions/` の決まり）。例: 「一部置き換え済み（0014 が表示の方式〔iframe〕を、0016 が認証の扱いの一部〔`/chat/stream` に、Bearer 以外のチケットを許す。JWT を暗号化した Cookie に保存して使い回す〕を置き換えた。中継は有効）」。そのうえで、末尾の追記に、0016 への参照を 1 行足す。
 - [README.md](README.md) の 0013・0016 の行（状態の語は、同じ README の「書き方」に従う）。
-- `frontend/CLAUDE.md`（先頭の SPA の規則と例外の一覧。「層の境界」の `fetch` の規則。環境変数の規則）と、`.claude/rules/frontend.md`。**改める範囲:** 足してよいサーバー側の処理は、認証の中継（許可リスト化）・PDF の中継・BFF の中継・チケットの発行の、4 種に限る。Server Components・Server Actions・画面のサーバー側の描画は、引き続き足さない。`fetch` を `api/` と `auth/` に閉じる規則は、画面の `fetch` が同一オリジンの BFF を向くだけで、保たれる。
+- `frontend/CLAUDE.md`（先頭の SPA の規則と例外の一覧。「Layers」の `fetch` の規則。環境変数の規則）と、`.claude/rules/frontend.md`。**改める範囲:** 足してよいサーバー側の処理は、認証の中継（許可リスト化）・PDF の中継・BFF の中継・チケットの発行の、4 種に限る。Server Components・Server Actions・画面のサーバー側の描画は、引き続き足さない。`fetch` を `api/` と `auth/` に閉じる規則は、画面の `fetch` が同一オリジンの BFF を向くだけで、保たれる。
 - [architecture.md](../architecture.md) の「ログインの流れ」（Bearer 直送の図と文）、[configuration.md](../configuration.md) の「ログイン（認証）」（チケットの Secret・検証）、[api.md](../api.md)（`/chat/stream` のヘッダー）、[deploy.md](../deploy.md)（Secret の登録）。`ops/sse-relay/CLAUDE.md` は、変更が要らないことを確かめる。
 
 ## 出典

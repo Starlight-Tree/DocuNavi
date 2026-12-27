@@ -72,7 +72,7 @@ local スコープの `{"type":"http","url":"<Cloud Run の URL>/mcp","headersHe
 
 ### 予備: プロキシ（`scripts/mcp-proxy.sh`）
 
-`gcloud run services proxy docunavi-mcp --port 3001` で、手元に認証付きの中継を立てる方法。いまは予備で、ユーザーが明示的に指示したときだけ実行する（CLAUDE.md の「MCP の接続」）。
+`gcloud run services proxy docunavi-mcp --port 3001` で、手元に認証付きの中継を立てる方法。いまは予備で、ユーザーが明示的に指示したときだけ実行する（CLAUDE.md の「MCP connection」）。
 
 - 呼び出し側の権限は、ユーザー自身の `roles/run.invoker`（プロキシがユーザーの ID で認証する）。ヘッダーも秘密情報も、登録には要らない。ホスト側で立てた中継に、コンテナから届くかは未確認。
 - gcloud の部品が入っていないと動かない。この gcloud は部品の管理が無効（apt 版）なので `sudo apt-get install google-cloud-cli-cloud-run-proxy` が要る。再ビルドで消える（`devcontainer.json` にも `Dockerfile` にも足していない）。再ビルド後は `gcloud auth login` → この apt → スクリプト → `/mcp` で Reconnect。

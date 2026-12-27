@@ -1,48 +1,48 @@
-# ops/sse-relay/（Go の SSE 中継）
+# ops/sse-relay/ (Go SSE relay)
 
-全体の方針・禁止事項は、ルートの [CLAUDE.md](../../CLAUDE.md)。状態・本番の測定・再配備の前提は [README.md](README.md)。Go を採った理由と条件は `docs/target-architecture.md` の「Go の SSE 中継」と `docs/go-architecture-plan.md`。
+Project-wide rules: root [CLAUDE.md](../../CLAUDE.md). Status, production measurements and redeploy prerequisites: [README.md](README.md). Why Go, and under what conditions: `docs/target-architecture.md` 「Go の SSE 中継」 and `docs/go-architecture-plan.md`.
 
-画面（Worker `docunavi`）の `POST /chat/stream` を FastAPI へ中継するだけの小さなサービス。標準ライブラリだけ。**Cloud Run `docunavi-sse-relay` に配備済みで、本番の画面はここを通る。** 新しいパス・認証・ビジネスロジックを足さない。
+A small service that only relays `POST /chat/stream` from the UI (Worker `docunavi`) to FastAPI. Standard library only. **Deployed to Cloud Run as `docunavi-sse-relay`; the production UI goes through it.** Add no new path, auth or business logic.
 
-## 構成（`main.go` ひとつ。分けない）
+## Layout (a single `main.go`; do not split)
 
-`Dockerfile` が `go.mod` と `main.go` だけを `COPY` する。ファイルを増やすと配備物が変わるので、分割は事前に承認を得る（Dockerfile の `COPY` も同じ変更で直す）。境界は次の区切りで保つ。
+The `Dockerfile` `COPY`s only `go.mod` and `main.go`. Adding files changes the deployed artifact: get approval before splitting, and fix the Dockerfile `COPY` in the same change. Keep these boundaries inside `main.go`:
 
-| 区切り | 場所（`main.go`） | 責務 |
+| Part | Where | Responsibility |
 |---|---|---|
-| 設定 | 定数、`maxStreamsFromEnv` `corsOriginsFromEnv` `maxBodyFromEnv` `rateFromEnv`、`main` のフラグ | フラグ・環境変数（`MAX_CONCURRENT_STREAMS` `CORS_ORIGINS` `SSE_MAX_BODY_BYTES` `SSE_RATE_LIMIT_PER_MIN` `SSE_RATE_LIMIT_BURST` `SSE_RATE_LIMIT_TRUST_XFF` `SSE_RATE_LIMIT_TRUSTED_PROXIES`）の読み取りと検証。**`get func(string) string` を受け取り、`os.Getenv` を直接呼ばない**（テストで差し替える） |
-| 同時数の上限 | `streamLimiter`（`tryAcquire` `release` `reject`） | 原子的な加算で上限を守る。断る 503 の本文・`Retry-After`・CORS。枠は必ず戻す |
-| レート制限 | `rateLimiter`（`admit` `take`）、`clientIP` | 新しい接続の開始だけを数える（ping・開いている接続は対象外）。キーはクライアント IP だけ（既定は接続元 `RemoteAddr`。`SSE_RATE_LIMIT_TRUST_XFF=true` のときだけ `X-Forwarded-For` を右端から `SSE_RATE_LIMIT_TRUSTED_PROXIES` 段目〔既定 1 = Cloud Run 直受け。LB を挟むなら 2〕で読む。それより左は無視。Authorization は見ない）。超えたら 429（日本語の固定文・`Retry-After`）。キー数の上限と掃除がある |
-| ハンドラー | `newRelayWith`（`newRelay` は上限なしの薄い包み） | 経路（`POST`/`OPTIONS /chat/stream` だけ）、`ReverseProxy`、切断の伝播、`EnableFullDuplex`。POST の順序は、レート制限（429）→ `Content-Length` 超過（413）→ 同時数（503）→ 本文を上限つきで読み切る（超過は 413。上流には何も送らない） |
-| 書き込み | `heartbeatWriter` | 本文が止まっている間の `: ping`。**イベントの途中には挟まない**。書き込みと Flush のたびに期限（定数 `defaultWriteStall` = 30 秒。フラグ・環境変数は無い）を付け、下流が読まずに詰まったら接続を切る（上流も取り消される。中継のバッファーは増やさない） |
-| 起動 | `main` | 待ち受け（HTTP/1.1 と h2c）、`ReadHeaderTimeout`。`WriteTimeout` は付けない |
-| ログ | `log.New(os.Stderr, "relay: ", …)` と `streamLimiter.logf` | **リクエストの本文・Authorization・質問文を出さない**。件数と原因の種類だけ。クライアントの切断（`context.Canceled`）はログに出さない |
-| テスト | `main_test.go`（36 件） | 偽の上流（`httptest`）で、流れ方・切断・ping・同時数の上限・CORS・設定・本文の上限・レート制限・即時の転送・詰まった下流を確かめる |
+| Config | Constants, `maxStreamsFromEnv` `corsOriginsFromEnv` `maxBodyFromEnv` `rateFromEnv`, flags in `main` | Read and validate flags and env vars (`MAX_CONCURRENT_STREAMS` `CORS_ORIGINS` `SSE_MAX_BODY_BYTES` `SSE_RATE_LIMIT_PER_MIN` `SSE_RATE_LIMIT_BURST` `SSE_RATE_LIMIT_TRUST_XFF` `SSE_RATE_LIMIT_TRUSTED_PROXIES`). **Take `get func(string) string`; never call `os.Getenv` directly** (tests swap it) |
+| Concurrency limit | `streamLimiter` (`tryAcquire` `release` `reject`) | Enforce the limit with atomic adds. Body, `Retry-After` and CORS of the rejecting 503. Always return the slot |
+| Rate limit | `rateLimiter` (`admit` `take`), `clientIP` | Count only new connection starts (pings and open connections are exempt). The key is the client IP only: by default the peer `RemoteAddr`; only with `SSE_RATE_LIMIT_TRUST_XFF=true`, the `X-Forwarded-For` entry `SSE_RATE_LIMIT_TRUSTED_PROXIES` from the right (default 1 = Cloud Run direct; 2 behind an LB), ignoring everything further left. Authorization is not inspected. Over the limit: 429 (fixed Japanese text, `Retry-After`). The key count is capped and swept |
+| Handler | `newRelayWith` (`newRelay` is a thin wrapper with no limits) | Routing (`POST`/`OPTIONS /chat/stream` only), `ReverseProxy`, disconnect propagation, `EnableFullDuplex`. POST order: rate limit (429) → `Content-Length` over the cap (413) → concurrency (503) → read the whole body under the cap (over: 413, nothing sent upstream) |
+| Writes | `heartbeatWriter` | `: ping` while the body is idle. **Never inside an event.** Every write and Flush gets a deadline (constant `defaultWriteStall` = 30 s; no flag or env var); if the downstream stalls without reading, cut the connection (the upstream is cancelled too; the relay's buffer never grows) |
+| Startup | `main` | Listen (HTTP/1.1 and h2c), `ReadHeaderTimeout`. No `WriteTimeout` |
+| Logging | `log.New(os.Stderr, "relay: ", …)` and `streamLimiter.logf` | **Never log request bodies, Authorization or question text.** Counts and cause kinds only. Client disconnects (`context.Canceled`) are not logged |
+| Tests | `main_test.go` (36 tests) | A fake upstream (`httptest`) checks streaming, disconnects, ping, the concurrency limit, CORS, config, the body cap, the rate limit, immediate forwarding and a stalled downstream |
 
-## 守ること
+## Rules
 
-- **中継するのは `POST /chat/stream` と、その `OPTIONS` だけ。** ほかのパスは 404、ほかのメソッドは 405。
-- **認証を持たない。** `Authorization` はそのまま渡し、検証は上流（FastAPI）が行う。ここでヘッダーを見て分岐しない（レート制限の `X-Forwarded-For` は、接続元の IP を得るためだけで、既定では読まない）。
-- **本文は届いた分だけすぐ流す**（`FlushInterval = -1`）。バッファーしない。`Server.WriteTimeout` を付けない（代わりに、書き込みごとの期限 `defaultWriteStall`）。
-- **要求の本文は 1 MiB まで**（`SSE_MAX_BODY_BYTES`。0 で無制限）。**レート制限は新しい接続の開始だけ**（既定 60 回/分・バースト 10。`SSE_RATE_LIMIT_PER_MIN=0` で無効）。断る 413・429 の `detail` は日本語の固定文（画面が見せる）。
-- **クライアントが切れたら上流も取り消す。** この伝播を壊さない（`TestRelayPropagatesClientDisconnect`、`TestRelayAcceptsH2CAndPropagatesCancel`）。
-- **CORS の許可は `CORS_ORIGINS` の完全一致だけ。** `*` を入れない（入れさせない検証がある）。`Allow-Credentials` を付けない。
-- **上限の 503 の `detail` は日本語の固定文。** 画面（`frontend/src/api/chat.ts` の `SERVER_DETAIL_STATUSES`）がそのまま見せる。文面や状態を変えるときは画面も確認する。
-- コードを変えても、**デプロイしない**。配備は承認を得て、ユーザーが実行する。本番の版・環境変数・戻しは、README の「本番の状態」。
-- `bench/bench.py` と `bench/sse_upstream.py` は、絞り込む前の中継（`GET /stream`）で測ったもの。いまの中継にはそのままでは使えない。`bench/trial_load.py` は、いまの `POST /chat/stream` 用。
-- **Go の版は食い違っている（記録だけ。2026-12-26 に確認し、直していない）。** 開発コンテナ（`.devcontainer/Dockerfile` と `install-go.sh`）と、`go.mod` 3 つ（中継・疑似の上流・`ops/read-api`）は 1.26.10。CI は `go.mod` から読むので 1.26.10。`Dockerfile` は、中継と疑似の上流が `golang:1.27.4`、`ops/read-api` が `golang:1.27.3`（Dependabot が上げる）。2026-12-26 の本番の中継のイメージ（`6184c12`）は、そのコミットの `Dockerfile` では 1.27.4。揃えるときは、承認を得て、これらを一度に合わせる（開発コンテナのハッシュと再ビルドはホストの作業）。
+- **Relay only `POST /chat/stream` and its `OPTIONS`.** Other paths: 404. Other methods: 405.
+- **No auth here.** Pass `Authorization` through; the upstream (FastAPI) verifies it. Never branch on headers (the rate limit reads `X-Forwarded-For` only to get the peer IP, and not by default).
+- **Forward body bytes as they arrive** (`FlushInterval = -1`); never buffer. Set no `Server.WriteTimeout` (the per-write deadline `defaultWriteStall` replaces it).
+- **Request bodies are capped at 1 MiB** (`SSE_MAX_BODY_BYTES`; 0 = unlimited). **The rate limit counts only new connection starts** (default 60/min, burst 10; `SSE_RATE_LIMIT_PER_MIN=0` disables it). The `detail` of the rejecting 413 and 429 is fixed Japanese text (the UI shows it).
+- **When the client disconnects, cancel the upstream too.** Keep this propagation (`TestRelayPropagatesClientDisconnect`, `TestRelayAcceptsH2CAndPropagatesCancel`).
+- **CORS allows only exact matches in `CORS_ORIGINS`.** Never `*` (validation rejects it). Never send `Allow-Credentials`.
+- **The `detail` of the limit 503 is fixed Japanese text**, shown as is by the UI (`SERVER_DETAIL_STATUSES` in `frontend/src/api/chat.ts`). When changing the text or status, check the UI too.
+- **Never deploy**, even after changing code. Deployment needs approval and is run by the user. Production version, env vars and rollback: README 「本番の状態」.
+- `bench/bench.py` and `bench/sse_upstream.py` measured the relay before it was narrowed (`GET /stream`) and do not work as is against the current one. `bench/trial_load.py` targets the current `POST /chat/stream`.
+- **Go versions disagree (recorded only; checked 2026-12-26, not fixed).** The dev container (`.devcontainer/Dockerfile`, `install-go.sh`) and the three `go.mod` (relay, fake upstream, `ops/read-api`) use 1.26.10; CI reads `go.mod`, so 1.26.10. The `Dockerfile`s use `golang:1.27.4` (relay, fake upstream) and `golang:1.27.3` (`ops/read-api`); Dependabot bumps them. The production relay image on 2026-12-26 (`6184c12`) is 1.27.4 per that commit's `Dockerfile`. To align them, get approval and change all at once (the dev container hash and rebuild are host work).
 
-## 疑似の上流（`ops/sse-fake-upstream/`）
+## Fake upstream (`ops/sse-fake-upstream/`)
 
-LLM・DB・認証を持たない負荷試験用の上流。`POST /chat/stream`（シナリオはクエリで指定）と `/stats` `/health` だけ。製品の経路には入らない。使い方は `main.go` の先頭のコメント。テスト 11 件。
+A load-test upstream with no LLM, DB or auth: only `POST /chat/stream` (scenario chosen by query), `/stats` and `/health`. Never in the product path. Usage: the comment at the top of its `main.go`. 11 tests.
 
-## テスト
+## Running tests
 
-CI（`.github/workflows/ci.yml` の `go` ジョブ）が、両方で `go vet` と `go test -race` を実行する。変更したら、それぞれのディレクトリーでも実行する。実 API・外部通信は使わない（`httptest` とループバックだけ）。
+CI (the `go` job in `.github/workflows/ci.yml`) runs `go vet` and `go test -race` in both. After a change, run them in each directory too. No real API or external network (`httptest` and loopback only).
 
 ```bash
 cd ops/sse-relay && go vet ./... && go test -race -count=1 ./...
 cd ../sse-fake-upstream && go vet ./... && go test -race -count=1 ./...
 ```
 
-2026-11-01 に上の 2 組が通ることを確かめた（Go 1.26.10）。
+Status: both passed on 2026-11-01 (Go 1.26.10).

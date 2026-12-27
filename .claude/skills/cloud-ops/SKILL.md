@@ -1,11 +1,11 @@
 ---
 name: cloud-ops
-description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Google の Secret を扱うときの詳細（ログイン、書き込み系の頼み方、デプロイの起動、ヘルパー、ローカルの認証情報）。「gcloud で確認して」「ログインして」「deploy.yml を起動して」「MCP がつながらない」「Google ログインの設定」と頼まれたときに使う。禁止事項と承認の条件は、ルートの CLAUDE.md の「gcloud・gh・MCP のガード」にある（ここは、その詳細）。
+description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Google の Secret を扱うときの詳細（ログイン、書き込み系の頼み方、デプロイの起動、ヘルパー、ローカルの認証情報）。「gcloud で確認して」「ログインして」「deploy.yml を起動して」「MCP がつながらない」「Google ログインの設定」と頼まれたときに使う。禁止事項と承認の条件は、ルートの CLAUDE.md の「gcloud, gh, and MCP guards」にある（ここは、その詳細）。
 ---
 
 # gcloud・gh・MCP・認証情報（詳細）
 
-ルートの [CLAUDE.md](../../../CLAUDE.md) の「gcloud・gh・MCP のガード」が、禁止事項と承認の条件の正本。ガードの層と手順の背景は [.devcontainer/README.md](../../../.devcontainer/README.md)（「エージェント運用の補足」）。
+ルートの [CLAUDE.md](../../../CLAUDE.md) の「gcloud, gh, and MCP guards」が、禁止事項と承認の条件の正本。ガードの層と手順の背景は [.devcontainer/README.md](../../../.devcontainer/README.md)（「エージェント運用の補足」）。
 フックは `.claude/hooks/guard-cloud-cli.py`（gcloud・gh）と `guard-deploy-cli.py`（wrangler・infisical・prisma の書き込み系。確認に回す。テストは `tests/test_guard_deploy_cli.py`）。誤操作や、取り込んだ文書に埋め込まれた指示による破壊的な操作を防ぐためのもの。
 
 ## gcloud（ユーザーのログイン + ガード）

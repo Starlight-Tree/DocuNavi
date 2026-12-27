@@ -5,7 +5,7 @@ paths:
 
 # app/（バックエンド）の LLM・API・ガードを触るとき
 
-領域の規約は [app/CLAUDE.md](../../app/CLAUDE.md)、検索は [search.md](search.md)。2026-11-18 に、ルートの CLAUDE.md の「守ること」と「構成」から、次の項目を移した（本文は変えていない。禁止の要点はルートの CLAUDE.md にも 1 行ずつ残してある）。
+領域の規約は [app/CLAUDE.md](../../app/CLAUDE.md)、検索は [search.md](search.md)。2026-11-18 に、ルートの CLAUDE.md の「Rules」と「Architecture」から、次の項目を移した（本文は変えていない。禁止の要点はルートの CLAUDE.md にも 1 行ずつ残してある）。
 
 ## LLM の呼び出し
 

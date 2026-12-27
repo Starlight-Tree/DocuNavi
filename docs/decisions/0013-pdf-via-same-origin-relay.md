@@ -35,7 +35,7 @@
   - 理由: 規則を 1 か所に保てる。API は変えない。規則は、画面の保存アイコンと同じ（`frontend/src/lib/pdfFileName.ts`）。
   - 受け入れる点: 資料名が URL に載り、Worker のログ（`observability` 有効）に残る。
   - 採らない案: API が題名で `filename*` を作る。
-- 失敗時の応答: ステータスを保ったまま、固定の日本語だけの短い HTML を返す。API の本文は通さない（`frontend/CLAUDE.md` の「サーバーのエラー本文を画面に出さない」を守る）。
+- 失敗時の応答: ステータスを保ったまま、固定の日本語だけの短い HTML を返す。API の本文は通さない（`frontend/CLAUDE.md` の「Never show server error bodies in the UI」を守る）。
   - 実装での違い: ステータスは、そのままではなく固定の対応にした。API の 404・409 は 404、401 は 401、403 は 403、それ以外（200 でない、PDF でない）は 502。Cookie が無い・トークンを取れないときは 401 または 502。
 - フレームの制限: フレームに入れてよいのは同一オリジンだけにする（`frame-ancestors 'self'` と `X-Frame-Options: SAMEORIGIN` を応答に付ける案。実験で内蔵ビューアが動くかの確認が要る）。
   - 実装での違い: この 2 つは付けていない。リポジトリのほかの場所にも設定は無い（grep、2026-11-20）。応答ヘッダーは `Content-Type`・`Content-Disposition`・`Cache-Control`・`X-Content-Type-Options: nosniff` だけ。代わりに、`Sec-Fetch-Site: cross-site` の要求は 403 で断る。
