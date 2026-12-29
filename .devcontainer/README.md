@@ -313,89 +313,47 @@ PDF は、開いてから描画が終わるまで数秒かかります（すぐ�
 - **消し方:** `docker volume rm infisical-config-<id>`（ホスト）、または `rm -rf ~/.infisical/*`（コンテナ）。資格情報の失効は、Infisical の画面（Machine Identities）で行う（手順は未確認）。
 - **注意:** Free プランにはシークレットの版管理も監査ログも無い。CLI での更新・削除は戻せないので、原本は別の場所にも残す。
 
-## 開発環境の Docker（読み取り専用のソケットプロキシ）
+## 開発環境の Docker（開発コンテナからは使わない）
 
-**状態（2026-10-21 JST 夜）: 動いた。** プロキシは `healthy`、開発コンテナから `docker ps` が通り、inspect・exec・rm・info・images は拒否された。
-最初の起動は、プロキシが OrbStack のソケット（`root:root 0660`）を開けず再起動を繰り返した（`group_add: ["0"]` で直した）。
-**`docker logs` と `docker compose ps/logs` は使えない**（CLI が先に inspect を呼ぶため。下の「許可するもの」）。ログは `scripts/dlogs.sh` で読む。
-Container Tools の画面は、一覧が見える（検証 7）。未確認: コンテナの詳細の表示、拒否の記録の形式。
+開発コンテナには、ホストの Docker ソケットも、Docker のプロキシも渡しません（ソケットを持つ＝ホストの root とほぼ同じため）。
+Docker の CLI（`docker-cli`・`docker-compose`）はイメージに残っていますが、接続先が無いので使えません（外すと、イメージの下の層が全部作り直しになるので、次に作り直すときに外す。`.devcontainer/Dockerfile` のコメント）。
 
-開発コンテナの VS Code（Container Tools）とエージェントから、OrbStack 上の `docunavi-api` と `docunavi-frontend` の状態・ログを**見るだけ**にするための構成です。
-ホストの Docker ソケットは、開発コンテナに渡しません（ソケットを持つ＝ホストの root とほぼ同じため）。
+- コンテナの起動・停止・ログ・`docker compose` は、ホストで行います。
+- 開発コンテナの中のサーバー（Worker・API・画面）のログは、`/tmp/docunavi-dev-local/` の `worker.log`・`api.log`・`web.log`（状態は `scripts/dev.sh status`）。
+- 開発用の DB（`docunavi-db`）のログは、ホストで `docker logs docunavi-db`。中から DB を見るときは `psql -h db -U docunavi -d docunavi`（`psql` はイメージに入れてある）。
 
-| 項目 | 内容 |
-|---|---|
-| プロキシ | `.devcontainer/docker-proxy/compose.yml`。`wollomatic/socket-proxy:1.13.1`（固定）。ホストのソケットを持つのはこのコンテナだけで、ポートはホストに公開しない |
-| 起動 | `devcontainer.json` の `initializeCommand`（ホストで、コンテナの作成の前に実行）。手動なら `docker compose -f .devcontainer/docker-proxy/compose.yml up -d` |
-| 接続 | 開発コンテナを専用のネットワーク `docunavi-dev` に繋ぎ（2026-10-22 から `.devcontainer/docker-compose.yml` の `networks`。それ以前は `runArgs`）、`DOCKER_HOST=tcp://docunavi-docker-proxy:2375`。このネットワークに繋がるのは、プロキシと開発コンテナだけ（`docunavi-api`・`docunavi-frontend` は入れない） |
-| CLI | `Dockerfile` が Debian の `docker-cli` と `docker-compose`（`docker compose` のプラグイン）を入れる。デーモンは入らない |
-| 拡張 | `ms-azuretools.vscode-containers`（Container Tools） |
+2026-10-21 から 2026-12-29 までは、読み取り専用のソケットプロキシ（`docker ps` とログだけを通す）を置いていました。
+アプリを開発コンテナの中のプロセスにして、見る相手のコンテナがふだんは無くなったので、2026-12-29 に利用者の承認で外しました。
+外した物: プロキシのコンテナと定義、ネットワーク `docunavi-dev`、`initializeCommand`、`DOCKER_HOST`、ログを読むスクリプト、開発コンテナ側の拡張 Container Tools。
 
-### 許可するもの（GET だけ）
+### 開発コンテナの構成（Compose）
 
-`/_ping` `/version` `/containers/json`（一覧。`docker ps`）`/containers/<名前か ID>/logs`（`docker logs`）。API のバージョン接頭辞 `/v1.NN` は任意。HEAD は `/_ping` だけ。
-`/_ping` と `/version` は、Docker CLI が最初に呼ぶ（無いと接続の確認で失敗する）ので足した。
-
-**許可しないもの:** `/containers/<id>/json`（inspect）、`archive` `export` `top` `exec`、`/events`、`/info`、volumes・networks・secrets・images、POST・PUT・DELETE のすべて。未指定のメソッドは拒否される。
-
-- **`docker inspect` は使えない。** 稼働中のコンテナの環境変数が見えるため。`api` は `env_file: .env` なので、`GEMINI_API_KEY` などが出る。
-- **`docker compose config` も使わない。** プロキシは通さないが、コンテナの中の `.env` を読んで展開するため、`Read(./.env)` の拒否の抜け道になる。
-- **`docker logs` と `docker compose ps` / `logs` は、Forbidden になる**（2026-10-21 JST に実測）。CLI がコンテナごとに inspect を呼ぶため。`docker ps` は通る。
-  ログは `scripts/dlogs.sh <コンテナ名> [行数]` で読む（許可している `GET /containers/<名前>/logs` だけを呼ぶ。名前は `[a-zA-Z0-9_.-]` に限る）。
-  inspect を許可すれば CLI は動くが、環境変数が見えるので許可しない。
-
-### 限界
-
-- **OrbStack 上のすべてのコンテナの一覧とログが見える。** プロキシはパスでしか絞れず、docunavi のものだけには絞れない。ログに秘密を出さない運用が前提（アプリは出さない設計）。
-- **プロキシ自体がホストのソケットを持つ。** 許可リストの書き間違い（特に POST の許可）は、ホストの root と同じになる。変えるときは、必ず下の検証をやり直す。
-- **コンテナの起動・停止・削除は、ここからはできない。** `docker compose up / down / restart` はホストで行う。`POST` を許すと `/containers/create` も通り、ホストのパスをマウントしたコンテナを作れるので、許さない。
-- 接続元の制限は、プライベートアドレス全体（`172.16.0.0/12` `192.168.0.0/16` `10.0.0.0/8`）。ネットワークに繋がるのが 2 つだけ、という構成に頼っている。
-- `initializeCommand` が失敗する（ホストで `docker` が見つからない、など）と、開発コンテナの作成が止まる。
-
-### 検証（ホストで。上から順に）
-
-2026-10-21 に、7 項目を確認した（結果は、上の「状態」）。
-
-1. ホストで `docker compose -f .devcontainer/docker-proxy/compose.yml up -d`。`docker ps` に `docunavi-docker-proxy` が `healthy` で出る。
-2. 開発コンテナを再ビルド（`Dev Containers: Rebuild Container`）。作成のログに、Dockerfile の `docker --version` と `docker compose version` が出る。
-3. 開発コンテナで `docker ps`: `docunavi-api` と `docunavi-frontend` が出る（Compose を起動しておく。プロキシが落ちていると、名前が引けない）。`scripts/dlogs.sh docunavi-api 3` でログが読める。
-4. 拒否の確認: `docker inspect` `docker exec` `docker rm -f` `docker info` `docker images`（存在しない名前で実施）が、どれも拒否される。
-5. `/var/run/docker.sock` が開発コンテナに**無い**こと（`ls /var/run/docker.sock`）。
-6. 再ビルドしても、`~/.claude`（会話の履歴・MCP の登録）、`~/.gh-config`（`gh auth status`）、`~/.config/gcloud`（`gcloud auth list`）が残っていること。
-7. Container Tools の画面に、コンテナの一覧が見えること。Images と Volumes は、許可していないので `Failed to connect` と出る（想定どおり）。**inspect を拒否されて欠ける表示**（コンテナの詳細、環境変数など）を記録する。許可を広げるかは、記録を見てユーザーが決める。
-
-### 開発コンテナの構成（Compose。2026-10-22）
-
-開発コンテナは Dockerfile ベースから Compose ベースに替えた。`devcontainer.json` の `dockerComposeFile` が `../docker-compose.yml`（api・api-prod・frontend）と
-`.devcontainer/docker-compose.yml`（dev）を重ねて読む。**2026-11-11 から、開発コンテナを開いても起動するのは `dev` だけ**（`runServices`）。`api` `frontend` は、使うときにホストの `docker compose` で起動する（[docs/development.md](../docs/development.md) の「Docker Compose での起動（補助）」）。`db` は 2026-11-08 に廃止した。
+開発コンテナは Compose ベースです（2026-10-22 から）。`devcontainer.json` の `dockerComposeFile` が、`../docker-compose.yml`（api・api-prod・frontend）、`../docker-compose.pg.yml`（db）、
+`../docker-compose.pg-port.yml`（db をホストの `127.0.0.1:5433` に公開）、`.devcontainer/docker-compose.yml`（dev）を重ねて読む。**開くと起動するのは `dev` と `db`**（`runServices`。2026-12-29 から）。
+アプリ（Worker・API・画面）は、`dev` の中のプロセスとして `scripts/dev.sh` が起動する。`api` `frontend` は、使うときにホストの `docker compose` で起動する（[docs/development.md](../docs/development.md) の「Docker Compose での起動（補助）」）。
 
 **`api-prod`（profile `prod`、2026-10-26）** は本番相当の起動の確認用で、使うときはホストで名前を指定して起動する（手順は [docs/development.md](../docs/development.md) の「本番相当の起動の確認」）。
 
 | 項目 | 内容 |
 |---|---|
-| コンテナ | 開くと起動するのは `docunavi-devcontainer`（dev）と、`docunavi-docker-proxy`（別の Compose プロジェクト。`initializeCommand` が起動する）。`docunavi-api`・`docunavi-frontend`・`docunavi-api-prod` は、ホストで起動したときだけ |
-| ネットワーク | 2 つ: `docunavi-dev`（dev・プロキシ）、`docunavi-frontend-net`（frontend・api）。dev は `docunavi-dev` だけ（api に直接は届かない） |
-| 設定の置き場所 | dev の定義は `.devcontainer/docker-compose.yml`。`containerEnv` は `devcontainer.json` にも残し（場所を変えない。CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT を含む）、同じ値を dev の `environment` にも置く。どちらが効いているかは分からないので、変えるときは両方 |
-| ボリューム | 6 つ。`.devcontainer/docker-compose.yml` の `volumes` で名前を指定した。`claude-code-config-<ID>`・`gh-config-<ID>`・`gcloud-config-<ID>`・`infisical-config-<ID>`・`playwright-browsers-<ID>` と、`devcontainer-shared-project-manager`（jobnavi と共有。external なので、無ければホストで 1 回 `docker volume create devcontainer-shared-project-manager` を実行してから起動する）。履歴・ログイン・トークンは、再ビルドしても残る（2026-10-22 に確認） |
-| プロジェクト名 | `docker-compose.yml` の `name: docunavi` で固定（ホストの `docker compose up` と同じコンテナ・ボリュームを使う） |
+| コンテナ | 開くと起動するのは `docunavi-devcontainer`（dev）と `docunavi-db`（db。dev は、db が healthy になってから起動する）。`docunavi-api`・`docunavi-frontend`・`docunavi-api-prod` は、ホストで起動したときだけ |
+| ネットワーク | 1 つ: `docunavi-frontend-net`（dev・db・frontend・api）。dev は、サービス名 `db`（5432）で DB に届く。開発コンテナを開発用の DB に届かせることは、2026-12-29 に利用者が承認した（それまでは、プロキシ用の `docunavi-dev` だけに繋ぎ、DB にも api にも直接は届かせなかった）。ホストで `api`・`frontend` を起動している間は、それらにも届く |
+| ポート | dev は `127.0.0.1:3000`（画面）、db は `127.0.0.1:5433`。ホストの Compose の frontend は `3010`、api は `docker-compose.api-port.yml` を重ねたときだけ `127.0.0.1:8010` |
+| 設定の置き場所 | dev の定義は `.devcontainer/docker-compose.yml`。`containerEnv` は `devcontainer.json` にも残し（場所を変えない。CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT を含む）、同じ値を dev の `environment` にも置く。どちらが効いているかは分からないので、変えるときは両方。アプリの環境変数（DB の接続先・認証・LLM のキー）は、dev の `environment` に置かない（`scripts/dev.sh` が、起動するプロセスごとに渡す） |
+| ボリューム | dev は 6 つ。`.devcontainer/docker-compose.yml` の `volumes` で名前を指定した。`claude-code-config-<ID>`・`gh-config-<ID>`・`gcloud-config-<ID>`・`infisical-config-<ID>`・`playwright-browsers-<ID>` と、`devcontainer-shared-project-manager`（jobnavi と共有。external なので、無ければホストで 1 回 `docker volume create devcontainer-shared-project-manager` を実行してから起動する）。履歴・ログイン・トークンは、再ビルドしても残る（2026-10-22 に確認）。DB のデータは `docunavi_docunavi_pgdata`（`docker-compose.pg.yml`。消さない） |
+| プロジェクト名 | `docker-compose.yml` の `name: docunavi` で固定（ホストの `docker compose up` と同じコンテナ・ボリュームを使う）。開発コンテナ経由で作った `dev`・`db` のプロジェクト名も `docunavi`（2026-12-29 に、コンテナのラベルで確認） |
 | 閉じたとき | 2026-11-11 から `shutdownAction: none`。ウィンドウの切断（Host ⇄ 開発コンテナの切り替え・再読み込み・閉じる）で止まらない。止めるときは明示的に（docs/development.md「開発コンテナの停止と切り替え」）。以前の `stopCompose` は、切断の 10 秒後までに再接続が終わらないと `stop -t 0 dev` で止まった。画面 3000 は `ports: 127.0.0.1:3000:3000` で公開。サーバー（Worker・API・画面）は `postStartCommand` の `scripts/dev.sh autostart` が、Dev Containers 経由の起動のたびに起こす（動いていれば何もしない。`docker start` 単体では実行されない。結果は `/tmp/docunavi-dev-local/autostart.log`） |
 | api が失敗するとき | 実キーの `.env` だと、api は DB を持たないので起動の検査に失敗し、`unhealthy` のまま止まるはず（コード上の読み。実機では未確認。`uvicorn --reload` なので、コンテナは落ちず、再起動もされない）。モックモードで動かす（development.md の「ローカルの構成」）。開発コンテナ経由の起動だけ、`frontend` の待ちを `service_started` に緩めて、作成が止まらないようにした |
 
-**再ビルドは VS Code の「Dev Containers: Rebuild Container」で行う（2026-11-11）。** ホストの `docker compose build dev` は、node・python の feature
-が入らないイメージ（`docunavi-dev:latest`）を作り、`npx`・`python3` が無くなって MCP（github・infisical・playwright）が起動しなくなる。
+**再ビルドは VS Code の「Dev Containers: Rebuild Container」で行う（2026-11-11）。** ホストの端末からは `devcontainer up --workspace-folder . --remove-existing-container`（Dev Containers の CLI。2026-12-29 に、これで作り直した）。
+ホストの `docker compose build dev` は、node・python の feature が入らないイメージ（`docunavi-dev:latest`）を作り、`npx`・`python3` が無くなって MCP（github・infisical・playwright）が起動しなくなる。
 feature は Dev Containers のビルドでだけ入る。
 作成が失敗したら、VS Code の「Open in recovery container」から、ログ（`docker compose up` のエラー）を見る。
 
 **未確認:**
 - ホストで `docker compose up -d` を同じプロジェクト（`docunavi`）に対して実行しても衝突しないこと（ホストで `docker compose ls` も見る）。
-- 作成時のプロジェクト名が `docunavi` になること（`_devcontainer` が付かないこと。コンテナ名が固定なので、中からは区別できない）。
-
-### Container Tools が要求する API を調べる
-
-許可を足す前に、拒否された要求を見る。ホストで `DOCKER_PROXY_LOGLEVEL=DEBUG docker compose -f .devcontainer/docker-proxy/compose.yml up -d`（環境変数を変えて作り直す）。
-開発コンテナで Container Tools を開き、`docker logs docunavi-docker-proxy` で、拒否された要求のメソッドとパスを見る（**拒否が記録される形式は未確認**。出ないときは、確かめ方を決め直す）。
-全メソッドを一時的に許す方法（`-allowGET=.*`）は使わない。見終わったら、`DOCKER_PROXY_LOGLEVEL` を付けずに作り直して INFO に戻す。
 
 ### 権限設定（`.claude/settings.json`）
 
-Docker の規則が入っている（2026-12-26 に確認）。許可は `docker ps` と `scripts/dlogs.sh`、拒否は `docker inspect` `exec` `run` `rm` `rmi` `system` と、`docker compose config` `up` `down` `restart`。変えるときは、ユーザーの承認を得てから。実際の境界はプロキシで、権限設定は二重の安全策。
+Docker の許可の規則は、プロキシと一緒に外した（2026-12-29）。残してある拒否の規則は `docker inspect` `exec` `run` `rm` `rmi` `system` と、`docker compose config` `up` `down` `restart`。
+開発コンテナの中では、どれも相手がいない。規則を変えるときは、ユーザーの承認を得てから。

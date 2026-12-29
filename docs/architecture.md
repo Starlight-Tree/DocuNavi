@@ -117,14 +117,16 @@ flowchart TB
     end
 
     subgraph host["ローカル開発環境"]
-        subgraph compose["docker compose"]
-            c_front["frontend :3000<br/>（Next.js dev）"]
+        subgraph compose["docker compose（ホストで起動する補助の経路）"]
+            c_front["frontend :3010<br/>（Next.js dev）"]
             c_api["docunavi-api<br/>（FastAPI。DB につながず、モックモード）"]
         end
         subgraph devc["開発コンテナ（devcontainer）"]
+            dev_app["scripts/dev.sh<br/>画面 :3000 / API :8000 / 認証の Worker :8787"]
             venv[".venv（uvicorn :8000 / pytest）"]
             dev_tools["Claude Code<br/>Playwright"]
         end
+        c_db["docunavi-db<br/>（開発用の Postgres + pgvector。開発コンテナと一緒に起動）"]
     end
 
     subgraph cfauth["Cloudflare（認証用 Worker）"]
@@ -164,17 +166,19 @@ flowchart TB
     jobs -->|取り込み| r2
 
     %% 開発時の通信経路
-    browser -.->|開発時| c_front
+    browser -.->|開発時| dev_app
+    dev_app -.->|履歴・認証・検索| c_db
+    browser -.->|開発時（補助）| c_front
     c_front -.->|rewrites| c_api
     devc -.-> gemini
 ```
 
 - 本番環境では、Cloud Run 上で複数のサービス（FastAPI 本体、Go SSE 中継、MCP 検索、各種バッチ Job）と Cloudflare の Worker `docunavi` 上の Next.js 画面が稼働し、Cloudflare の認証用 Worker（Better Auth）、Prisma Postgres（資料・チャンク・履歴・認証）、Cloudflare R2（PDF 原本・バックアップ）、Gemini API（回答の生成。キーの経路。主: gemini-3.1-flash-lite〔コード既定〕、副: gemini-3.5-flash-lite）、Vertex AI（docunavi の質問の埋め込み: gemini-embedding-2。`EMBEDDING_USE_VERTEXAI=true`、ADC。上の説明のとおり実動作は未確認）と連携しています（デプロイ実績と運用手順は [deploy.md](deploy.md)）。
-- ローカル開発でのアプリ実行は 3 通りです。ホストでの `docker compose up`（`docunavi-api`。DB につながず、モックモードで動く。ポートは公開せず、`docunavi-frontend`（next dev）の 3000 番経由で使う。
-  8000 番は `docker-compose.api-port.yml` を重ねたときだけ）、開発コンテナの `.venv` での `uvicorn`（8000 番）、そしてローカルの Postgres と認証までそろえる標準構成（`scripts/dev.sh`。本番の DB には接続しない。
-  [development.md](development.md) の「ローカルの標準構成」）です。開発コンテナには Docker が無いので、compose はホスト側で実行します。
-  開発コンテナ自体も Compose ベースで（`.devcontainer/docker-compose.yml`）、2026-11-11 から、開いても `api` `frontend` は起動しません
-  （[.devcontainer/README.md](../.devcontainer/README.md) の「開発コンテナの構成（Compose。2026-10-22）」）。
+- ローカル開発でのアプリ実行は 3 通りです。ふだん使うのは、ローカルの Postgres と認証までそろえる標準構成（`scripts/dev.sh`。Worker・API・画面を、開発コンテナの中のプロセスとして起動する。画面は 3000 番。本番の DB には接続しない。
+  [development.md](development.md) の「ローカルの標準構成」）です。ほかに、開発コンテナの `.venv` での `uvicorn`（8000 番）と、ホストでの `docker compose up`（`docunavi-api`。DB につながず、モックモードで動く。ポートは公開せず、`docunavi-frontend`（next dev）のホストの 3010 番経由で使う。
+  API を直接見るのは `docker-compose.api-port.yml` を重ねたときだけで、ホストの 8010 番）があります。開発コンテナには Docker が無いので、compose はホスト側で実行します。
+  開発コンテナ自体も Compose ベースで（`.devcontainer/docker-compose.yml`）、開くと、開発用の DB（`db`。`docker-compose.pg.yml`）だけが一緒に起動します（2026-12-29 から。`api` `frontend` は起動しません。
+  [.devcontainer/README.md](../.devcontainer/README.md) の「開発コンテナの構成（Compose）」）。
 - 検索（`chunks`）と会話履歴は、同じ Postgres（`DB_BACKEND=pg` と `DATABASE_URL`）です。本物の LLM では `DATABASE_URL` と `GEMINI_API_KEY` が必須で、
   無いとモックモード（キー未設定）か、起動の失敗になります（[search-design.md](search-design.md)）。
 - 秘密情報の置き場所は、実行時の環境変数だけです。値は文書にも画像にも書きません。

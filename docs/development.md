@@ -15,16 +15,19 @@
 | コマンド | 内容 |
 |---|---|
 | `scripts/dev.sh check` | 前提の確認（ツール、`workers/api/.dev.vars` のキー名、DB の表の有無）。読み取りだけ |
+| `scripts/dev.sh migrate` | DB に表が 1 つも無いときだけ、`db/migrations/` の SQL を番号順に全部適用する。表があれば何も変えない。`start` も、起動の前に同じことをする |
 | `scripts/dev.sh start [--llm real\|mock]` / `stop` / `status` | Worker(8787)・API(8000)・画面(3000) の起動・停止・状態。停止は記録した PID だけ。`status` は LLM のモードと PID・ポートも出す |
 | `scripts/dev.sh register-gemini` / `gemini-key-info` / `ack-gemini` | 実 API の準備（**ユーザーが自分の端末で実行**。下の「LLM のモードと Gemini キー」） |
 | `scripts/dev.sh with-key -- <コマンド>` | 実 API のテスト用。キーを、そのコマンドのプロセスの環境変数にだけ渡す |
 | `scripts/dev.sh login` | テスト用ユーザーでログインし、Cookie を保存する（値は表示しない）。パスワードは保存せず、`TEST_LOGIN_TOKEN`（Infisical）から毎回導く。`TEST_LOGIN_TOKEN` を替えると、DB に残るテスト用ユーザーと合わなくなる（その場合は、ユーザーの判断で、ローカル DB の該当ユーザーを消して作り直す） |
 | `scripts/dev.sh cookie` | その Cookie の値を出す（**ユーザーが自分の端末で実行する。エージェントは実行しない**） |
 
-- **ポート:** 3100・3101・8100 は E2E 専用（`frontend/playwright.config.ts`）。使いません。画面は 3000 の 1 つだけです。
+- **ポート:** 3100・3101・8100 は E2E 専用（`frontend/playwright.config.ts`）。使いません。画面は 3000 の 1 つだけです（ホストの Compose の `frontend` は 3010。下の「Docker Compose での起動（補助）」）。
   3000 は `.devcontainer/docker-compose.yml` の `ports: 127.0.0.1:3000:3000` でホストに公開します（VS Code の転送ではない。`forwardPorts` に 3000 は入れない。入れると 3001 などにずれる）。
-- **DB:** 既定は `docunavi`（ローカルの Postgres、`host.docker.internal:5433`）。別の DB は `LOCAL_DB_NAME`。
-  **スキーマの適用・DB の作成・削除は、スクリプトがしません。** 新しい DB は `db/migrations/` の SQL を、`0001_schema.sql` から番号順に、手で 1 回ずつ適用します（`0002` 以降は、既存の DB にも足す）。
+- **DB:** 開発コンテナと一緒に起動する Compose の `db`（`docker-compose.pg.yml`。コンテナ `docunavi-db`、pgvector 入りの Postgres）です。開発コンテナの中からは、サービス名 `db`（5432）で届きます（2026-12-29 から。それまでは、ホストで別に起動して `host.docker.internal:5433` で繋いでいた）。
+  既定の DB は `docunavi`、別の DB は `LOCAL_DB_NAME`。データはボリューム `docunavi_docunavi_pgdata` に残ります。ホストの道具からは `127.0.0.1:5433`（`docker-compose.pg-port.yml`）。
+  **スキーマ:** DB に表が 1 つも無いときだけ、`start`（と `migrate`）が `db/migrations/` の SQL を番号順に全部適用します。表がある DB には何も足しません（ローカルの DB は適用の履歴を持たず、どこまで適用済みかを決められないため）。
+  あとから増えた番号は、開発コンテナの中から psql で 1 つずつ適用します: `psql -h db -U docunavi -d docunavi -v ON_ERROR_STOP=1 -1 -f <SQL のファイル>`（パスワードは `docker-compose.pg.yml` にある、ローカル専用の使い捨ての値）。**DB の作成・削除は、スクリプトがしません。**
   資料を取り込んだあとに、`db/seeds/classification.sql` も手で 1 回流します（対象・資料種別の語彙と初期 6 資料の分類。何度流しても安全）。流さないと `/targets` が空になり、入力欄の回答対象のチップが押せなくなります（2026-11-15 に発生）。
 - **`workers/api/.dev.vars`**（Git 管理外）は手で書きません。正本は Infisical の `docunavi-local`（環境 `dev`、パス `/`）で、`start`（または `vars`）が、開発コンテナのマシン ID（`~/.infisical/identity`。このプロジェクトの Viewer＝読み取り専用）で取り（無い・失敗したときだけ、ログイン済みのユーザーの権限に戻る）、権限 600 で作り直します（取れないときは理由を出して止まる）。
   キーは 6 つ: `BETTER_AUTH_SECRET` `BETTER_AUTH_URL`（`http://localhost:3000`） `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` `TEST_LOGIN_EMAIL` `TEST_LOGIN_TOKEN`（ランダム 32 文字以上）。
@@ -78,7 +81,8 @@
 - **対策:** `shutdownAction` を `"none"` にした。切り替えで切断されても、コンテナと中のサーバーは動き続けます。**VS Code のウィンドウを閉じても止まりません。**
 - **明示的な停止:**
   - ローカルのサーバーだけ: 開発コンテナの端末で `bash scripts/dev.sh stop`（記録した PID だけ）。
-  - 開発コンテナを止める: ホストで `docker compose -p docunavi -f docker-compose.yml -f .devcontainer/docker-compose.yml stop dev`（`down` は使わない）。再開は、VS Code で開くか、同じコマンドの `start dev`。
+  - 開発コンテナと DB を止める: ホストで `docker stop docunavi-devcontainer docunavi-db`（`docker compose down` は使わない）。再開は、VS Code で開くか、ホストで `devcontainer up --workspace-folder .`（どちらも `db` を先に起動し、`postStartCommand` がサーバーを起こす）。
+    `docker start` で起こすときは、`docunavi-db`、`docunavi-devcontainer` の順に起動し、中で `bash scripts/dev.sh start`。
 - **3000 の自動転送を無視する:** `devcontainer.json` の `portsAttributes` と、`.vscode/settings.json` の `remote.portsAttributes`（こちらが優先される）の**両方**で、3000・8000 を `ignore` にしてあります。変えるときは両方を直します。Ports パネルに残った 3001・8000 の項目は手動で削除します。
 - **サーバーの自動起動:** `devcontainer.json` の `postStartCommand` の末尾（`setsid -f nohup bash scripts/dev.sh autostart …`）。`&` で背景に回す書き方は使いません（TTY 付きの `docker exec` では、背景ジョブが消えて autostart が走らなかった）。
   - 動き: Infisical の保存済み Secret から `.dev.vars` を作り、Worker・API・画面を起こします。3 つとも起動中なら何もしません。一部だけ起動中なら、記録した PID の持ち主を確かめて止め、起動し直します。別のプロセスに再利用された PID は止めません。`flock` で同時実行を排他します。
@@ -175,18 +179,19 @@ LangGraph の会話・グラフ・state・ツール呼び出し・レイテン�
 
 ## Docker Compose での起動（補助）
 
-通常のローカルの入口は上の `scripts/dev.sh` です（開発コンテナを開いても、Compose の `api` `frontend` は起動しません）。Compose は、ホストで `docker compose …`（プロジェクト名 `docunavi`）を使う補助の経路です。
-開発コンテナ内には Docker エンジンが無いので、起動・停止はホストで行います。`.env` が無くても起動し、その場合はモックモードです。
+通常のローカルの入口は上の `scripts/dev.sh` です（開発コンテナを開くと、開発用の DB の `db` だけが一緒に起動します。Compose の `api` `frontend` は起動しません）。Compose の `api` `frontend` は、ホストで `docker compose …`（プロジェクト名 `docunavi`）を使う補助の経路です。
+開発コンテナには Docker のソケットもプロキシも無いので（2026-12-29 に、読み取り専用のプロキシを外した）、起動・停止・ログはホストで行います。`.env` が無くても起動し、その場合はモックモードです。
 
 ### ローカルの構成
 
-- 構成: `api`（`docunavi-api`）、`frontend`（`docunavi-frontend`。`next dev`、3000 番）。ネットワークは `docunavi-frontend-net`、ボリュームは `frontend_next_node_modules`・`frontend_next_cache`。`api` はホストにポートを公開せず、公開するのは `frontend` の 3000 番だけです（`next.config.ts` の rewrites で `api` に届く）。起動順は `api` → `frontend`（`condition: service_healthy`）。
-- **ローカルの `api` は、実キーでは検索が動きません。** 本番の DB につながず、DB も持たない（2026-11-08 に `db` を廃止）ので、本物の LLM では起動の検査に失敗して unhealthy になるはずです（コード上の読み。実機では未確認）。モックモードで動かします。
+- 構成: `api`（`docunavi-api`）、`frontend`（`docunavi-frontend`。`next dev`。ホストからは `http://localhost:3010`、コンテナの中は 3000 番）。ネットワークは `docunavi-frontend-net`（開発コンテナと `db` も同じ）、ボリュームは `frontend_next_node_modules`・`frontend_next_cache`。`api` はホストにポートを公開せず、公開するのは `frontend` だけです（`next.config.ts` の rewrites で `api` に届く）。起動順は `api` → `frontend`（`condition: service_healthy`）。
+  ホスト側の番号は、2026-12-29 に 3000 から 3010 へ移しました。3000 は開発コンテナの画面（`scripts/dev.sh`）が使うので、両方を同時に動かせます。
+- **ローカルの `api` は、実キーでは検索が動きません。** 本番の DB につながず、`docker-compose.yml` だけでは DB の接続先も持たない（開発用の `db` につなぐのは、`docker-compose.pg.yml` を重ねたときだけ）ので、本物の LLM では起動の検査に失敗して unhealthy になるはずです（コード上の読み。実機では未確認）。モックモードで動かします。
   `.env` の実キーなしで動かすときは `docker-compose.mock.yml` を重ねます: `docker compose -f docker-compose.yml -f docker-compose.mock.yml up -d --force-recreate api`（`.env` を読まず、会話履歴はメモリ）。2026-11-11 に、起動・環境変数が空・モックの固定文・ネットワークの 4 点を確認しました（画面の見た目は未確認）。
-- 上書きの設定: 8000 番を `127.0.0.1` に公開するのは `docker-compose.api-port.yml`、画面でログインしたまま履歴を使うのは `docker-compose.auth.yml`（普段の `api` は `AUTH_MODE=off` で `GET /threads` が 404）。`auth.yml` は、`.env` に実際の認証の設定が要ります（無い・プレースホルダーのままだと公開鍵を取れず、`api` は起動に失敗して unhealthy になる）。**`auth.yml` は、Better Auth への移行後、動作を確かめていません。**
-- `docker compose down -v` はボリュームを消します。`node_modules` だけ消すときは、先に `docker compose down` して `docker volume rm docunavi_frontend_next_node_modules`。ホストの `docker compose` は、開発コンテナを「orphan」として警告しますが、**`--remove-orphans` は付けません**（開発コンテナが消える）。
+- 上書きの設定: `api` を `127.0.0.1:8010` に公開する（コンテナの中は 8000 番）のは `docker-compose.api-port.yml`、開発用の `db` につなぐのは `docker-compose.pg.yml`（`docker-compose.pg-port.yml` も一緒に重ねる。理由は `docker-compose.pg.yml` の冒頭）、画面でログインしたまま履歴を使うのは `docker-compose.auth.yml`（普段の `api` は `AUTH_MODE=off` で `GET /threads` が 404）。`auth.yml` は、`.env` に実際の認証の設定が要ります（無い・プレースホルダーのままだと公開鍵を取れず、`api` は起動に失敗して unhealthy になる）。**`auth.yml` は、Better Auth への移行後、動作を確かめていません。**
+- `docker compose down -v` はボリュームを消します（`docker-compose.pg.yml` を重ねて実行すると、DB のデータのボリュームも消える）。`node_modules` だけ消すときは、先に `docker compose down` して `docker volume rm docunavi_frontend_next_node_modules`。ホストの `docker compose` は、開発コンテナと `db` を「orphan」として警告しますが、**`--remove-orphans` は付けません**（開発コンテナと `db` のコンテナが消える）。
 - 片方だけの再起動は `docker compose restart frontend`（または `api`）。ログは `docker compose logs -f frontend`。変更通知が届かずホットリロードが効かないときは、`docker-compose.yml` の `WATCHPACK_POLLING` のコメントを外します。
-- **確認の状況:** `api`・`frontend` が healthy になり、`localhost:3000/` が 200、`/health` が `api` の応答を返すことは、2026-10-25〜26 にホストで確認しました（Vite 版の記録は削除）。ファイル監視（`WATCHPACK_POLLING` なしでホストの変更が届く）も確認済みです。
+- **確認の状況:** `api`・`frontend` が healthy になり、`localhost:3000/`（当時の番号）が 200、`/health` が `api` の応答を返すことは、2026-10-25〜26 にホストで確認しました（Vite 版の記録は削除）。3010 番に移した後は、`docker compose config -q` が通ることだけを確かめ、起動はしていません（2026-12-29）。ファイル監視（`WATCHPACK_POLLING` なしでホストの変更が届く）も確認済みです。
   **未確認:** ブラウザーでの見た目と SSE の体感、`restart frontend` 中に `api` が動き続けること、`frontend` の SIGTERM の扱い（`down` が約 10 秒かかる）、`api` から Gemini への到達。
 
 ### 本番相当の起動の確認
