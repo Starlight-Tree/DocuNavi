@@ -1,5 +1,5 @@
 # 開発コンテナのイメージ。CLI とシステムのライブラリーは、ここで入れる（再ビルドで層のキャッシュが効く）。
-# 入れるもの: gcloud・gh・docker-cli・docker-compose（apt）、Playwright の Chromium に要るライブラリー（apt）、Go・Infisical CLI（公式の配布物。SHA-256 を照合）。
+# 入れるもの: gcloud・gh・docker-cli・docker-compose・psql（apt）、Playwright の Chromium に要るライブラリー（apt）、Go・Infisical CLI（公式の配布物。SHA-256 を照合）。
 # 入れないもの: Chromium 本体（名前付きボリューム playwright-browsers が ~/.cache/ms-playwright を重ねるので、postCreateCommand の
 # install-playwright.sh が取得する）、Vercel CLI（入れない。必要なときは npx --yes vercel@63.1.2）。
 #
@@ -39,7 +39,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 # 日常のツール: gcloud、gh、Docker の CLI と Compose（docker compose のプラグイン）。
 # Docker は Debian 13 のパッケージで、ソケットもデーモンも含まない。
-# 接続先は DOCKER_HOST（devcontainer.json）の読み取り専用プロキシだけ（.devcontainer/README.md の「開発環境の Docker」）。
+# 2026-12-29 に読み取り専用のプロキシを外したので、接続先は無い（使えない。.devcontainer/README.md の「開発環境の Docker」）。
+# この層を変えると、下の層（Claude Code の約 340MB の取得を含む）が全部作り直しになるので、CLI を外すのは、次に下の層を作り直すときにする。
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     export DEBIAN_FRONTEND=noninteractive \
@@ -146,3 +147,13 @@ RUN set -eu; \
 # /usr/local/bin/claude は、root の実行を断る薄いラッパー（2026-11-11）。root の claude は、CLAUDE_CONFIG_DIR（vscode の ~/.claude）の
 # 設定ファイルを root 所有に書き換えて、vscode が読めなくしてしまうため。実体は /usr/local/libexec/claude-real。
 COPY --chmod=755 claude-root-guard.sh /usr/local/bin/claude
+
+# psql（postgresql-client。Debian 13 のパッケージ。2026-12-29）。開発用の DB（Compose の db。サービス名 db・5432）を中から見る・
+# 足りない番号のスキーマを適用するためのもの（docs/development.md の「ローカルの標準構成」）。
+# 上の層のキャッシュを使えるように、最後の層に置く。
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update -y \
+    && apt-get install -y --no-install-recommends postgresql-client \
+    && psql --version
