@@ -19,8 +19,8 @@ Rules for AI agents working on DocuNavi: a RAG chatbot over documents (setting d
 | E2E (browser) | `cd frontend && npm run test:e2e` (fake LLM and fake search in `tests/e2e_server.py`; no real API; first time only: `npx playwright install chromium`). Steps: [docs/testing.md](docs/testing.md) |
 | Update dependencies | Edit `requirements*.in`, then regenerate `.txt` with `uv pip compile` ([docs/development.md](docs/development.md) 「依存の更新」). Never edit `.txt` directly |
 
-- Docker: the dev container is Compose-based; opening it does not start `api` or `frontend`. It has no Docker engine: start and stop with the host's `docker compose` (project name `docunavi`).
-- Standard local setup (local Postgres + auth; UI on port 3000): `scripts/dev-local.sh`. **The LLM defaults to the real API; mock only with an explicit `--llm mock`.** It does not connect to the production DB. Agents never switch the regular port 3000 to mock or restart it for tests. Details and unverified points: [docs/development.md](docs/development.md).
+- Docker: the dev container is Compose-based; opening it starts the dev DB (`db`, reached as `db:5432`) but not `api` or `frontend`. It has no Docker CLI, socket or proxy: start, stop and read container logs on the host (`docker compose`, project name `docunavi`).
+- Standard local setup (local Postgres + auth; UI on port 3000): `scripts/dev.sh`. **The LLM defaults to the real API; mock only with an explicit `--llm mock`.** It does not connect to the production DB. Agents never switch the regular port 3000 to mock or restart it for tests. Details and unverified points: [docs/development.md](docs/development.md).
 
 ## Architecture
 
@@ -46,7 +46,7 @@ Rules for AI agents working on DocuNavi: a RAG chatbot over documents (setting d
 
 - **Only public values go to the UI.** `NEXT_PUBLIC_*` is embedded in the bundle and readable by anyone: only publishable values (such as the API, relay and Better Auth URLs). Never private keys, `D1_API_TOKEN` or `GEMINI_API_KEY`.
 - **Pass settings by environment variable.** Never write auth, DB or LLM values in code, docs or commits. `.env` and `frontend/.env.local` are untracked.
-- **Local credentials are canonical in Infisical `docunavi-local`.** Never hand-write `workers/api/.dev.vars`; generate it with `scripts/dev-local.sh start|vars`. The real-API `GEMINI_API_KEY` is stored there too; pass it only as an env var of the API process (never to the UI, Worker, logs or arguments).
+- **Local credentials are canonical in Infisical `docunavi-local`.** Never hand-write `workers/api/.dev.vars`; generate it with `scripts/dev.sh start|vars`. The real-API `GEMINI_API_KEY` is stored there too; pass it only as an env var of the API process (never to the UI, Worker, logs or arguments).
 - Issue no new keys; never change production keys. Do not infer free vs paid from the variable name: check with `gemini-key-info` and `ack-gemini`, then get approval.
 - Google secrets are shared with production (`docunavi-prod`): update both stores and the runtime together. Never add, rotate or disable one automatically: show reason and impact and get approval. If a value cannot be fetched, do not conclude it is missing; verify (procedure: `cloud-ops`). Never write values in docs, memory or Git.
 - **Any environment others can reach (Cloud Run etc.) uses `AUTH_MODE=required`.** `off` (default) is for local development only you use.

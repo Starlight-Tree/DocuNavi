@@ -6,7 +6,7 @@ paths:
 # 開発コンテナの定義（.devcontainer/）を触るとき
 
 方針の全体は [dev-environment.md](dev-environment.md)（2026-11-18 に、再ビルドとツールの入れ場所の節をそこから移した。本文は変えていない。承認の要る 2 点の要約は dev-environment.md にも残してある）。
-gcloud・gh・Playwright・Docker プロキシなどの手順と限界は [.devcontainer/README.md](../../.devcontainer/README.md)。
+gcloud・gh・Playwright・Docker などの手順と限界は [.devcontainer/README.md](../../.devcontainer/README.md)。
 
 ## 再ビルドの可能性
 
@@ -20,7 +20,7 @@ gcloud・gh・Playwright・Docker プロキシなどの手順と限界は [.devc
 
 ## ツールの入れ場所（2026-10-31）
 
-- gcloud・gh・Go・docker-cli・Playwright のライブラリーは、`.devcontainer/Dockerfile`（イメージのビルド時）に入れる。`postCreateCommand` に apt の導入を足さない（作成のたびに毎回走り、キャッシュされない）
+- gcloud・gh・Go・docker-cli・psql・Playwright のライブラリーは、`.devcontainer/Dockerfile`（イメージのビルド時）に入れる。`postCreateCommand` に apt の導入を足さない（作成のたびに毎回走り、キャッシュされない）
 - Chromium の本体は、名前付きボリューム `playwright-browsers` のまま（`install-playwright.sh` が取得と起動確認を行う）
 - Node の feature はイメージの後に入るので、npm で入れるものは Dockerfile に移せない。Vercel の CLI・MCP・プラグインは入れない（本番は Cloudflare）
 - `install-gh.sh`・`install-go.sh` は残してある（`postCreateCommand` からは呼ばない）。Go の版とハッシュは `install-go.sh` と Dockerfile の両方にあるので、上げるときは両方を合わせる

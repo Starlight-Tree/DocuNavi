@@ -38,9 +38,7 @@
       "Bash(gh ruleset view *)",
       "Bash(gh ruleset check *)",
       "Bash(gh release list *)",
-      "Bash(gh release view *)",
-      "Bash(docker ps *)",
-      "Bash(scripts/dlogs.sh *)"
+      "Bash(gh release view *)"
     ],
     "deny": [
       "Read(~/.config/gcloud/**)",
