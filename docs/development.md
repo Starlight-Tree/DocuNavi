@@ -86,6 +86,7 @@
 - **3000 の自動転送を無視する:** `devcontainer.json` の `portsAttributes` と、`.vscode/settings.json` の `remote.portsAttributes`（こちらが優先される）の**両方**で、3000・8000 を `ignore` にしてあります。変えるときは両方を直します。Ports パネルに残った 3001・8000 の項目は手動で削除します。
 - **サーバーの自動起動:** `devcontainer.json` の `postStartCommand` の末尾（`setsid -f nohup bash scripts/dev.sh autostart …`）。`&` で背景に回す書き方は使いません（TTY 付きの `docker exec` では、背景ジョブが消えて autostart が走らなかった）。
   - 動き: Infisical の保存済み Secret から `.dev.vars` を作り、Worker・API・画面を起こします。3 つとも起動中なら何もしません。一部だけ起動中なら、記録した PID の持ち主を確かめて止め、起動し直します。別のプロセスに再利用された PID は止めません。`flock` で同時実行を排他します。
+  - 起動したあとは、コードを保存すると反映されます（API は `uvicorn --reload` で `app/` だけを見張り、Worker は `wrangler dev`、画面は `next dev`）。
   - 失敗しても終了コードは 0（コンテナへの接続を妨げない）。結果は `/tmp/docunavi-dev-local/autostart.log` と `status` の `autostart:` 行。実 API の準備（`register-gemini` → `gemini-key-info` → `ack-gemini`）が済む前に再起動すると、`localhost:3000` は起動しません。
   - 実行されるのは、**Dev Containers 経由でコンテナが起動したとき**（VS Code で開く、`devcontainer up`、再ビルド）だけです。Host ⇄ 開発コンテナの切り替えでは再実行されず、**`docker start` 単体でも実行されません**。その場合は `bash scripts/dev.sh start`。
 - **確認の状況（2026-11-11）:** `devcontainer up --remove-existing-container` で作り直した後、手動 `start` なしでホストの `localhost:3000` が 200（実 API モード）。`autostart` の再実行・同時実行・失敗系（Infisical 未ログイン、古い PID の再利用）も確認済みです。

@@ -488,14 +488,15 @@ cmd_start() {
   wait_for worker "http://127.0.0.1:${WORKER_PORT}/health" 60
 
   # API。LLM は real（キーは API のプロセスの環境変数にだけ。export は組み込みなので、引数には出ない）か mock（キーを空に）。
-  # .env の本番の値・有料キー・Vertex AI・モデルの上書きより、ここで渡す値が優先される。LangSmith へも送らない
+  # .env の本番の値・有料キー・Vertex AI・モデルの上書きより、ここで渡す値が優先される。LangSmith へも送らない。
+  # --reload: app/ のコードを保存すると、読み直す（見張るのは app/ だけ）
   (
     if [ "$LLM_MODE" = real ]; then export GEMINI_API_KEY="$GKEY"; else export GEMINI_API_KEY=""; fi
     GEMINI_API_KEY_PAID= GOOGLE_GENAI_USE_VERTEXAI= EMBEDDING_USE_VERTEXAI= GEMINI_MODEL= GEMINI_FALLBACK_MODEL= \
       LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false D1_API_URL= D1_API_TOKEN= \
       DB_BACKEND=pg DATABASE_URL="$DATABASE_URL_LOCAL" ACCESS_MODE=off \
       AUTH_MODE=required AUTH_BASE_URL="$WEB_ORIGIN" AUTH_JWKS_URL="http://127.0.0.1:${WORKER_PORT}/api/auth/jwks" \
-      nohup .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" >"$STATE/api.log" 2>&1 </dev/null 9>&- &
+      nohup .venv/bin/uvicorn app.main:app --reload --reload-dir app --host 127.0.0.1 --port "$API_PORT" >"$STATE/api.log" 2>&1 </dev/null 9>&- &
     echo $! >"$(pid_file api)"
   )
   write_llm_mode
