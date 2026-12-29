@@ -53,7 +53,7 @@ flowchart LR
 | `frontend/` | チャット画面（Next.js + React + TypeScript）。Cloudflare の Worker `docunavi`（OpenNext）が配信する（FastAPI は配信しない）。E2E もここ |
 | `workers/api/` | 認証用の Worker `docunavi-api`（Better Auth。`/api/auth/*`）。検証環境の `docunavi-gcp-auth` も、同じコードを Node で動かす（`src/node.ts`・`Dockerfile.node`） |
 | `storage/pdf/<名前>/` | PDF の資料（取り込みの元。検索は Postgres を読む。ディレクトリ名は整理用。Git に入れているのは zahard・cafe・guides。`synthetic-test/` は Git 管理外〔`.gitignore`〕のローカル用の合成資料） |
-| `scripts/` | 開発と検査（`dev-local.sh`・`verify.sh`・`check_docs.py` など）、配備と本番の確認（`preview.sh`・`release.sh`・`prod_*.sh` など）、権限と Job の準備（`setup-*.sh`）、評価の道具（`eval_*.py` など）。`bm25_baseline.py` は、以前アプリが使った BM25（評価の基準線。アプリは使わない） |
+| `scripts/` | 開発と検査（`dev.sh`・`verify.sh`・`check_docs.py` など）、配備と本番の確認（`preview.sh`・`release.sh`・`prod_*.sh` など）、権限と Job の準備（`setup-*.sh`）、評価の道具（`eval_*.py` など）。`bm25_baseline.py` は、以前アプリが使った BM25（評価の基準線。アプリは使わない） |
 | `tests/` | pytest（モックモード固定） |
 | `ops/` | 運用・補助のサービス。`read-api/`（Go の読み取り API。未配備。状態は [ops/read-api/README.md](../ops/read-api/README.md)）、`sse-relay/`（Go の SSE 中継）と `sse-fake-upstream/`（その負荷試験用の疑似の上流）、`mcp_search/`（MCP の検索。読み取り専用）と `mcp_probe/`（MCP のつなぎ方の検証用）、`budget_guard/`（予算が上限に届いたら課金を止める）と `budget_guard_disarm/`（その承認トークンの発行）、`r2_key_issuer/`（R2 のキーの発行・取り消し Job）と `r2_wire/`（R2 参照への切り替え Job）、`pg_backup/`（本番 Postgres の `pg_dump` を R2 へ保存する Job。[pg-backup.md](pg-backup.md)）と `monitoring/`（ログベース指標のアラートの定義）、`artifact-registry/`（イメージのクリーンアップポリシー）、`django-saas/`（Django の学習用の試作。製品には入っていない） |
 | `docs/` `.claude/` | 文書（`docs/CLAUDE.md` に正本の表。決定の記録は `docs/decisions/`）と、Claude Code 用の規約（`CLAUDE.md` は領域ごと、`.claude/rules/` は領域別の規則、`.claude/skills/` は手順） |
@@ -171,7 +171,7 @@ flowchart TB
 
 - 本番環境では、Cloud Run 上で複数のサービス（FastAPI 本体、Go SSE 中継、MCP 検索、各種バッチ Job）と Cloudflare の Worker `docunavi` 上の Next.js 画面が稼働し、Cloudflare の認証用 Worker（Better Auth）、Prisma Postgres（資料・チャンク・履歴・認証）、Cloudflare R2（PDF 原本・バックアップ）、Gemini API（回答の生成。キーの経路。主: gemini-3.1-flash-lite〔コード既定〕、副: gemini-3.5-flash-lite）、Vertex AI（docunavi の質問の埋め込み: gemini-embedding-2。`EMBEDDING_USE_VERTEXAI=true`、ADC。上の説明のとおり実動作は未確認）と連携しています（デプロイ実績と運用手順は [deploy.md](deploy.md)）。
 - ローカル開発でのアプリ実行は 3 通りです。ホストでの `docker compose up`（`docunavi-api`。DB につながず、モックモードで動く。ポートは公開せず、`docunavi-frontend`（next dev）の 3000 番経由で使う。
-  8000 番は `docker-compose.api-port.yml` を重ねたときだけ）、開発コンテナの `.venv` での `uvicorn`（8000 番）、そしてローカルの Postgres と認証までそろえる標準構成（`scripts/dev-local.sh`。本番の DB には接続しない。
+  8000 番は `docker-compose.api-port.yml` を重ねたときだけ）、開発コンテナの `.venv` での `uvicorn`（8000 番）、そしてローカルの Postgres と認証までそろえる標準構成（`scripts/dev.sh`。本番の DB には接続しない。
   [development.md](development.md) の「ローカルの標準構成」）です。開発コンテナには Docker が無いので、compose はホスト側で実行します。
   開発コンテナ自体も Compose ベースで（`.devcontainer/docker-compose.yml`）、2026-11-11 から、開いても `api` `frontend` は起動しません
   （[.devcontainer/README.md](../.devcontainer/README.md) の「開発コンテナの構成（Compose。2026-10-22）」）。

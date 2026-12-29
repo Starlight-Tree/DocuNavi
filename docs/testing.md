@@ -101,7 +101,7 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 - 呼び出しの数には、再試行・ヘッジの追加を含み、偽の 503 は含みません。上限に達したら、送信の前に止めて結果を報告します。環境変数で変えられますが、天井は超えられません。
 - `LLM_MAX_ATTEMPTS=2`、1 試行 30 秒、全体 60 秒に固定します。概算費用は約 $0.11 以下（トークン数は未測定）。
 
-**実行のしかた（承認制）:** 目的を `REAL_API_PURPOSE` に書かないと起動しません。`REAL_API_PURPOSE='…' bash scripts/dev-local.sh with-key -- npm run test:e2e:real-api`（`frontend/` で）。`ack-gemini` の承認が無いとキーを渡しません。質問文・回数・費用を示して承認を得てから実行します。
+**実行のしかた（承認制）:** 目的を `REAL_API_PURPOSE` に書かないと起動しません。`REAL_API_PURPOSE='…' bash scripts/dev.sh with-key -- npm run test:e2e:real-api`（`frontend/` で）。`ack-gemini` の承認が無いとキーを渡しません。質問文・回数・費用を示して承認を得てから実行します。
 
 **確かめられたこと・まだのこと（2026-10-20、実行 2 回）:**
 

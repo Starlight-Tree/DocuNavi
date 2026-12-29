@@ -13,14 +13,14 @@
 	// 実キーの .env でも DB の接続先（DB_BACKEND=pg なら DATABASE_URL）が無いと、api は起動の検査に失敗して unhealthy のまま止まる（モックモードなら起動する）。
 	// それでも開発コンテナの作成が止まらないよう、./docker-compose.yml で frontend の待ちを service_started に緩めてある。
 	"service": "dev",
-	// 2026-11-11: 旧 Compose の api・frontend は起動しない（ローカルの入口は scripts/dev-local.sh の画面 3000 に一本化。
+	// 2026-11-11: 旧 Compose の api・frontend は起動しない（ローカルの入口は scripts/dev.sh の画面 3000 に一本化。
 	// 旧 frontend も 3000 を公開するので、起動すると取り合いになる）。runServices に dev だけを書いたときの動作は未確認。
 	"runServices": ["dev"],
 	"workspaceFolder": "/workspaces/docunavi",
 	"remoteUser": "vscode",
 	// none: VS Code のウィンドウの切断（Host ⇄ 開発コンテナの切り替え・再読み込み・閉じる）でコンテナを止めない（2026-11-11 に stopCompose から変更）。
 	// stopCompose だと、切断の 10 秒後までに再接続が終わらないと `compose stop -t 0 dev` で止まる（shutdownMonitor のログと docker events で確認。exit 143）。
-	// 切り替えで止まると、中の dev-local.sh のサーバー（Worker・API・画面）も落ちる。止めるときは明示的に: README と docs/development.md の「開発コンテナの停止」。
+	// 切り替えで止まると、中の scripts/dev.sh のサーバー（Worker・API・画面）も落ちる。止めるときは明示的に: README と docs/development.md の「開発コンテナの停止」。
 	"shutdownAction": "none",
 	// Docker は、ホストのソケットを渡さず、読み取り専用のプロキシ（.devcontainer/docker-proxy/compose.yml）経由にする。
 	// initializeCommand: ホストで、コンテナの作成の前に実行される。プロキシを起動し、ネットワーク docunavi-dev を作る
@@ -83,16 +83,16 @@
 	// 末尾の autostart（2026-11-11）: コンテナが Dev Containers 経由で起動するたびに、localhost:3000 の画面・API・Worker を自動で起こす。
 	// Infisical の保存済み Secret から .dev.vars を作り、3 つとも起動中なら何もしない（flock で排他。Host ⇄ 開発コンテナの切り替えでは再実行されない）。
 	// 起動に 1〜2 分かかるので、待たずに切り離す。`setsid -f`（`&` は使わない）: VS Code は lifecycle コマンドを TTY 付きで実行するらしく、`… &` の背景ジョブは
-	// 出力ファイルを作る前に消えた（2026-11-11 に、VS Code 経由で autostart が一度も走らなかった。TTY 付きの docker exec で再現し、`setsid -f` だと起動することを確認）。失敗しても接続は妨げない。結果は /tmp/docunavi-dev-local/autostart.log と `dev-local.sh status`。
-	// `docker start` 単体では postStartCommand が実行されるとは限らない（Dev Containers 経由の起動だけを前提にする）。その場合は手動で `bash scripts/dev-local.sh start`。
-	"postStartCommand": "bash .devcontainer/persist-infisical-login.sh > /tmp/persist-infisical-login.log 2>&1 || true; REGISTER_INFISICAL_MCP_WAIT_TRIES=4 bash .devcontainer/register-infisical-mcp.sh > /tmp/register-infisical-mcp.log 2>&1 || true; setsid -f nohup bash scripts/dev-local.sh autostart </dev/null >/tmp/dev-local-autostart.out 2>&1",
+	// 出力ファイルを作る前に消えた（2026-11-11 に、VS Code 経由で autostart が一度も走らなかった。TTY 付きの docker exec で再現し、`setsid -f` だと起動することを確認）。失敗しても接続は妨げない。結果は /tmp/docunavi-dev-local/autostart.log と `scripts/dev.sh status`。
+	// `docker start` 単体では postStartCommand が実行されるとは限らない（Dev Containers 経由の起動だけを前提にする）。その場合は手動で `bash scripts/dev.sh start`。
+	"postStartCommand": "bash .devcontainer/persist-infisical-login.sh > /tmp/persist-infisical-login.log 2>&1 || true; REGISTER_INFISICAL_MCP_WAIT_TRIES=4 bash .devcontainer/register-infisical-mcp.sh > /tmp/register-infisical-mcp.log 2>&1 || true; setsid -f nohup bash scripts/dev.sh autostart </dev/null >/tmp/dev-local-autostart.out 2>&1",
 
 	// Features to add to the dev container. More info: https://containers.dev/features.
 	// "features": {},
 
 	// Use 'forwardPorts' to make a list of ports inside the container available locally.
 	// 3100: frontend/ の next dev、8100: tests/e2e_server.py の偽 API（Next.js 版の画面をホストのブラウザーで確かめる用）
-	// 3000（scripts/dev-local.sh の画面）は、ここでは転送しない。.devcontainer/docker-compose.yml の ports（127.0.0.1:3000:3000）で、VS Code に依存せず公開する
+	// 3000（scripts/dev.sh の画面）は、ここでは転送しない。.devcontainer/docker-compose.yml の ports（127.0.0.1:3000:3000）で、VS Code に依存せず公開する
 	// （二重にすると、VS Code の転送が 3001 などにずれる）。
 	"forwardPorts": [3100, 8100],
 	// 3000 は、コンテナ内で待ち受けが始まると VS Code が自動転送しようとし、ホストの 3000（Compose の公開）と衝突して 3001 などにずれる。自動転送を無視する。

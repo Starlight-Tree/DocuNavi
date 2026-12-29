@@ -7,19 +7,19 @@
 
 ## ローカルの標準構成（Postgres + 認証 + LLM は実 API が既定）
 
-会話の履歴・ログイン・アクセス制御を、本物の実装で確かめる入口です（開発コンテナの中で `scripts/dev-local.sh`）。DB・認証・履歴はローカルの本物です。
+会話の履歴・ログイン・アクセス制御を、本物の実装で確かめる入口です（開発コンテナの中で `scripts/dev.sh`）。DB・認証・履歴はローカルの本物です。
 **LLM は実 API（Gemini）が既定**（2026-11-11 に利用者が決定）。モック（`MockChatModel` の固定の返答）は `--llm mock` か `DEV_LOCAL_LLM=mock` と明示したときだけで、
 キーが取れなくても自動ではモックに戻りません。本番 DB には接続しません（DB のホストがローカル以外なら起動を拒否）。
 通常の画面（`localhost:3000`）で利用者が質問する回数に、上限は付けません。
 
 | コマンド | 内容 |
 |---|---|
-| `scripts/dev-local.sh check` | 前提の確認（ツール、`workers/api/.dev.vars` のキー名、DB の表の有無）。読み取りだけ |
-| `scripts/dev-local.sh start [--llm real\|mock]` / `stop` / `status` | Worker(8787)・API(8000)・画面(3000) の起動・停止・状態。停止は記録した PID だけ。`status` は LLM のモードと PID・ポートも出す |
-| `scripts/dev-local.sh register-gemini` / `gemini-key-info` / `ack-gemini` | 実 API の準備（**ユーザーが自分の端末で実行**。下の「LLM のモードと Gemini キー」） |
-| `scripts/dev-local.sh with-key -- <コマンド>` | 実 API のテスト用。キーを、そのコマンドのプロセスの環境変数にだけ渡す |
-| `scripts/dev-local.sh login` | テスト用ユーザーでログインし、Cookie を保存する（値は表示しない）。パスワードは保存せず、`TEST_LOGIN_TOKEN`（Infisical）から毎回導く。`TEST_LOGIN_TOKEN` を替えると、DB に残るテスト用ユーザーと合わなくなる（その場合は、ユーザーの判断で、ローカル DB の該当ユーザーを消して作り直す） |
-| `scripts/dev-local.sh cookie` | その Cookie の値を出す（**ユーザーが自分の端末で実行する。エージェントは実行しない**） |
+| `scripts/dev.sh check` | 前提の確認（ツール、`workers/api/.dev.vars` のキー名、DB の表の有無）。読み取りだけ |
+| `scripts/dev.sh start [--llm real\|mock]` / `stop` / `status` | Worker(8787)・API(8000)・画面(3000) の起動・停止・状態。停止は記録した PID だけ。`status` は LLM のモードと PID・ポートも出す |
+| `scripts/dev.sh register-gemini` / `gemini-key-info` / `ack-gemini` | 実 API の準備（**ユーザーが自分の端末で実行**。下の「LLM のモードと Gemini キー」） |
+| `scripts/dev.sh with-key -- <コマンド>` | 実 API のテスト用。キーを、そのコマンドのプロセスの環境変数にだけ渡す |
+| `scripts/dev.sh login` | テスト用ユーザーでログインし、Cookie を保存する（値は表示しない）。パスワードは保存せず、`TEST_LOGIN_TOKEN`（Infisical）から毎回導く。`TEST_LOGIN_TOKEN` を替えると、DB に残るテスト用ユーザーと合わなくなる（その場合は、ユーザーの判断で、ローカル DB の該当ユーザーを消して作り直す） |
+| `scripts/dev.sh cookie` | その Cookie の値を出す（**ユーザーが自分の端末で実行する。エージェントは実行しない**） |
 
 - **ポート:** 3100・3101・8100 は E2E 専用（`frontend/playwright.config.ts`）。使いません。画面は 3000 の 1 つだけです。
   3000 は `.devcontainer/docker-compose.yml` の `ports: 127.0.0.1:3000:3000` でホストに公開します（VS Code の転送ではない。`forwardPorts` に 3000 は入れない。入れると 3001 などにずれる）。
@@ -30,8 +30,8 @@
   キーは 6 つ: `BETTER_AUTH_SECRET` `BETTER_AUTH_URL`（`http://localhost:3000`） `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET` `TEST_LOGIN_EMAIL` `TEST_LOGIN_TOKEN`（ランダム 32 文字以上）。
 - **`jwks` の暗号鍵:** Better Auth の署名鍵は `BETTER_AUTH_SECRET` で暗号化して `jwks` に保存されます。DB に別の秘密で暗号化された行が残っていると、`/api/auth/token` が 500（Worker のログに `Failed to decrypt private key`）になります。その DB の `jwks` の行を消す（次のトークン発行で作り直される）か、別の DB を使います。
 - **ホストのブラウザーで会話の履歴を見る手順:** ふだんは、画面から Google でログインします。Cookie を手で入れるのは、履歴や資料の一覧が出なかったときだけです（[dev-environment.md](../.claude/rules/dev-environment.md)）。次は、テスト用ログインの Cookie を入れる手順です（画面のログインは Google だけなので、手で入れる）:
-  1. 開発コンテナで `scripts/dev-local.sh start`、続けて `login`。
-  2. `scripts/dev-local.sh cookie` で値を出してコピーする（値はチャット・ファイル・コミットに出さない）。
+  1. 開発コンテナで `scripts/dev.sh start`、続けて `login`。
+  2. `scripts/dev.sh cookie` で値を出してコピーする（値はチャット・ファイル・コミットに出さない）。
   3. ホストのブラウザーで `http://localhost:3000` を開き、DevTools の Application → Cookies に、名前 `better-auth.session_token`、値は 2 のもの、Path `/`、HttpOnly で追加する。
   4. 再読み込みする。左に「会話の履歴」が出て、質問を送ると並ぶ。
 - **確認の状況（2026-11-11）:** この構成での履歴の保存・一覧・再読み込み・復元は、開発コンテナの Playwright で確認済みです。ホストのブラウザーでの Cookie の追加は未確認です。
@@ -59,14 +59,14 @@
 
 ローカルの画面（3000）のログインは Google です。ダミーの値では Google の画面でエラーになります。
 
-- **保存先（正本は Infisical）:** `docunavi-local`（ID は環境変数 `INFISICAL_PROJECT_ID_LOCAL`）、環境 `dev`、パス `/`。取得は `bash scripts/dev-local.sh vars`（`start` も先頭で同じことをする）。読み取りは、開発コンテナのマシン ID（Viewer。2026-11-18 に追加）を先に使い、書き込み（`register` 系）はユーザーのログインだけです。
+- **保存先（正本は Infisical）:** `docunavi-local`（ID は環境変数 `INFISICAL_PROJECT_ID_LOCAL`）、環境 `dev`、パス `/`。取得は `bash scripts/dev.sh vars`（`start` も先頭で同じことをする）。読み取りは、開発コンテナのマシン ID（Viewer。2026-11-18 に追加）を先に使い、書き込み（`register` 系）はユーザーのログインだけです。
 - **再利用:** ローカルの起動・再設定は、まず Infisical を参照し、**同じ Client ID と Secret を使い回します。毎回 Secret を追加しません。** Secret の追加・ローテーション・無効化は自動でせず、理由と影響を示してユーザーの承認を得ます。実値は文書・メモリー・Git に書きません。
 - **本番との共用（2026-11-11 にユーザーが決定）:** 本番とローカルは、同じ OAuth クライアント（`docunavi-app`）の同じ Secret を共用します。保存先はローカルが `docunavi-local`、本番が `docunavi-prod`（ID は `INFISICAL_PROJECT_ID_PROD`）/ `prod` / `/` の `GOOGLE_CLIENT_ID` `GOOGLE_CLIENT_SECRET`。実行環境は本番 Worker `docunavi-api` の Secret と、ローカルの `.dev.vars` です。
   漏れる・失効する・更新するときの影響は両方に及びます。**更新は、Infisical の 2 か所と、本番 Worker・ローカルの `.dev.vars` をそろえて行います**（順序: Google で新 Secret → 両方の Infisical → 本番 Worker `wrangler secret put` → ローカル `register --overwrite`。本番のログインを確認してから旧 Secret を消す）。承認なしに追加・ローテーションしません。
 - **初回の設定（済んでいれば不要）:**
   1. Google Cloud の OAuth クライアント（<https://console.cloud.google.com/apis/credentials?project=docunavi-app>。実機では未確認の URL）に、承認済みのリダイレクト URI `http://localhost:3000/api/auth/callback/google` と、JavaScript 生成元 `http://localhost:3000` を**追加**する（既存の値は消さない。2026-11-11 に追加済み）。同意画面が「テスト」状態なら、自分のアカウントをテストユーザーに追加する。
-  2. 登録（開発コンテナの端末、vscode ユーザー。`infisical login` 済み。書き込みはマシン ID では行えない）: `bash scripts/dev-local.sh register`。Client ID と Secret は `read -rs` で受け（表示されない）、権限 600 の一時ファイルを `infisical secrets set --file` に渡します（成功・失敗のどちらでも消す）。登録後に取得し直して一致を確かめ、`.dev.vars` を作り直します。
-  3. `bash scripts/dev-local.sh start` のあと、ブラウザーで `http://localhost:3000` → Google でログイン。ログイン後にローカル DB の `user` `account` に行ができることを確かめる。
+  2. 登録（開発コンテナの端末、vscode ユーザー。`infisical login` 済み。書き込みはマシン ID では行えない）: `bash scripts/dev.sh register`。Client ID と Secret は `read -rs` で受け（表示されない）、権限 600 の一時ファイルを `infisical secrets set --file` に渡します（成功・失敗のどちらでも消す）。登録後に取得し直して一致を確かめ、`.dev.vars` を作り直します。
+  3. `bash scripts/dev.sh start` のあと、ブラウザーで `http://localhost:3000` → Google でログイン。ログイン後にローカル DB の `user` `account` に行ができることを確かめる。
 - **取れないときの確認順（「Secret が無い」と即断しない）:** `vars` は、取れないとき次の確認材料を値なしで出します。(1) 認証の種類（メッセージに「マシン ID」か「ユーザーのログイン」と出る）。マシン ID なら、`docunavi-local` に Viewer で入っているか、Client Secret の期限（TTL 180 日）。ユーザーのログインなら、ログイン中のアカウントと組織（`infisical user get`、`infisical org`） (2) プロジェクト ID が見えているか (3) 環境 `dev`・パス `/`・いま入っているキー名（読めないキーは出ない = 権限を疑う） (4) 自分の権限、`infisical login` の期限切れ（ユーザーのログインのとき）。それでも無い場合に限り、承認を得てから追加・ローテーションを検討します。
 - **確認の状況（2026-11-11）:** 保存値の取得し直しと一致、`start` での起動、Google ログイン（ローカル DB に `account`・`user`・`session` ができ、`/threads` が 200）を確認済みです。未確認: 本番の Cloudflare で使われている Secret が新しいものであること（読み出せない）、`user_roles` は空（ローカルは `ACCESS_MODE=off`）。
 
@@ -77,13 +77,13 @@
 - **停止の原因（2026-11-11 に確認）:** `shutdownAction: stopCompose` のとき、切り替え・再読み込みでウィンドウが切断され、10 秒以内に再接続が終わらないと、Dev Containers が `docker compose … stop dev` を実行する。
 - **対策:** `shutdownAction` を `"none"` にした。切り替えで切断されても、コンテナと中のサーバーは動き続けます。**VS Code のウィンドウを閉じても止まりません。**
 - **明示的な停止:**
-  - ローカルのサーバーだけ: 開発コンテナの端末で `bash scripts/dev-local.sh stop`（記録した PID だけ）。
+  - ローカルのサーバーだけ: 開発コンテナの端末で `bash scripts/dev.sh stop`（記録した PID だけ）。
   - 開発コンテナを止める: ホストで `docker compose -p docunavi -f docker-compose.yml -f .devcontainer/docker-compose.yml stop dev`（`down` は使わない）。再開は、VS Code で開くか、同じコマンドの `start dev`。
 - **3000 の自動転送を無視する:** `devcontainer.json` の `portsAttributes` と、`.vscode/settings.json` の `remote.portsAttributes`（こちらが優先される）の**両方**で、3000・8000 を `ignore` にしてあります。変えるときは両方を直します。Ports パネルに残った 3001・8000 の項目は手動で削除します。
-- **サーバーの自動起動:** `devcontainer.json` の `postStartCommand` の末尾（`setsid -f nohup bash scripts/dev-local.sh autostart …`）。`&` で背景に回す書き方は使いません（TTY 付きの `docker exec` では、背景ジョブが消えて autostart が走らなかった）。
+- **サーバーの自動起動:** `devcontainer.json` の `postStartCommand` の末尾（`setsid -f nohup bash scripts/dev.sh autostart …`）。`&` で背景に回す書き方は使いません（TTY 付きの `docker exec` では、背景ジョブが消えて autostart が走らなかった）。
   - 動き: Infisical の保存済み Secret から `.dev.vars` を作り、Worker・API・画面を起こします。3 つとも起動中なら何もしません。一部だけ起動中なら、記録した PID の持ち主を確かめて止め、起動し直します。別のプロセスに再利用された PID は止めません。`flock` で同時実行を排他します。
   - 失敗しても終了コードは 0（コンテナへの接続を妨げない）。結果は `/tmp/docunavi-dev-local/autostart.log` と `status` の `autostart:` 行。実 API の準備（`register-gemini` → `gemini-key-info` → `ack-gemini`）が済む前に再起動すると、`localhost:3000` は起動しません。
-  - 実行されるのは、**Dev Containers 経由でコンテナが起動したとき**（VS Code で開く、`devcontainer up`、再ビルド）だけです。Host ⇄ 開発コンテナの切り替えでは再実行されず、**`docker start` 単体でも実行されません**。その場合は `bash scripts/dev-local.sh start`。
+  - 実行されるのは、**Dev Containers 経由でコンテナが起動したとき**（VS Code で開く、`devcontainer up`、再ビルド）だけです。Host ⇄ 開発コンテナの切り替えでは再実行されず、**`docker start` 単体でも実行されません**。その場合は `bash scripts/dev.sh start`。
 - **確認の状況（2026-11-11）:** `devcontainer up --remove-existing-container` で作り直した後、手動 `start` なしでホストの `localhost:3000` が 200（実 API モード）。`autostart` の再実行・同時実行・失敗系（Infisical 未ログイン、古い PID の再利用）も確認済みです。
   **未確認:** 同じウィンドウでの「開発コンテナ → Host → 開発コンテナ」の切り替えで、コンテナが止まらず再接続できること（VS Code の画面操作が要る）。Infisical の別の失敗・DB 未起動・新しい clone（`.venv`・`node_modules` なし）での記録。
 
@@ -93,13 +93,13 @@
 
 | 変数 | プロジェクト | 使う場所 |
 |---|---|---|
-| `INFISICAL_PROJECT_ID_LOCAL` | `docunavi-local` | `scripts/dev-local.sh` |
+| `INFISICAL_PROJECT_ID_LOCAL` | `docunavi-local` | `scripts/dev.sh` |
 | `INFISICAL_PROJECT_ID_DEV` | 開発用（Secret の原本） | `workers/api/test-login.sh`、`scripts/prod_check.sh`、`scripts/prod_membership_check.sh`、`infisical sm run --projectId …` のコマンド例 |
 | `INFISICAL_PROJECT_ID_PROD` | `docunavi-prod` | `scripts/prod_run.sh`、`scripts/prod_check.sh`、`scripts/prod_membership_check.sh` |
 
 値は、Git 管理外の `.dev-local/infisical-ids.env`（権限 600。`INFISICAL_PROJECT_ID_LOCAL=…` の形で 3 行）に書きます。読み方は、スクリプトで違います。
 
-- `scripts/dev-local.sh`・`workers/api/test-login.sh`: 環境変数が空のときだけ、このファイルを読む。どちらも無ければ、案内を出して止まる。
+- `scripts/dev.sh`・`workers/api/test-login.sh`: 環境変数が空のときだけ、このファイルを読む。どちらも無ければ、案内を出して止まる。
 - `scripts/prod_run.sh`・`scripts/prod_check.sh`・`scripts/prod_membership_check.sh`: いつもこのファイルを読む（環境変数より、ファイルの値が優先）。
 
 Infisical CLI がプロジェクトを選ぶ `.infisical.yaml` も Git 管理外です。`.infisical.yaml.example` をコピーして `<PROJECT_ID>` を直すか、`infisical init` で作ります。
@@ -175,7 +175,7 @@ LangGraph の会話・グラフ・state・ツール呼び出し・レイテン�
 
 ## Docker Compose での起動（補助）
 
-通常のローカルの入口は上の `scripts/dev-local.sh` です（開発コンテナを開いても、Compose の `api` `frontend` は起動しません）。Compose は、ホストで `docker compose …`（プロジェクト名 `docunavi`）を使う補助の経路です。
+通常のローカルの入口は上の `scripts/dev.sh` です（開発コンテナを開いても、Compose の `api` `frontend` は起動しません）。Compose は、ホストで `docker compose …`（プロジェクト名 `docunavi`）を使う補助の経路です。
 開発コンテナ内には Docker エンジンが無いので、起動・停止はホストで行います。`.env` が無くても起動し、その場合はモックモードです。
 
 ### ローカルの構成

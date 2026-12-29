@@ -171,7 +171,7 @@ def require_purpose(env: Mapping[str, str]) -> str:
         raise SystemExit(
             "実 API の検証は、目的を REAL_API_PURPOSE に書いたときだけ起動します（課金のため。例: "
             "REAL_API_PURPOSE='フォールバックの確認' npm run test:e2e:real-api）。"
-            "キーは scripts/dev-local.sh with-key で渡します。"
+            "キーは scripts/dev.sh with-key で渡します。"
         )
     return purpose
 

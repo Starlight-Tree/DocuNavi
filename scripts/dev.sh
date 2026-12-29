@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # 標準のローカル開発構成: ローカル Postgres + 認証（Better Auth の Worker）+ API + 画面。開発コンテナの中で動かす。
-#   scripts/dev-local.sh check    起動せずに、前提を調べる（読み取りだけ。DB には何も書かない）
-#   scripts/dev-local.sh start [--llm real|mock]  Infisical から .dev.vars を作ったあと、Worker(8787)・API(8000)・画面(3000) を起動する（PID と log は $STATE に置く）。
+#   scripts/dev.sh check    起動せずに、前提を調べる（読み取りだけ。DB には何も書かない）
+#   scripts/dev.sh start [--llm real|mock]  Infisical から .dev.vars を作ったあと、Worker(8787)・API(8000)・画面(3000) を起動する（PID と log は $STATE に置く）。
 #                                   LLM は既定が real（実 API）。mock は、--llm mock か DEV_LOCAL_LLM=mock と明示したときだけ。キーが取れなくても、自動でモックには戻らない
-#   scripts/dev-local.sh autostart [--llm real|mock]  開発コンテナの起動時に自動で呼ばれる（.devcontainer/devcontainer.json の postStartCommand）。start と同じ方法でモードを決める。
+#   scripts/dev.sh autostart [--llm real|mock]  開発コンテナの起動時に自動で呼ばれる（.devcontainer/devcontainer.json の postStartCommand）。start と同じ方法でモードを決める。
 #                                   3 つとも起動中で、モードも同じなら何もしない（PID・コマンド・ポート・所有者を確かめる。別モードのプロセスは再利用せず、止めずに失敗する）。
 #                                   失敗しても終了コードは 0（コンテナへの接続を妨げない）。結果と理由は $STATE/autostart.log と status に出る
-#   scripts/dev-local.sh vars     Infisical（docunavi-local・dev・/）から、workers/api/.dev.vars だけを作り直す（権限 600。値は表示しない）
-#   scripts/dev-local.sh register Infisical へ 6 個の値を登録する（ユーザーが自分の端末で実行する。エージェントは実行しない）
-#   scripts/dev-local.sh register-gemini  .env の GEMINI_API_KEY を、値を表示せずに Infisical（docunavi-local）へ保存し、取得し直して一致を確かめる（ユーザーが自分の端末で実行する。エージェントは実行しない）
-#   scripts/dev-local.sh gemini-key-info  Infisical のキーの所属プロジェクトと課金状態を、可能な範囲で調べる（ユーザーが自分の端末で実行する。値は表示しない）
-#   scripts/dev-local.sh ack-gemini       実 API の概算費用・上限・無料枠の有無を表示し、ユーザーが承認したことを記録する（実 API の起動の前提。ユーザーが自分の端末で実行する）
-#   scripts/dev-local.sh with-key -- CMD  GEMINI_API_KEY（Infisical）を、CMD のプロセスの環境変数にだけ渡して実行する（実 API のテスト用。引数・ログには出さない）
-#   scripts/dev-local.sh status   起動状態、LLM のモード（実 API / モック）と /health
-#   scripts/dev-local.sh stop     記録した PID（と、その子プロセス）だけを止める
-#   scripts/dev-local.sh login    テスト用ユーザーでログインして、Cookie を $STATE/cookies.txt に保存する（値は表示しない）
-#   scripts/dev-local.sh cookie   上の Cookie の値を標準出力に出す（ユーザーが自分の端末で実行する。エージェントは実行しない）
+#   scripts/dev.sh vars     Infisical（docunavi-local・dev・/）から、workers/api/.dev.vars だけを作り直す（権限 600。値は表示しない）
+#   scripts/dev.sh register Infisical へ 6 個の値を登録する（ユーザーが自分の端末で実行する。エージェントは実行しない）
+#   scripts/dev.sh register-gemini  .env の GEMINI_API_KEY を、値を表示せずに Infisical（docunavi-local）へ保存し、取得し直して一致を確かめる（ユーザーが自分の端末で実行する。エージェントは実行しない）
+#   scripts/dev.sh gemini-key-info  Infisical のキーの所属プロジェクトと課金状態を、可能な範囲で調べる（ユーザーが自分の端末で実行する。値は表示しない）
+#   scripts/dev.sh ack-gemini       実 API の概算費用・上限・無料枠の有無を表示し、ユーザーが承認したことを記録する（実 API の起動の前提。ユーザーが自分の端末で実行する）
+#   scripts/dev.sh with-key -- CMD  GEMINI_API_KEY（Infisical）を、CMD のプロセスの環境変数にだけ渡して実行する（実 API のテスト用。引数・ログには出さない）
+#   scripts/dev.sh status   起動状態、LLM のモード（実 API / モック）と /health
+#   scripts/dev.sh stop     記録した PID（と、その子プロセス）だけを止める
+#   scripts/dev.sh login    テスト用ユーザーでログインして、Cookie を $STATE/cookies.txt に保存する（値は表示しない）
+#   scripts/dev.sh cookie   上の Cookie の値を標準出力に出す（ユーザーが自分の端末で実行する。エージェントは実行しない）
 #
 # 何をするか: DB・認証・履歴は本物の実装を動かす。LLM は、real（実 API。既定）か mock（固定の返答。明示したときだけ）。
 #   real: GEMINI_API_KEY を Infisical（docunavi-local / dev / /）から取り、API のプロセスの環境変数にだけ渡す（画面・Worker・.dev.vars・ログ・引数には出さない）。
@@ -66,8 +66,8 @@ KEYINFO_FILE="$LOCAL_DIR/gemini-key-info"
 LLM_MODE=""
 GKEY=""
 
-die() { echo "dev-local: $*" >&2; exit 1; }
-say() { echo "dev-local: $*"; }
+die() { echo "dev: $*" >&2; exit 1; }
+say() { echo "dev: $*"; }
 
 vars_value() { # 値を返す（呼び出し側が表示しないこと）
   sed -n "s/^$1=//p" "$DEV_VARS" | head -n1
@@ -129,7 +129,7 @@ tok = os.environ["INF_TOKEN"]
 
 
 def die(msg):
-    sys.exit("dev-local: " + msg)
+    sys.exit("dev: " + msg)
 
 
 def get(path, optional=False):
@@ -184,7 +184,7 @@ if os.environ["MODE"] == "llmkey":
     if not value:
         die(
             f"Infisical（{name} / {env} / /）に GEMINI_API_KEY がありません（いまあるキー: {' '.join(sorted(have)) or 'なし'}）。\n"
-            "  .env の既存のキーを写すには、ユーザーが自分の端末で scripts/dev-local.sh register-gemini を実行してください。自動では登録せず、新しいキーも作りません。"
+            "  .env の既存のキーを写すには、ユーザーが自分の端末で scripts/dev.sh register-gemini を実行してください。自動では登録せず、新しいキーも作りません。"
         )
     if any(c.isspace() for c in value) or value == "your_api_key_here":
         die("Infisical の GEMINI_API_KEY の値が不正です（空白・改行を含む、またはテンプレートのままです）。")
@@ -213,7 +213,7 @@ with os.fdopen(fd, "w") as f:
         f.write(f"{k}={have[k]}\n")
 os.chmod(tmp, 0o600)
 os.replace(tmp, out)
-print(f"dev-local: {out} を Infisical（{name} / {env} / /）から作りました（{len(required)} キー、権限 600。値は表示していません）")
+print(f"dev: {out} を Infisical（{name} / {env} / /）から作りました（{len(required)} キー、権限 600。値は表示していません）")
 PY
 }
 
@@ -280,7 +280,7 @@ require_gemini() {
   if [ ! -f "$ACK_FILE" ] || ! grep -qx "key_fp=$fp" "$ACK_FILE" || ! grep -qx "model=$model" "$ACK_FILE"; then
     GKEY=""
     print_gemini_summary "$fp" "$model" >&2
-    die "実 API の起動には、ユーザーの承認が要ります。上の内容を確認し、自分の端末で scripts/dev-local.sh ack-gemini を実行してください（承認の記録が無い、またはキー・モデルが変わりました）。モックには戻りません（mock は --llm mock と明示したときだけ）。"
+    die "実 API の起動には、ユーザーの承認が要ります。上の内容を確認し、自分の端末で scripts/dev.sh ack-gemini を実行してください（承認の記録が無い、またはキー・モデルが変わりました）。モックには戻りません（mock は --llm mock と明示したときだけ）。"
   fi
 }
 
@@ -353,14 +353,14 @@ try:
     with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as c:
         have = {r[0] for r in c.execute("select table_name from information_schema.tables where table_schema='public'")}
 except Exception as exc:  # 接続文字列は出さない
-    sys.exit(f"dev-local: DB に接続できません（{type(exc).__name__}）。docunavi-db は起動していますか（ホストの 127.0.0.1:5433）。")
+    sys.exit(f"dev: DB に接続できません（{type(exc).__name__}）。docunavi-db は起動していますか（ホストの 127.0.0.1:5433）。")
 missing = [t for t in os.environ["REQUIRED_TABLES"].split() if t not in have]
 if missing:
     sys.exit(
-        f"dev-local: DB '{os.environ['DB_NAME']}' に表がありません: {' '.join(missing)}\n"
+        f"dev: DB '{os.environ['DB_NAME']}' に表がありません: {' '.join(missing)}\n"
         "  スキーマは自動では作りません。新しい DB なら、手で 1 回だけ db/migrations/ の SQL を番号順に（0001 から）適用してください（docker-compose.pg.yml の冒頭）。"
     )
-print("dev-local: DB の表: 揃っています（読み取りだけ。何も書いていません）")
+print("dev: DB の表: 揃っています（読み取りだけ。何も書いていません）")
 PY
 }
 
@@ -480,7 +480,7 @@ cmd_start() {
   say "起動しました: ${WEB_ORIGIN}（API :${API_PORT}、Worker :${WORKER_PORT}）。log: $STATE/*.log"
   say "LLM: $(llm_label "$LLM_MODE" "$(record_field "$STATE/llm-mode" model)")（/health の mode=$(curl -s -m 3 "http://127.0.0.1:${API_PORT}/health" | sed -n 's/.*"mode" *: *"\([a-z]*\)".*/\1/p')）"
   say "画面のログインは Google だけです。会話の履歴を見るには、login のあと、docs/development.md の「ローカルの標準構成」の手順で Cookie を入れてください。"
-  say "止めるとき: scripts/dev-local.sh stop"
+  say "止めるとき: scripts/dev.sh stop"
 }
 
 stamp() { date '+%Y-%m-%d %H:%M:%S'; }
@@ -534,7 +534,7 @@ cmd_autostart() { # 終了コードは常に 0。コンテナへの接続を妨�
   if [ "$rc" = 0 ]; then
     echo "$(stamp) 結果: 成功（${WEB_ORIGIN}）" >>"$log"
   else
-    echo "$(stamp) 結果: 失敗（終了コード ${rc}）。理由は上の dev-local: の行。モックには戻していません。Secret の作成・上書き・register はしていません（.dev.vars は取得に成功したときだけ書き換わります）。直したら、scripts/dev-local.sh start。" >>"$log"
+    echo "$(stamp) 結果: 失敗（終了コード ${rc}）。理由は上の dev: の行。モックには戻していません。Secret の作成・上書き・register はしていません（.dev.vars は取得に成功したときだけ書き換わります）。直したら、scripts/dev.sh start。" >>"$log"
   fi
   return 0
 }
@@ -620,7 +620,7 @@ cmd_login() { # テスト用ユーザーでサインイン（無ければ登録�
     say "  対処（どちらもユーザーの判断）: LOCAL_DB_NAME に別の DB を使う、または、ローカルの DB の jwks の行を消す（Worker が作り直す）。"
   fi
   say "ログインしました。Cookie を $jar に保存しました（値は表示していません）。"
-  say "ブラウザーに入れる: docs/development.md の「ローカルの標準構成」。値は、自分の端末で scripts/dev-local.sh cookie を実行して取る。"
+  say "ブラウザーに入れる: docs/development.md の「ローカルの標準構成」。値は、自分の端末で scripts/dev.sh cookie を実行して取る。"
 }
 
 cmd_cookie() { # Cookie の値だけを出す（ユーザー用。エージェントは実行しない）
@@ -636,7 +636,7 @@ val = None
 try:
     lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
 except OSError:
-    sys.exit("dev-local: .env を読めません。")
+    sys.exit("dev: .env を読めません。")
 for line in lines:
     s = line.strip()
     if s.startswith("export "):
@@ -647,7 +647,7 @@ for line in lines:
             v = v[1:-1]
         val = v
 if not val or val == "your_api_key_here" or any(c.isspace() for c in val):
-    sys.exit("dev-local: .env に GEMINI_API_KEY（空でない値）がありません、または空白を含んでいます。")
+    sys.exit("dev: .env に GEMINI_API_KEY（空でない値）がありません、または空白を含んでいます。")
 sys.stdout.write(val)
 PY
 }
@@ -696,7 +696,7 @@ def save(project_id, number, billing):
 
 def unknown(reason):
     save("", "", "不明")
-    print(f"dev-local: キーの所属プロジェクトと課金状態は、CLI では確認できませんでした（{reason}）。")
+    print(f"dev: キーの所属プロジェクトと課金状態は、CLI では確認できませんでした（{reason}）。")
     print("  AI Studio の画面で確認してください: https://aistudio.google.com/apikey")
     print("  キーごとにプロジェクトと Plan（Free / Paid）が出ます（この URL は実機で確認していません）。確認できるまで、「未確認」として扱います。")
     sys.exit(0)
@@ -733,13 +733,13 @@ enabled = info.get("billingEnabled")
 billing = "true" if enabled is True else "false" if enabled is False else "不明"
 project_id = str(info.get("projectId", ""))
 save(project_id, number, billing)
-print(f"dev-local: キーの所属プロジェクト: {project_id or '不明'}（番号 {number}）")
-print(f"dev-local: 課金の有効化（billingEnabled）: {billing}")
+print(f"dev: キーの所属プロジェクト: {project_id or '不明'}（番号 {number}）")
+print(f"dev: 課金の有効化（billingEnabled）: {billing}")
 if billing == "true":
     print("  課金が有効なプロジェクトのキーは、有料枠（従量課金）の可能性が高いです。Plan は AI Studio（https://aistudio.google.com/apikey）で最終確認してください。")
 elif billing == "false":
     print("  課金が無効なプロジェクトのキーは、無料枠の可能性が高いです（入力は製品の改善に使われます。「無料だから安全」とは扱いません）。")
-print(f"dev-local: 結果を {out} に保存しました（キーの値・トークンは含みません）。")
+print(f"dev: 結果を {out} に保存しました（キーの値・トークンは含みません）。")
 PY
   key=""
 }
@@ -768,7 +768,7 @@ cmd_ack_gemini() { # ユーザーが自分の端末で実行する。概算費�
 cmd_with_key() { # with-key -- コマンド…: 実 API のテスト用。GEMINI_API_KEY を、そのコマンドのプロセスの環境変数にだけ渡す
   shift
   [ "${1:-}" = "--" ] && shift
-  [ $# -gt 0 ] || die "使い方: scripts/dev-local.sh with-key -- <コマンド>"
+  [ $# -gt 0 ] || die "使い方: scripts/dev.sh with-key -- <コマンド>"
   require_gemini
   # 有料キー・Vertex AI は空にする（.env の値で、課金の経路が変わらないように）。export は組み込みなので、キーは引数に出ない
   export GEMINI_API_KEY="$GKEY" GEMINI_API_KEY_PAID= GOOGLE_GENAI_USE_VERTEXAI= EMBEDDING_USE_VERTEXAI=

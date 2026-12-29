@@ -177,7 +177,7 @@
 ### ステップ 1: 最初の小さな 1 手（`disableSettingJwtHeader: true`）
 
 - すること: `workers/api/src/auth.ts` の `jwt()` に `disableSettingJwtHeader: true` を足す（1 行。BFF と無関係。戻しも 1 行）。先に、このリポジトリの外の `set-auth-jwt` の利用が無いかを確かめる（R12）
-- 確かめ方: `cd workers/api && npm run typecheck && npm test`。ローカルの標準構成（`scripts/dev-local.sh`。手順は [development.md](../development.md)）で、`get-session` の応答に `set-auth-jwt` が無いこと、`/token` は従来どおり `token` を返すこと、ログインと API の呼び出しが動くこと（`cd frontend && npm run test:e2e`。偽の LLM）。効果は、配備のあとの Observability で、`get-session` の CPU を前後で比べる
+- 確かめ方: `cd workers/api && npm run typecheck && npm test`。ローカルの標準構成（`scripts/dev.sh`。手順は [development.md](../development.md)）で、`get-session` の応答に `set-auth-jwt` が無いこと、`/token` は従来どおり `token` を返すこと、ログインと API の呼び出しが動くこと（`cd frontend && npm run test:e2e`。偽の LLM）。効果は、配備のあとの Observability で、`get-session` の CPU を前後で比べる
 
 ### ステップ 2: 実験（製品に入れない）。薄い中継だけの CPU と、SSE の切断
 

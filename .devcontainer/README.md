@@ -298,7 +298,7 @@ PDF は、開いてから描画が終わるまで数秒かかります（すぐ�
 - **CLI:** `Dockerfile`（公式の .deb v0.44.11。公式の `checksums.txt` の SHA-256 を照合。arm64 だけ）。`cli-tools` が PATH にあるかを見る。テレメトリーと更新確認は止めてある（`INFISICAL_DISABLE_*`）。
 - **運用は CLI のみ**（ユーザーが決定、2026-11-02）。VS Code 拡張（`Infisical.infisical-vscode`）は使わない。`devcontainer.json` の `extensions` にも入れない。
 - **ログイン状態（2 つは別物）:**
-  - CLI のマシンアイデンティティ（**Viewer 固定**）: `~/.infisical/identity`（ボリューム `infisical-config`。600）。`INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=…` と `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=…` の 2 行の 1 ファイルで、`infisical-mcp.sh` と `scripts/dev-local.sh` が読む。ボリュームが残る限り残る。
+  - CLI のマシンアイデンティティ（**Viewer 固定**）: `~/.infisical/identity`（ボリューム `infisical-config`。600）。`INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=…` と `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=…` の 2 行の 1 ファイルで、`infisical-mcp.sh` と `scripts/dev.sh` が読む。ボリュームが残る限り残る。
   - `infisical login`（ユーザーのログイン）: 2026-11-18 にコンテナから外した。書き込み（`register` 系）・マシン ID の作り直しのときだけ、利用者が入る。入ったまま残すかは、利用者が決める（方針は `.claude/rules/secrets.md`）。ログイン中のデータ本体（`~/infisical-keyring`）は、`persist-infisical-login.sh` がボリューム（`~/.infisical/keyring`）へ移して symlink にする（`postStartCommand` が毎回呼ぶ）。再ビルドでも残る。暗号化のパスフレーズは同じボリュームの `infisical-config.json` にあるので、保管時の保護ではない。消すときは `infisical logout`。
 - **資格情報を置く（利用者が端末で。値は引数・履歴・チャットに出ない）:**
   `bash -c 'umask 077; read -rp "Client ID: " i; read -rsp "Client Secret: " s; echo; printf "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID=%q\nINFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET=%q\n" "$i" "$s" > "$HOME/.infisical/identity"; unset i s'`
@@ -378,7 +378,7 @@ Container Tools の画面は、一覧が見える（検証 7）。未確認: コ
 | 設定の置き場所 | dev の定義は `.devcontainer/docker-compose.yml`。`containerEnv` は `devcontainer.json` にも残し（場所を変えない。CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT を含む）、同じ値を dev の `environment` にも置く。どちらが効いているかは分からないので、変えるときは両方 |
 | ボリューム | 6 つ。`.devcontainer/docker-compose.yml` の `volumes` で名前を指定した。`claude-code-config-<ID>`・`gh-config-<ID>`・`gcloud-config-<ID>`・`infisical-config-<ID>`・`playwright-browsers-<ID>` と、`devcontainer-shared-project-manager`（jobnavi と共有。external なので、無ければホストで 1 回 `docker volume create devcontainer-shared-project-manager` を実行してから起動する）。履歴・ログイン・トークンは、再ビルドしても残る（2026-10-22 に確認） |
 | プロジェクト名 | `docker-compose.yml` の `name: docunavi` で固定（ホストの `docker compose up` と同じコンテナ・ボリュームを使う） |
-| 閉じたとき | 2026-11-11 から `shutdownAction: none`。ウィンドウの切断（Host ⇄ 開発コンテナの切り替え・再読み込み・閉じる）で止まらない。止めるときは明示的に（docs/development.md「開発コンテナの停止と切り替え」）。以前の `stopCompose` は、切断の 10 秒後までに再接続が終わらないと `stop -t 0 dev` で止まった。画面 3000 は `ports: 127.0.0.1:3000:3000` で公開。サーバー（Worker・API・画面）は `postStartCommand` の `dev-local.sh autostart` が、Dev Containers 経由の起動のたびに起こす（動いていれば何もしない。`docker start` 単体では実行されない。結果は `/tmp/docunavi-dev-local/autostart.log`） |
+| 閉じたとき | 2026-11-11 から `shutdownAction: none`。ウィンドウの切断（Host ⇄ 開発コンテナの切り替え・再読み込み・閉じる）で止まらない。止めるときは明示的に（docs/development.md「開発コンテナの停止と切り替え」）。以前の `stopCompose` は、切断の 10 秒後までに再接続が終わらないと `stop -t 0 dev` で止まった。画面 3000 は `ports: 127.0.0.1:3000:3000` で公開。サーバー（Worker・API・画面）は `postStartCommand` の `scripts/dev.sh autostart` が、Dev Containers 経由の起動のたびに起こす（動いていれば何もしない。`docker start` 単体では実行されない。結果は `/tmp/docunavi-dev-local/autostart.log`） |
 | api が失敗するとき | 実キーの `.env` だと、api は DB を持たないので起動の検査に失敗し、`unhealthy` のまま止まるはず（コード上の読み。実機では未確認。`uvicorn --reload` なので、コンテナは落ちず、再起動もされない）。モックモードで動かす（development.md の「ローカルの構成」）。開発コンテナ経由の起動だけ、`frontend` の待ちを `service_started` に緩めて、作成が止まらないようにした |
 
 **再ビルドは VS Code の「Dev Containers: Rebuild Container」で行う（2026-11-11）。** ホストの `docker compose build dev` は、node・python の feature
