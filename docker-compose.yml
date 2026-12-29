@@ -1,5 +1,7 @@
 # プロジェクト名を固定する（ホストの `docker compose up` と、開発コンテナ経由の起動で、同じコンテナ・ボリュームを使うため。
 # 既定はこのフォルダー名で、いまは同じ docunavi）。開発コンテナの定義は .devcontainer/docker-compose.yml。
+# ふだんのアプリ（Worker・API・画面）は、開発コンテナの中のプロセスとして scripts/dev.sh が起動する（画面は 3000）。
+# ここの api・frontend は、ホストの `docker compose up` で、別々のコンテナとして動かすときの定義（画面は 3010）。開発コンテナを開いても起動しない。
 name: docunavi
 
 services:
@@ -11,7 +13,7 @@ services:
     # 表示用ラベル（.vscode/settings.json の groupByLabel が読む）。動作には影響しない。
     labels:
       local.ui.group: "App-DocuNavi"
-    # ポートは公開しない。画面は frontend（:3000）のプロキシ経由で使う。8000 番を確かめたいときは docker-compose.api-port.yml を重ねる
+    # ポートは公開しない。画面は frontend（ホストの :3010）のプロキシ経由で使う。API を直接確かめたいときは docker-compose.api-port.yml を重ねる（ホストの 127.0.0.1:8010）
     env_file:
       # .env が無くても起動できる（その場合は GEMINI_API_KEY 未設定 = モックモード）
       - path: .env
@@ -60,7 +62,8 @@ services:
       start_period: 5s
     restart: "no"
 
-  # 画面の開発サーバー（frontend/ の next dev。http://localhost:3000）。api とは別のコンテナで、ホットリロードで動く。
+  # 画面の開発サーバー（frontend/ の next dev。ホストからは http://localhost:3010）。api とは別のコンテナで、ホットリロードで動く。
+  # ホスト側は 3010（コンテナの中は 3000 のまま）。3000 は、開発コンテナの中の scripts/dev.sh の画面が使う（2026-12-29 に移した）。
   # /chat /health /documents /threads は、next.config.ts の rewrites が、サービス名 api（Compose 内の名前解決）へ転送する
   # （API_PROXY_TARGET。NEXT_PUBLIC_API_BASE_URL は空にして、ブラウザーからは同じオリジンに見せる）。
   # api が healthy になってから起動する。本番の画面は Cloudflare の Worker が配信し、api（Cloud Run）は画面を配信しない。
@@ -75,7 +78,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "3000:3000"
+      - "3010:3000"
     networks:
       - frontend-net
     environment:
