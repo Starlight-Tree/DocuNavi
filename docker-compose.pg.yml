@@ -1,13 +1,20 @@
-# ローカル開発用の Postgres（pgvector 入り）に api をつなぐ上書き。通常起動（docker-compose.yml だけ）には効かない。
+# ローカル開発用の Postgres（pgvector 入り）の db。定義は、ここの 1 か所だけ。
+# ふだんは、開発コンテナと一緒に起動する（.devcontainer/devcontainer.json の dockerComposeFile と runServices）。
+# 開発コンテナの中の scripts/dev.sh が、サービス名 db（5432）で繋ぐ。データはボリューム docunavi_pgdata（Docker 上の名前は docunavi_docunavi_pgdata）に残る。
 # 本番は Cloud Run + Prisma Postgres で、Compose は使わない（ローカル開発と CI だけ）。
 #
-#   docker compose -f docker-compose.yml -f docker-compose.pg.yml up -d db api
+# ホストの Compose の api（docker-compose.yml）を、この db につなぐ上書きも兼ねる。通常起動（docker-compose.yml だけ）には効かない。
+# db の設定を開発コンテナ経由の起動と同じにするため、docker-compose.pg-port.yml も重ねる（外すと、db のコンテナが作り直される。データは残る）。
+#
+#   docker compose -f docker-compose.yml -f docker-compose.pg.yml -f docker-compose.pg-port.yml up -d db api
 #   元に戻す: docker compose -f docker-compose.yml up -d --force-recreate api
 #
-# db のパスワードは、ローカル専用の使い捨ての値で秘密ではない（CI の使い捨て Postgres と同じ扱い。ポートは公開しない）。
-# 表は db/migrate.py ではなく、初回だけ手で作る:
+# db のパスワードは、ローカル専用の使い捨ての値で秘密ではない（CI の使い捨て Postgres と同じ扱い。ホストへの公開は、docker-compose.pg-port.yml の 127.0.0.1:5433 だけ）。
+# 表は、DB に表が 1 つも無いときだけ、scripts/dev.sh（start か migrate）が db/migrations/ の SQL を番号順に全部適用する。
+# 表がある DB に、足りない番号を足すときは、開発コンテナの中から psql で 1 つずつ適用する（docs/development.md の「ローカルの標準構成」）。
+# ホストから適用するときは:
 #   docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db psql -U docunavi -d docunavi < db/migrations/0001_schema.sql   # 続けて 0002 以降も番号順に
-# （db/migrate.py は接続先を Prisma の直接ホストに固定しているので、ローカルでは使わない）
+# （db/migrate.py は、接続先を本番などの決まったホストに限っているので、ローカルでは使わない）
 services:
   db:
     image: pgvector/pgvector:pg17

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 標準のローカル開発構成: ローカル Postgres + 認証（Better Auth の Worker）+ API + 画面。開発コンテナの中で動かす。
 #   scripts/dev.sh check    起動せずに、前提を調べる（読み取りだけ。DB には何も書かない）
+#   scripts/dev.sh migrate  DB に表が 1 つも無いときだけ、db/migrations/ の SQL を番号順に全部適用する（表があれば何も変えない）。start も、起動の前に同じことをする
 #   scripts/dev.sh start [--llm real|mock]  Infisical から .dev.vars を作ったあと、Worker(8787)・API(8000)・画面(3000) を起動する（PID と log は $STATE に置く）。
 #                                   LLM は既定が real（実 API）。mock は、--llm mock か DEV_LOCAL_LLM=mock と明示したときだけ。キーが取れなくても、自動でモックには戻らない
 #   scripts/dev.sh autostart [--llm real|mock]  開発コンテナの起動時に自動で呼ばれる（.devcontainer/devcontainer.json の postStartCommand）。start と同じ方法でモードを決める。
@@ -24,10 +25,12 @@
 #   mock: GEMINI_API_KEY を空にするので、API は MockChatModel（固定の返答）になる。
 #   どちらも、.env に実キーや本番の DATABASE_URL があっても、起動時の環境変数が優先される。
 #   通常の画面（localhost:3000）で、利用者が実 API に質問する回数に、上限はない。実 API のテストの予算（呼び出し 20 回・質問 10 件）は tests/real_api_budget.py。
-# しないこと: DB の作成・初期化・スキーマの適用・削除（足りなければ、手順を示して止まる）。本番 DB への接続。
-#   DATABASE_URL のホストは、ローカル（host.docker.internal / localhost / 127.0.0.1 / db）だけを許す。
+# DB: 開発コンテナと一緒に起動する Compose の db（docker-compose.pg.yml。サービス名 db・5432）。データはボリューム docunavi_pgdata に残る。
+#   スキーマは、表が 1 つも無い DB にだけ適用する（migrate）。表がある DB には何も足さない（適用の履歴を持たないので、足りない表があれば、手順を示して止まる）。
+# しないこと: DB の作成・削除、資料の取り込み、種データ（db/seeds/）の投入。本番 DB への接続。
+#   DATABASE_URL のホストは、ローカル（db / host.docker.internal / localhost / 127.0.0.1）だけを許す。
 # ポート: Worker 8787、API 8000、画面 3000。3100・3101・8100 は E2E 専用（frontend/playwright.config.ts）なので使わない。
-#   画面の 3000 は、ホストの旧 Compose の frontend（docunavi-frontend）と同じ番号。ホストで `docker compose -p docunavi stop frontend api` してから使う。
+#   ホストの Compose の frontend（docunavi-frontend）は 3010 なので、同時に動かせる。
 # 秘密の正本: Infisical のプロジェクト docunavi-local（環境 dev、パス /）。start が、マシン ID（~/.infisical/identity。読み取り専用）で取り（無いか失敗したときは、ユーザーのログイン〔infisical login〕の権限）、
 #   workers/api/.dev.vars（Git 管理外）を権限 600 で作り直す。.dev.vars は手で書かない（次の start で上書きされる）。取れないときは、理由を出して止まる。
 #   キー: BETTER_AUTH_SECRET BETTER_AUTH_URL（= http://localhost:3000） GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TEST_LOGIN_EMAIL TEST_LOGIN_TOKEN。値は表示しない。
@@ -38,9 +41,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-# ローカル専用の使い捨ての値（docker-compose.pg.yml と同じ。秘密ではない）
-DB_HOST="${LOCAL_DB_HOST:-host.docker.internal}"
-DB_PORT="${LOCAL_DB_PORT:-5433}"
+# ローカル専用の使い捨ての値（docker-compose.pg.yml と同じ。秘密ではない）。既定の接続先は、開発コンテナと一緒に起動する Compose の db
+DB_HOST="${LOCAL_DB_HOST:-db}"
+DB_PORT="${LOCAL_DB_PORT:-5432}"
 DB_USER="${LOCAL_DB_USER:-docunavi}"
 DB_PASSWORD="${LOCAL_DB_PASSWORD:-docunavi-local-throwaway}"
 DB_NAME="${LOCAL_DB_NAME:-docunavi}"
@@ -79,7 +82,7 @@ port_busy() { [ "$(http_code "http://127.0.0.1:$1/")" != "000" ]; }
 
 check_db_host() {
   case "$DB_HOST" in
-    host.docker.internal | localhost | 127.0.0.1 | db) ;;
+    db | host.docker.internal | localhost | 127.0.0.1) ;;
     *) die "DB のホスト '$DB_HOST' はローカルではありません。本番 DB には接続しません。" ;;
   esac
 }
@@ -353,14 +356,48 @@ try:
     with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as c:
         have = {r[0] for r in c.execute("select table_name from information_schema.tables where table_schema='public'")}
 except Exception as exc:  # 接続文字列は出さない
-    sys.exit(f"dev: DB に接続できません（{type(exc).__name__}）。docunavi-db は起動していますか（ホストの 127.0.0.1:5433）。")
+    sys.exit(f"dev: DB に接続できません（{type(exc).__name__}）。docunavi-db（開発コンテナと一緒に起動する Compose の db）は動いていますか。止まっていたら、ホストで docker start docunavi-db。")
 missing = [t for t in os.environ["REQUIRED_TABLES"].split() if t not in have]
 if missing:
     sys.exit(
         f"dev: DB '{os.environ['DB_NAME']}' に表がありません: {' '.join(missing)}\n"
-        "  スキーマは自動では作りません。新しい DB なら、手で 1 回だけ db/migrations/ の SQL を番号順に（0001 から）適用してください（docker-compose.pg.yml の冒頭）。"
+        "  スキーマを自動で適用するのは、表が 1 つも無い DB だけです（scripts/dev.sh migrate）。表がある DB には、足りない番号の SQL を、開発コンテナの中から psql で適用してください（docs/development.md の「ローカルの標準構成」）。"
     )
 print("dev: DB の表: 揃っています（読み取りだけ。何も書いていません）")
+PY
+}
+
+# 表が 1 つも無い DB（新しいボリューム・新しく作った DB）にだけ、db/migrations/ の SQL を番号順に全部適用する。1 ファイルが 1 トランザクション（db/migrate.py と同じ）。
+# 表がある DB には何も足さない。ローカルの DB は適用の履歴（schema_migrations）を持たず、どこまで適用済みかを決められないため（足りない表は check_db が知らせる）。
+# 途中のファイルで失敗したら、そこで止まる（それより前のファイルは適用済みのまま残る）。
+cmd_migrate() {
+  check_db_host
+  [ -x .venv/bin/python ] || die ".venv/bin/python がありません（pip install -r requirements.txt）。"
+  DATABASE_URL="$DATABASE_URL_LOCAL" DB_NAME="$DB_NAME" MIGRATIONS="$ROOT/db/migrations" .venv/bin/python - <<'PY' || exit 1
+import os, sys
+from pathlib import Path
+import psycopg
+files = sorted(Path(os.environ["MIGRATIONS"]).glob("*.sql"))
+name = os.environ["DB_NAME"]
+try:
+    conn = psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5)
+except Exception as exc:  # 接続文字列は出さない
+    sys.exit(f"dev: DB に接続できません（{type(exc).__name__}）。docunavi-db（開発コンテナと一緒に起動する Compose の db）は動いていますか。止まっていたら、ホストで docker start docunavi-db。")
+with conn:
+    tables = conn.execute("select count(*) from information_schema.tables where table_schema='public'").fetchone()[0]
+    conn.rollback()
+    if tables:
+        print(f"dev: DB '{name}' には表があります（{tables} 個）。スキーマは適用しません（何も変えていません）")
+        sys.exit(0)
+    if not files:
+        sys.exit("dev: db/migrations/ に SQL がありません。")
+    for f in files:
+        try:
+            with conn.transaction():
+                conn.execute(f.read_text(encoding="utf-8"))
+        except Exception as exc:  # SQL の本文・接続文字列は出さない
+            sys.exit(f"dev: {f.name} の適用に失敗しました（{type(exc).__name__}）。これより前のファイルは適用済みです。DB '{name}' を作り直すか、残りを psql で適用してください。")
+    print(f"dev: DB '{name}' に表が無かったので、db/migrations/ の {len(files)} ファイル（{files[0].name} 〜 {files[-1].name}）を適用しました")
 PY
 }
 
@@ -430,6 +467,7 @@ wait_for() { # 名前 URL 秒
 cmd_start() {
   llm_preflight # 実 API のときだけ。キー・承認が無ければ、ここで止まる（.dev.vars にも既存のプロセスにも触れない）
   cmd_vars
+  cmd_migrate # 表が 1 つも無い DB にだけ、スキーマを適用する（表があれば何も変えない）
   cmd_check
   mkdir -p "$STATE" && chmod 700 "$STATE"
   local n
@@ -778,6 +816,7 @@ cmd_with_key() { # with-key -- コマンド…: 実 API のテスト用。GEMINI
 
 case "${1:-}" in
   check) cmd_check ;;
+  migrate) cmd_migrate ;;
   start) shift; resolve_llm_mode "$@"; cmd_start ;;
   autostart) shift; cmd_autostart "$@" ;;
   vars) cmd_vars ;;

@@ -2,30 +2,30 @@
 // README at: https://github.com/devcontainers/templates/tree/main/src/debian
 {
 	"name": "DocuNavi",
-	// 2026-10-22 から Compose ベース。開発コンテナ（dev）と、アプリの api・frontend を、同じ Compose のプロジェクト docunavi に置く。
-	// 定義は ../docker-compose.yml（api・frontend。ホストの `docker compose up` と共通）と ./docker-compose.yml（dev。ここだけ）。
+	// 2026-10-22 から Compose ベース。アプリ（Worker・API・画面）は、開発コンテナ（dev）の中のプロセスとして scripts/dev.sh が起動する。
+	// 別のコンテナにするのは、開発用の DB（db）だけ（2026-12-29 から、開発コンテナと一緒に起動する）。どれも、同じ Compose のプロジェクト docunavi に置く。
+	// 定義は ../docker-compose.yml（api・frontend。ホストの `docker compose up` 用で、ここからは起動しない）、../docker-compose.pg.yml（db）、
+	// ../docker-compose.pg-port.yml（db を、ホストの 127.0.0.1:5433 に公開する）、./docker-compose.yml（dev。ここだけ）。
 	// dev の定義（イメージのビルド、マウント、環境変数、ネットワーク、コンテナ名、init）は ./docker-compose.yml にある。
 	// ここに mounts / containerEnv / runArgs / init を書かない（Compose では二重になる、または効かない）。
 	// gcloud はイメージに入れる（.devcontainer/Dockerfile。MCP の headersHelper が起動の約 11 秒後に gcloud を使うため、
 	// postCreateCommand では間に合わない）。ベースは同じ mcr.microsoft.com/devcontainers/base:trixie。
-	"dockerComposeFile": ["../docker-compose.yml", "docker-compose.yml"],
-	// service: VS Code が接続する先（開発コンテナ）。runServices: 一緒に起動するアプリ側のサービス（service は自動で含まれる）。
+	"dockerComposeFile": ["../docker-compose.yml", "../docker-compose.pg.yml", "../docker-compose.pg-port.yml", "docker-compose.yml"],
+	// service: VS Code が接続する先（開発コンテナ）。runServices: 一緒に起動する裏方のサービス（service は自動で含まれる）。
 	// 実キーの .env でも DB の接続先（DB_BACKEND=pg なら DATABASE_URL）が無いと、api は起動の検査に失敗して unhealthy のまま止まる（モックモードなら起動する）。
 	// それでも開発コンテナの作成が止まらないよう、./docker-compose.yml で frontend の待ちを service_started に緩めてある。
 	"service": "dev",
-	// 2026-11-11: 旧 Compose の api・frontend は起動しない（ローカルの入口は scripts/dev.sh の画面 3000 に一本化。
-	// 旧 frontend も 3000 を公開するので、起動すると取り合いになる）。runServices に dev だけを書いたときの動作は未確認。
-	"runServices": ["dev"],
+	// 一緒に起動するのは db だけ（dev は、db が healthy になってから起動する。./docker-compose.yml の depends_on）。
+	// ../docker-compose.yml の api・frontend は起動しない（ローカルの入口は scripts/dev.sh の画面 3000。ホストの Compose の frontend は 3010 で、重ならない）。
+	"runServices": ["db"],
 	"workspaceFolder": "/workspaces/docunavi",
 	"remoteUser": "vscode",
 	// none: VS Code のウィンドウの切断（Host ⇄ 開発コンテナの切り替え・再読み込み・閉じる）でコンテナを止めない（2026-11-11 に stopCompose から変更）。
 	// stopCompose だと、切断の 10 秒後までに再接続が終わらないと `compose stop -t 0 dev` で止まる（shutdownMonitor のログと docker events で確認。exit 143）。
 	// 切り替えで止まると、中の scripts/dev.sh のサーバー（Worker・API・画面）も落ちる。止めるときは明示的に: README と docs/development.md の「開発コンテナの停止」。
 	"shutdownAction": "none",
-	// Docker は、ホストのソケットを渡さず、読み取り専用のプロキシ（.devcontainer/docker-proxy/compose.yml）経由にする。
-	// initializeCommand: ホストで、コンテナの作成の前に実行される。プロキシを起動し、ネットワーク docunavi-dev を作る
-	// （無いと、./docker-compose.yml の external のネットワークが見つからず失敗する）。ホストに docker（OrbStack）が無いと、ここで止まる。
-	"initializeCommand": "docker compose -f .devcontainer/docker-proxy/compose.yml up -d",
+	// Docker: 開発コンテナには、ホストのソケットも、Docker のプロキシも渡さない（2026-12-29 に、読み取り専用のプロキシを外した）。
+	// コンテナの起動・停止・ログは、ホストの docker で行う。initializeCommand は使わない。
 
 	"features": {
 		"ghcr.io/devcontainers/features/node:2": {},
@@ -38,7 +38,7 @@
 	// 永続化するボリューム（~/.claude、gh、gcloud、Infisical、Playwright）は、mounts ではなく ./docker-compose.yml の dev に移した
 	// （理由のコメントもそちら。ボリューム名は今のまま）。ここに mounts を書くと、同じ場所への二重のマウントでエラーになる。
 	//
-	// containerEnv は、ここに残す（CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT と DOCKER_HOST を含む。場所を変えない）。
+	// containerEnv は、ここに残す（CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT を含む。場所を変えない）。
 	// Compose ベースで containerEnv が効くかは未確認なので、同じ値を ./docker-compose.yml の dev の environment にも置く。
 	// 値を変えるときは両方を直す。
 	// GH_CONFIG_DIR: ~/.config/gh ではなく専用の場所にする。~/.config がイメージに無いと、マウントの親ディレクトリが
@@ -55,7 +55,6 @@
 		"GH_CONFIG_DIR": "/home/vscode/.gh-config",
 		"CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
 		"TZ": "Asia/Tokyo",
-		"DOCKER_HOST": "tcp://docunavi-docker-proxy:2375",
 		"CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT": "docunavi-viewer@docunavi-ops.iam.gserviceaccount.com",
 		"INFISICAL_DISABLE_TELEMETRY": "true",
 		"INFISICAL_DISABLE_UPDATE_CHECK": "true"

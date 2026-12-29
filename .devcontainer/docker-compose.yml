@@ -1,4 +1,6 @@
-# 開発コンテナ（dev）の定義。devcontainer.json の dockerComposeFile が、../docker-compose.yml（api・frontend）に重ねて読む。
+# 開発コンテナ（dev）の定義。devcontainer.json の dockerComposeFile が、../docker-compose.yml（api・frontend）と
+# ../docker-compose.pg.yml・../docker-compose.pg-port.yml（開発用の DB の db）に重ねて読む。
+# アプリ（Worker・API・画面）は、dev の中のプロセスとして scripts/dev.sh が起動する。一緒に起動する別のコンテナは db だけ。
 # ホストの `docker compose up`（ルートの docker-compose.yml だけ）には dev は含まれない。
 #
 # 相対パスは、最初のファイル（../docker-compose.yml）のあるリポジトリ直下が基準（このファイルの場所ではない）。
@@ -19,14 +21,18 @@ services:
     command: sleep infinity
     # scripts/dev.sh の画面（3000）を、ホストの 127.0.0.1 だけに公開する（2026-11-11）。VS Code の転送に依存しない。
     # BETTER_AUTH_URL・Google の redirect URI が http://localhost:3000 なので、番号は変えない。
-    # 旧 Compose の frontend（../docker-compose.yml の 3000:3000）と同時には起動できない（runServices で dev だけにしてある）。
+    # ホストの Compose の frontend（../docker-compose.yml）は 3010 なので、重ならない。API（8000）と Worker（8787）は、ホストに公開しない。
     ports:
       - "127.0.0.1:3000:3000"
+    # 開発用の DB（../docker-compose.pg.yml の db）が healthy になってから起動する。scripts/dev.sh が、サービス名 db（5432）で繋ぐ。
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - .:/workspaces/docunavi:cached
       # 上のワークスペースは書き込み可。そのままだと、dev の中のコード（依存の導入スクリプトや、注入された指示に従う Claude）が、
       # ホストで承認なしに動くファイルを書き換えられる。次を :ro で重ねて、dev からは読み取り専用にする。変更はホストで行う。
-      #   .devcontainer : initializeCommand（ホストで実行）と、docker-proxy の許可リスト
+      #   .devcontainer : ホストの Dev Containers が読む定義（イメージ・マウント・起動時のコマンド）
       #   .git/hooks    : ホストの git が実行する
       #   .git/config   : ホストの git が読む（core.hooksPath などで、実行するものを変えられる）
       #   .githooks     : ホストの git が実行する（core.hooksPath の指す先）
@@ -65,20 +71,21 @@ services:
     # CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT: gcloud の日常の ID を、閲覧専用の docunavi-viewer へのなりすましに固定する。
     # 手順は .devcontainer/README.md。
     # CLAUDE_CONFIG_DIR: Claude Code の設定ファイル（.claude.json。ローカル登録の MCP を含む）を ~/.claude のボリューム側に置く。
-    # DOCKER_HOST: 読み取り専用のプロキシ。docunavi-dev の中でだけ引ける名前。
+    # アプリの環境変数（DB の接続先・認証・LLM のキー）は、ここに置かない。scripts/dev.sh が、起動するプロセスごとに渡す
+    # （DB の接続先はスクリプトの既定の db:5432。秘密は Infisical から取り、LLM のキーは API のプロセスにだけ渡す）。
     environment:
       GH_CONFIG_DIR: /home/vscode/.gh-config
       CLAUDE_CONFIG_DIR: /home/vscode/.claude
       TZ: Asia/Tokyo
-      DOCKER_HOST: tcp://docunavi-docker-proxy:2375
       CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT: docunavi-viewer@docunavi-ops.iam.gserviceaccount.com
       # Infisical CLI のテレメトリー（PostHog）と更新確認を止める（2026-11-02）。
       INFISICAL_DISABLE_TELEMETRY: "true"
       INFISICAL_DISABLE_UPDATE_CHECK: "true"
-    # docunavi-dev だけに繋ぐ（docker-proxy との通信用。外へも出られる）。frontend-net には繋がない
-    # （api に、開発コンテナから直接届かないようにするため）。
+    # db と同じネットワーク（../docker-compose.yml の frontend-net = docunavi-frontend-net。普通の bridge で、外へも出られる）に繋ぐ。
+    # サービス名 db で届く。開発コンテナを開発用の DB に届かせることは、利用者が承認した（2026-12-29。それまでは、Docker のプロキシ用の
+    # docunavi-dev だけに繋いでいた）。ホストの Compose の api・frontend を起動している間は、それらにも同じネットワークで届く。
     networks:
-      - dev-net
+      - frontend-net
 
   # 実キーの .env でも DB の接続先（DB_BACKEND=pg なら DATABASE_URL）が無いと、api は起動の検査に失敗し、unhealthy のまま止まる（uvicorn --reload なので、コンテナは落ちない）。
   # service_healthy のままだと、`docker compose up -d` が frontend の待ちで失敗し、開発コンテナの作成が止まる。
@@ -87,12 +94,6 @@ services:
     depends_on:
       api:
         condition: service_started
-
-networks:
-  # .devcontainer/docker-proxy/compose.yml が作る（devcontainer.json の initializeCommand が先に起動する）。
-  dev-net:
-    name: docunavi-dev
-    external: true
 
 volumes:
   # 既存のボリュームの名前をそのまま使う（旧: devcontainer.json の mounts の ${devcontainerId}。2026-10-22 に /proc/self/mountinfo で確認）。
