@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src/node.ts", "src/auth.ts", "src/displayName.ts", "src/authConfig.ts", "src/authConfig.test.ts"]
+  "include": ["src/node.ts", "src/auth.ts", "src/displayName.ts", "src/authConfig.ts", "src/authConfig.test.ts", "src/nodeDatabase.ts", "src/nodeDatabase.test.ts"]
 }

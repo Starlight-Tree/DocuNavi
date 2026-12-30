@@ -1,4 +1,4 @@
-# 認証サービス（Better Auth。Cloud Run `docunavi-gcp-auth`）のイメージ。ビルドの文脈はリポジトリの根（cloudbuild-auth.yaml）。
+# 認証サービス（Better Auth。Cloud Run `docunavi-auth`）のイメージ。ビルドの文脈はリポジトリの根（cloudbuild-auth.yaml）。
 # Worker（Cloudflare）には使わない。入口は workers/api/src/node.ts（esbuild で dist/node.mjs にまとめる）。
 FROM node:24-slim AS build
 WORKDIR /app
