@@ -18,6 +18,9 @@ Targets (MIGRATE_TARGET):
   alloydb           same as cloudsql (same variables, same checks). The superuser role it refuses is alloydbsuperuser; the
                     server CA comes from the AlloyDB API (generateClientCertificate -> caCert), and TLS is verify-ca (the
                     host is a private PSC IP, so the host name is not verified).
+                    Through the AlloyDB Auth Proxy on the same machine (MIGRATE_ALLOWED_HOST=127.0.0.1) the URL must say
+                    sslmode=disable: the proxy encrypts and verifies the connection to the server. Only the TLS checks are
+                    skipped. This is how production (AlloyDB Express) is reached (docs/decisions/0018).
 
 Secrets: the URL and its password are never printed. Failures print a fixed message, the exception class and the SQLSTATE only.
 Files: db/migrations/NNNN_name.sql, applied in name order.
@@ -47,6 +50,8 @@ SQL_TARGETS = ("cloudsql", "alloydb")
 # redirect the connection past the allowlist.
 CLOUDSQL_ALLOWED_QUERY = {"sslmode", "sslrootcert"}
 CLOUDSQL_TLS_MODES = {"verify-ca", "verify-full"}
+# alloydb target: the AlloyDB Auth Proxy listens here (sidecar, or a container started for one run)
+AUTH_PROXY_HOST = "127.0.0.1"
 # libpq reads these when the URL leaves a field out; the cloudsql target requires everything explicit.
 FORBIDDEN_PG_ENV = (
     "PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGUSER", "PGSERVICE", "PGSERVICEFILE", "PGSSLMODE",
@@ -57,6 +62,10 @@ FORBIDDEN_PG_ENV = (
 def fail(message: str) -> None:
     """Exit with a fixed message. Never pass a URL, password or exception text here."""
     sys.exit(message)
+
+
+def via_auth_proxy(env: dict[str, str], target: str) -> bool:
+    return target == "alloydb" and env.get("MIGRATE_ALLOWED_HOST") == AUTH_PROXY_HOST
 
 
 def validate_cloudsql_url(url: str, env: dict[str, str], target: str = "cloudsql") -> None:
@@ -95,6 +104,10 @@ def validate_cloudsql_url(url: str, env: dict[str, str], target: str = "cloudsql
     if extra:
         fail(f"{target} target: URL query parameters not allowed: " + ", ".join(extra))
     mode = (query.get("sslmode") or [""])[0]
+    if via_auth_proxy(env, target):
+        if query != {"sslmode": ["disable"]}:
+            fail(f"{target} target: through the Auth Proxy the only query parameter is sslmode=disable")
+        return
     if mode not in CLOUDSQL_TLS_MODES:
         fail(f"{target} target: sslmode must be verify-ca or verify-full")
     root = (query.get("sslrootcert") or [""])[0]
@@ -109,7 +122,8 @@ def check_cloudsql_session(conn: psycopg.Connection, env: dict[str, str], target
         env["MIGRATE_ALLOWED_HOST"], 5432, env["MIGRATE_ALLOWED_DB"], env["MIGRATE_ALLOWED_USER"]
     ):  # fmt: skip
         fail(f"{target} target: the connected host/port/db/user differ from the allowlist")
-    if not conn.pgconn.ssl_in_use:  # ConnectionInfo has no ssl_in_use; it lives on the libpq connection
+    needs_tls = not via_auth_proxy(env, target)
+    if needs_tls and not conn.pgconn.ssl_in_use:  # ConnectionInfo has no ssl_in_use; it lives on the libpq connection
         fail(f"{target} target: TLS is not in use")
     row = conn.execute(
         "select current_database(), current_user, session_user,"
@@ -123,7 +137,7 @@ def check_cloudsql_session(conn: psycopg.Connection, env: dict[str, str], target
     db, cur, sess, ssl, privileged, superuser_member, has_vector = row
     if db != env["MIGRATE_ALLOWED_DB"] or cur != env["MIGRATE_ALLOWED_USER"] or sess != env["MIGRATE_ALLOWED_USER"]:
         fail(f"{target} target: current_database/current_user/session_user differ from the allowlist")
-    if not ssl:
+    if needs_tls and not ssl:
         fail(f"{target} target: the server reports this session is not encrypted")
     if privileged or superuser_member:
         fail(
