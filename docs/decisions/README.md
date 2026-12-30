@@ -22,6 +22,7 @@
 | [0015](0015-panel-views-by-entry.md) | 資料パネルは、開いた経路で既定の表示を変え（一覧は抽出テキスト、出典は PDF）、タブをボタンに置き換える | 配備済み |
 | [0016](0016-auth-bff-in-web-worker.md) | 認証を、画面のサーバー側（BFF）へ寄せる | 提案（利用者の判断待ち） |
 | [0017](0017-go-read-api-for-speed.md) | 読み取り API を Go のサービスに移す（目的は速度。チャットと解析は Python に残す） | 実装済み（未配備） |
+| [0018](0018-alloydb-express-and-auth-on-cloud-run.md) | 本番の DB を AlloyDB Express に、画面と認証を Cloud Run に移す（環境は本番とローカルだけ） | 決定（DB は空で作成済み。本番はまだ Prisma） |
 
 ## 書き方
 
