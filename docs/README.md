@@ -24,7 +24,7 @@
 | [deploy.md](deploy.md) | 現状＋記録 | Cloud Run・Cloudflare へのデプロイ手順と、本番運用の記録 |
 | [pg-backup.md](pg-backup.md) | 現状 | 本番 Postgres のバックアップ（週 1 回、R2 へ）と復元の確認 |
 | [r2-key-issuer.md](r2-key-issuer.md) | 現状＋記録 | R2 のキーを発行・取り消す Job と、キーの期限・入れ替えの運用。いまの状態は、同文書の冒頭。DB バックアップ用の `r2-issue-backup-rw` の詳細は [pg-backup.md](pg-backup.md) |
-| [alloydb-test-env.md](alloydb-test-env.md) | 現状 | 検証環境（AlloyDB Express）の再作成の名前・手順・落とし穴（Preview の製品。本番の移行ではない） |
+| [alloydb-test-env.md](alloydb-test-env.md) | 記録 | 2026-12-31 に削除した検証環境（AlloyDB Express）の作り方と落とし穴。本番を AlloyDB Express へ移すときの参考 |
 | [access-separation.md](access-separation.md) | 現状 | プロジェクトごとの権限・資格情報の分離の方針と、DocuNavi の対応表（GCP・Infisical・MCP）、整理の候補 |
 | [roadmap.md](roadmap.md) | 現状 | 順序と状態（何が済み、何が待ちか） |
 

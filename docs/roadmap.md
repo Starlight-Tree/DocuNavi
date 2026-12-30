@@ -10,7 +10,7 @@
 - **PDF の保存名を資料名にする中継**（[decisions/0013](decisions/0013-pdf-via-same-origin-relay.md)）: 実装済み（2026-11-18）で、本番に出ている。本番の画面で PDF が開くことは、2026-12-25 に確かめた（作業の記録）。**未確認:** 保存名、`#page=N`、CPU・1102。
 - **PDF ビューアの連続スクロール化:** 実装済みで、本番に出ている。中身とローカルの確認は [decisions/0014](decisions/0014-pdfjs-viewer.md) の「追記（2026-11-20）」。**未確認:** Safari・Firefox、スマホ、本番での見え方。
 - **Prisma Free（月 200,000 操作）:** 2026-11-15 の Console で 197,536 / 200,000（利用者の貼り付け、等級 A）になり、2026-11-18 の引き継ぎの記録では本番 API は 503。停止は、2026-12-25 には解けていた（作業の記録）。止まることは利用者が受け入れ済み（[decisions/0012](decisions/0012-accept-prisma-free-limit-and-cut-operations.md)）。**未確認:** 更新後の使用量（下の「日付待ち」）、止まったときに認証も止まり画面から使えなくなるか、超過時が課金か停止か。未追跡のローカルメモ `ops/HANDOFF_prisma_usage.md` は記録として引用しない（2026-12-01 の後に削除する予定だったが、2026-12-26 にまだある）。
-- **検証環境（AlloyDB Express）:** 別スタックで、本番の移行ではない。[architecture.md](architecture.md#検証環境alloydb-express)。
+- **環境は本番とローカルだけ:** 検証環境 `docunavi-gcp-*`（AlloyDB Express）は、2026-12-31 に利用者の決定で削除した。次は、本番の DB を Prisma Postgres から AlloyDB Express へ移す（PSC は使わない）。続けて、画面と認証を Cloud Run へ移す。作ったときの記録は [alloydb-test-env.md](alloydb-test-env.md)。
 - **本番 DB の件数**（2026-11-09、読み取り、等級 A）: `documents` 80、`chunks` 2,313（すべて埋め込み済み）、`user` 2 行（人数ではない）。
 - **取り込み:** 突き合わせ `docunavi-ingest-sync` は週 1 回（日曜 00:00 JST）で、2026-12-06・12-13・12-20 に成功。Queue の `docunavi-ingest-queue` の Scheduler は一時停止のまま（2026-12-26 の読み取り、等級 A。[r2-ingest-design.md](r2-ingest-design.md)）。「続けて聞く」の質問の自動生成は配備済みで有効（[architecture.md](architecture.md)。Job 経由の実行は未確認）。
 - **履歴の削除:** 週 1 回（日曜 03:00 JST、7 日、`--apply`）。2026-12-06・12-13・12-20 の定期実行が成功し、削除した会話は 25 件・0 件・0 件（2026-12-26 の読み取り、等級 A）。会話が実際に消えることを確かめた。[deploy.md](deploy.md) の「D. 会話履歴の削除」。
@@ -29,7 +29,6 @@
 | **2027-01-19 23:59 JST** | トークン 2 つの期限切れ。① R2 の親トークン（作り直して保存する） ② Queue の pull トークン（作り直し、Secret のバージョンを増やして Job の固定を付け替える） | ① [r2-key-issuer.md](r2-key-issuer.md) ② [r2-ingest-design.md](r2-ingest-design.md) |
 | 2027-01 中 | Cloudflare の API トークンの作り直し（期限 2027-02-06） | [.claude/rules/secrets.md](../.claude/rules/secrets.md)、[deploy.md](deploy.md) |
 | 2027-05-17 ごろ | 開発コンテナのマシン ID の Client Secret の期限切れ（期限は計算。画面では未確認） | [.claude/rules/secrets.md](../.claude/rules/secrets.md) |
-| 求められたとき | 検証環境の VPC ピアリング（`servicenetworking-googleapis-com`）の削除の再試行。2026-12-26 の読み取りで、まだ ACTIVE（残っている） | [alloydb-test-env.md](alloydb-test-env.md) |
 | 未定 | `budget-guard` の `DRY_RUN` を `false` に戻す時期 | 下の「予算ガード」 |
 
 ## 条件待ち・受動確認

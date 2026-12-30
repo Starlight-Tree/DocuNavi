@@ -14,7 +14,7 @@ Project-wide rules: root [CLAUDE.md](../CLAUDE.md). Entry points: the "Documenta
 | API spec | [api.md](api.md). Env vars and LLM behavior: [configuration.md](configuration.md) |
 | Search design | [search-design.md](search-design.md). Guardrails: [guardrails.md](guardrails.md) |
 | Development and environments | [development.md](development.md). Tests and CI: [testing.md](testing.md). Deployment and production operations: [deploy.md](deploy.md) |
-| Production Postgres backup and restore check; rebuilding the test environment (AlloyDB Express) | [pg-backup.md](pg-backup.md), [alloydb-test-env.md](alloydb-test-env.md) (its overview and diagram are canonical in architecture.md 「検証環境（AlloyDB Express）」) |
+| Production Postgres backup and restore check; notes from the removed AlloyDB Express test environment | [pg-backup.md](pg-backup.md), [alloydb-test-env.md](alloydb-test-env.md) (deleted 2026-12-31; kept as reference for moving production to AlloyDB Express) |
 | Per-project separation of permissions and credentials (GCP, Infisical, MCP) | [access-separation.md](access-separation.md) (secret storage and expiry policy: [.claude/rules/secrets.md](../.claude/rules/secrets.md)) |
 | Per-area design and procedures | `access-control-plan.md` `ingestion-stage4-design.md` `r2-*.md` `go-architecture-plan.md` `mcp-tool-design.md` |
 | Hero image generation design; Git history rewrite and old-hash mapping | [image-generation-design.md](image-generation-design.md) (the image-generation Job lives in the JobNavi, formerly 星庭ジョブ, repository: [.claude/rules/dev-environment.md](../.claude/rules/dev-environment.md)), [history-rewrite.md](history-rewrite.md) |

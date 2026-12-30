@@ -1,14 +1,21 @@
-# 検証環境（AlloyDB Express）の構築メモ
+# 検証環境（AlloyDB Express）の構築メモ（2026-12-31 に削除済み）
 
-> **状態（2026-11-18）:** Preview の製品です。料金は公式の価格表と照合していません（未確認）。消えても再作成できる前提で、作り直してかまいません。**これは検証環境で、本番の移行ではありません。本番は Prisma Postgres です。**
+> **状態（2026-12-31）:** この環境（`docunavi-gcp-*`）は、利用者の決定で削除しました。環境は本番とローカルだけです。本番の DB を AlloyDB Express へ移すときの参考として、作り方と落とし穴を残します。以下は、動いていたときの記録です。
+>
+> **消した理由:** ほとんど使っていないのに、Private Service Connect（PSC）の接続口が、使わなくても 1 時間 ¥1.592（月 約 ¥1,180。2026-12-31 の東京の単価からの計算）かかるためです。**次に作るときは PSC を使わず**、StoreChat と同じ形（パブリック接続と AlloyDB Auth Proxy）にします。
 
-概要・構成図・SSE と起動の測定は [architecture.md](architecture.md#検証環境alloydb-express)（正本）。ここは再作成の名前・手順・落とし穴だけで、値（パスワード・接続 URL・プロジェクト ID・画面の URL）は書きません。Cloud SQL 版（`docunavi-gcp-db`）も作りましたが、2026-11-17 に削除しました。
+値（パスワード・接続 URL・プロジェクト ID・画面の URL）は書きません。Cloud SQL 版（`docunavi-gcp-db`）も作りましたが、2026-11-17 に削除しました。
+
+## 確かめたこと（2026-11-17）
+
+- **SSE:** Go の中継を通さず、ブラウザーが API に直接つなぐ形でも、Cloud Run を HTTP/2（h2c）にすれば逐次届きます（1.6 秒の応答が 7 個のチャンクに分かれて届いた）。クライアントを切ると、LLM の呼び出しも取り消されます（HTTP/1.1 のままだと最後まで走る）。
+- **起動:** 20 分あけたあとの最初のアクセスでも、DB の応答は 0.3 秒ほどでした。
+- **認証の Node 版:** `Dockerfile.node` で起動し、`/api/auth/jwks` が鍵を返しました（2026-11-21）。
 
 ## 目的と前提
 
 - 本番の Prisma 上限に当たったときの代替と、別の PostgreSQL 互換 DB での動作確認です。データはダミーで、ローカルから同じマイグレーションで反映します。
 - 接続は Private Service Connect（PSC）だけです（作成後に変えられない）。手元からは届かないので、SQL・マイグレーション・投入は Cloud Run Job で流します。
-- 未確認: PSC と AlloyDB の料金（貼られた資料の「課金開始 2026-12」も未照合）。クレジットの期限（2027-01 中旬ごろ）も未確認です。
 
 ## リソース名（`docunavi-gcp-*`、東京）
 
@@ -21,8 +28,6 @@
 | Job | `docunavi-gcp-psql`（準備 SQL）、`docunavi-gcp-migrate`、`docunavi-gcp-ingest` |
 
 API の `AUTH_BASE_URL`・`CORS_ORIGINS` は画面の origin、`AUTH_JWKS_URL` は認証サービス直です。
-
-VPC ピアリング `servicenetworking-googleapis-com` が、ACTIVE のまま残っています（2026-12-26 に読み取りで確認、A）。削除の再試行は、利用者に求められたときだけ行います。
 
 ## サービスアカウントと Secret（名前だけ）
 

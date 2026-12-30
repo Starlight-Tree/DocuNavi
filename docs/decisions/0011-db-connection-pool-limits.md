@@ -74,4 +74,4 @@
 
 - **操作数の上限:** 接続数とは別に、Prisma Free の月 200,000 operations が、本番 DB の制約として問題になった。使用量・受け入れの決定・未確認の点は [0012](0012-accept-prisma-free-limit-and-cut-operations.md)。
 - **Hyperdrive:** `workers/api/wrangler.jsonc` は引き続き Hyperdrive を束縛し、`workers/api/src/index.ts` はリクエストごとに `max: 1` のプールを作る。「決定」の「直接ホスト・上限 5」は 2026-11-09 の値。Cloudflare 側の設定なのでリポジトリからは見えず、現在は未確認。
-- **対象外:** 検証環境（[architecture.md](../architecture.md) の「検証環境（AlloyDB Express）」）は別の DB で、この決定の対象外。
+- **対象外:** 検証環境（2026-12-31 に削除。[alloydb-test-env.md](../alloydb-test-env.md)）は別の DB で、この決定の対象外。

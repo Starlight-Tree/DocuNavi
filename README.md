@@ -76,22 +76,6 @@ flowchart LR
 
 See [docs/architecture.md](docs/architecture.md). Why things are built this way (including the Go relay, which is there for learning): [docs/decisions/](docs/decisions/README.md).
 
-### Test environment (AlloyDB Express)
-
-`docunavi-gcp-*` is a separate stack for testing and evaluation. It checks that the app works on PostgreSQL-compatible AlloyDB Express, with a different auth service and connection setup (Private Service Connect, no SSE relay). It is independent of the production stack (Prisma Postgres) and uses dummy data only. There is no continuous data sync and no automatic failover. Whether to adopt this setup in production is not decided. Details and limits: [docs/architecture.md](docs/architecture.md#検証環境alloydb-express)
-
-```mermaid
-flowchart LR
-    B[Browser] --> W["Cloudflare Worker<br/>docunavi-gcp-web"]
-    W -->|"/api/auth/*"| AU["Cloud Run<br/>docunavi-gcp-auth"]
-    B -->|"/chat, /chat/stream"| A["Cloud Run<br/>docunavi-gcp<br/>FastAPI + LangGraph"]
-    A --> G[Gemini]
-    A -->|PSC| DB[("AlloyDB Express")]
-    AU -->|PSC| DB
-```
-
-Chat requests, including SSE, go from the browser straight to the API (no Go relay).
-
 ## Documentation
 
 The documents are in Japanese.
