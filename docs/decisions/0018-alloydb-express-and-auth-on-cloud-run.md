@@ -1,6 +1,6 @@
 # 0018 本番の DB を AlloyDB Express に、画面と認証を Cloud Run に移す（環境は本番とローカルだけ）
 
-- 状態: 決定（DB は空で作成済み。接続のコードは `main` にある。本番はまだ Prisma Postgres と Cloudflare Worker で動いている）
+- 状態: 決定（DB にユーザーと表 `0001`〜`0008` を作った。データは空。接続のコードは `main` にある。本番はまだ Prisma Postgres と Cloudflare Worker で動いている）
 - 日付と決めた人: 2026-12-31（利用者）
 - 関係: [0011](0011-db-connection-pool-limits.md)（接続プール）、[0012](0012-accept-prisma-free-limit-and-cut-operations.md)（Prisma の操作数の上限）、[0016](0016-auth-bff-in-web-worker.md)（認証の BFF。提案のまま）。切り替えが済んだら、0012 は置き換え済みにし、0011 の接続数は数え直す
 
@@ -29,7 +29,9 @@
 - 費用は、DB が起きている間だけ 1 時間 約 ¥23、保存が 1 GiB あたり月 約 ¥61（2026-12-31、東京の単価、証拠等級 A）。固定の接続口の費用は無い。
 - AlloyDB Express は Preview で、SLA と自動バックアップが無く、保存は 20 GB まで。週 1 回の `pg_dump`（[pg-backup.md](../pg-backup.md)）を新しい DB へ向け直す。サーバーが 18 なので、バックアップのイメージの `pg_dump` を 18 にした。
 - しばらく使わないと DB は眠る。検証環境では、20 分あけたあとの最初の応答は 0.3 秒ほどだった（2026-11-17）。
-- **未確認:** 本番の DB への Auth Proxy 経由の接続。定期 Job に Auth Proxy を付けたとき、本体が終わると Job も終わるか（公式の文書に書かれていない。2026-12-31 に確認）。切り替えにかかる停止の時間。
+- Cloud Run の Job に Auth Proxy を付けて、新しい DB を読めた（2026-12-31、API のイメージ `6184c12`、証拠等級 A）。本体が終わると、Auth Proxy が動いたままでも Job は終わる（成功したときは約 11 秒、失敗したときもすぐ終わった。各 1 回）。公式の文書には書かれていない動き。
+- 権限（`roles/alloydb.client`）は、付けた直後には効かない。約 1 分後は 403 で、約 1 分半後に通った（1 回）。
+- **未確認:** サービス（API・MCP・認証）での接続、検索の速さ、切り替えにかかる停止の時間。
 
 ## 出典
-[alloydb-test-env.md](../alloydb-test-env.md)、[ops/alloydb/](../../ops/alloydb/)（DB にユーザーと表を作る道具）、Cloud Billing の単価の一覧
+[alloydb-test-env.md](../alloydb-test-env.md)、[ops/alloydb/](../../ops/alloydb/)（DB にユーザーと表を作る道具と、Cloud Run に Auth Proxy を足す道具）、Cloud Billing の単価の一覧
