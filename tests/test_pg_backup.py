@@ -297,3 +297,16 @@ def test_main_returns_the_monthly_exit_code_when_only_the_copy_fails(monkeypatch
     _wire(monkeypatch, s3)
     assert backup.main(ENV) == backup.EXIT_MONTHLY
     assert len(s3.uploaded) == 1  # 通常のダンプは保存済み
+
+
+def test_libpq_env_keeps_sslmode_disable_for_the_auth_proxy() -> None:
+    # 本番の DB へは、同じ Job の中の AlloyDB Auth Proxy 経由でつなぐ（暗号化は Auth Proxy が行う）
+    env = backup.libpq_env("postgresql://u:p@127.0.0.1:5432/docunavi?sslmode=disable")
+    assert (env["PGHOST"], env["PGPORT"], env["PGSSLMODE"]) == ("127.0.0.1", "5432", "disable")
+
+
+def test_image_has_the_client_of_the_production_server_version() -> None:
+    # pg_dump は、自分より新しい版のサーバーを写せない。本番の AlloyDB Express は PostgreSQL 18
+    dockerfile = (Path(__file__).resolve().parent.parent / "ops/pg_backup/Dockerfile").read_text(encoding="utf-8")
+    assert "postgresql-client-18" in dockerfile
+    assert "postgresql-client-17" not in dockerfile

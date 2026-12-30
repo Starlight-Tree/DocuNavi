@@ -273,6 +273,61 @@ def test_alloydb_connect_checks_the_session_and_ignores_direct_url(monkeypatch, 
     assert checked == ["alloydb"]
 
 
+# ---- alloydb 対象を、AlloyDB Auth Proxy（同じ機械の 127.0.0.1）経由でつなぐ ----
+# 暗号化とサーバーの確認は Auth Proxy が行うので、ここでは TLS を求めない。ほかの検査は、直接つなぐときと同じ。
+
+PROXY = "127.0.0.1"
+
+
+@pytest.fixture
+def proxy_env(env) -> dict[str, str]:
+    return {**env, "MIGRATE_ALLOWED_HOST": PROXY}
+
+
+def test_alloydb_accepts_the_auth_proxy_without_tls(ca, proxy_env) -> None:
+    migrate.validate_cloudsql_url(url(ca, host=PROXY, query="sslmode=disable"), proxy_env, "alloydb")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "word"),
+    [
+        ({"query": "sslmode=require"}, "sslmode"),
+        ({"query": ""}, "sslmode"),
+        ({"query": "sslmode=disable&hostaddr=1.2.3.4"}, "hostaddr"),
+        ({"host": "10.30.0.4", "query": "sslmode=disable"}, "host"),
+        ({"host": "localhost", "query": "sslmode=disable"}, "host"),
+        ({"user": "postgres", "query": "sslmode=disable"}, "user"),
+    ],
+)
+def test_alloydb_auth_proxy_keeps_the_other_url_checks(ca, proxy_env, kwargs, word) -> None:
+    with pytest.raises(SystemExit) as e:
+        migrate.validate_cloudsql_url(url(ca, **{"host": PROXY, **kwargs}), proxy_env, "alloydb")
+    assert word in str(e.value)
+    assert PASSWORD not in str(e.value)
+
+
+def test_no_tls_is_refused_outside_the_auth_proxy(ca, env, proxy_env) -> None:
+    with pytest.raises(SystemExit, match="sslmode"):  # 直接つなぐ alloydb
+        migrate.validate_cloudsql_url(url(ca, query="sslmode=disable"), env, "alloydb")
+    with pytest.raises(SystemExit, match="sslmode"):  # cloudsql は、127.0.0.1 でも認めない
+        migrate.validate_cloudsql_url(url(ca, host=PROXY, query="sslmode=disable"), proxy_env, "cloudsql")
+
+
+def test_alloydb_auth_proxy_session_skips_only_the_tls_checks(proxy_env) -> None:
+    plain = (DB, USER, USER, False, False, False, True)
+    migrate.check_cloudsql_session(FakeConn(host=PROXY, ssl_in_use=False, row=plain), proxy_env, "alloydb")
+    for row, word in (
+        (("postgres", USER, USER, False, False, False, True), "current_database"),
+        ((DB, USER, USER, False, True, False, True), "superuser"),
+        ((DB, USER, USER, False, False, True, True), "alloydbsuperuser"),
+        ((DB, USER, USER, False, False, False, False), "vector"),
+    ):
+        with pytest.raises(SystemExit, match=word):
+            migrate.check_cloudsql_session(FakeConn(host=PROXY, ssl_in_use=False, row=row), proxy_env, "alloydb")
+    with pytest.raises(SystemExit, match="TLS"):  # cloudsql は、127.0.0.1 でも TLS を求める
+        migrate.check_cloudsql_session(FakeConn(host=PROXY, ssl_in_use=False, row=plain), proxy_env, "cloudsql")
+
+
 # ---- 権限の付与・資材 ----
 
 
