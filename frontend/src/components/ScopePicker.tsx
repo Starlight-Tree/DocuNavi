@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useEffect, useId } from 'react';
 import type { TargetMenuItem } from '../hooks/useAnswerScope';
+import { useMenu } from '../hooks/useMenu';
 import type { ChatScope } from '../lib/chatScope';
 
 /** 資料（書類）の線画。アイコンのライブラリは使わず、線だけの SVG を直に置く。 */
@@ -50,50 +50,17 @@ export function ScopePicker({
   disabled,
   onSelect,
 }: ScopePickerProps) {
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLUListElement>(null);
+  const { open, setOpen, buttonRef, menuRef, close, handleKeyDown } = useMenu<HTMLUListElement>({
+    items: '[role="menuitemradio"]:not([disabled])',
+    // 選ばれている項目へ。無ければ（選べない項目だけが選ばれている場合を含む）、最初の選べる項目へ
+    focusOnOpen: ['[role="menuitemradio"][aria-checked="true"]:not([disabled])', '[role="menuitemradio"]:not([disabled])'],
+  });
   const menuId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    // 選ばれている項目へ。無ければ（選べない項目だけが選ばれている場合を含む）、最初の選べる項目へ。
-    // セレクターを「,」でつなぐと、文書順で先に一致した項目になり、選ばれている項目が 2 番目以降でも先頭に行く。
-    (
-      menuRef.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]:not([disabled])') ??
-      menuRef.current?.querySelector<HTMLElement>('[role="menuitemradio"]:not([disabled])')
-    )?.focus();
-    const onPointer = (event: MouseEvent) => {
-      const node = event.target as Node;
-      if (!menuRef.current?.contains(node) && !buttonRef.current?.contains(node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointer);
-    return () => document.removeEventListener('mousedown', onPointer);
-  }, [open]);
 
   // 生成が始まる・変更できなくなったら、開いたままにしない
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
-
-  const close = (restore: boolean) => {
-    setOpen(false);
-    if (restore) buttonRef.current?.focus();
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    const nodes = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]:not([disabled])') ?? [])];
-    const index = nodes.findIndex((n) => n === document.activeElement);
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close(true);
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      nodes[(index + (event.key === 'ArrowDown' ? 1 : -1) + nodes.length) % nodes.length]?.focus();
-    } else if (event.key === 'Tab') {
-      close(false);
-    }
-  };
 
   const value = (
     <>

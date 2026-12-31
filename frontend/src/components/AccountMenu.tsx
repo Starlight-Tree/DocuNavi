@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useMenu } from '../hooks/useMenu';
 import { chooseTheme, clearTheme, themeChoice } from '../lib/theme';
 import type { Theme } from '../lib/theme';
 
@@ -83,41 +84,12 @@ export function AccountMenu({ label, image, email, onChangeName, onSignOut, onOp
   // 読み込みに失敗した URL は覚えて、人型アイコンに戻す（URL が変わったら、また試す）
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const avatarUrl = signedIn && image && image.startsWith('https://') && image !== failedImage ? image : null;
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, buttonRef, menuRef, handleKeyDown } = useMenu<HTMLDivElement>({
+    items: '[role^="menuitem"]',
+    focusOnOpen: ['[role^="menuitem"]'],
+  });
   const [theme, setTheme] = useState<Theme | 'system'>(themeChoice);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
-    const onPointer = (event: MouseEvent) => {
-      const node = event.target as Node;
-      if (!menuRef.current?.contains(node) && !buttonRef.current?.contains(node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointer);
-    return () => document.removeEventListener('mousedown', onPointer);
-  }, [open]);
-
-  const close = (restore: boolean) => {
-    setOpen(false);
-    if (restore) buttonRef.current?.focus();
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
-    const index = items.findIndex((n) => n === document.activeElement);
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close(true);
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-    } else if (event.key === 'Tab') {
-      close(false);
-    }
-  };
 
   return (
     <div className={compact ? 'ws-account ws-account-compact' : 'ws-account'}>
