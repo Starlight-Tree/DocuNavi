@@ -30,11 +30,11 @@ GCP の操作は原則 gcloud CLI で行います（Cloud Code など GCP 用の
 
 ## 誰の権限で実行するか
 
-書き込み系のコマンド（API の有効化、サービスアカウントや権限の作成、デプロイ、公開）は、**あなたが実行します。** 開発コンテナの gcloud は、既定で閲覧専用の `docunavi-viewer`（運用用プロジェクト `docunavi-ops` のサービスアカウント）になりすましています（[.devcontainer/README.md](../.devcontainer/README.md)）。書き込みは、コマンドごとに「誰の権限か」を明示します。
+書き込み系のコマンド（API の有効化、サービスアカウントや権限の作成、デプロイ、公開）は、**あなたが実行します。** gcloud はホストで使います（開発コンテナには入っていません。[.devcontainer/README.md](../.devcontainer/README.md)）。書き込みは、コマンドごとに「誰の権限か」を明示します。
 
 | 操作 | 使う ID | 書き方 |
 |---|---|---|
-| 読み取り（ログ、状態の確認） | `docunavi-viewer` | 何も付けない。Cloud Build の閲覧だけ `--billing-project=docunavi-app` を付ける（付けないと API が `docunavi-ops` に数えられて失敗する） |
+| 読み取り（ログ、状態の確認） | あなた自身 | 何も付けない |
 | 一度きりの準備、公開、削除 | あなた自身 | コマンドの先頭に `as_me`（「準備」で定義） |
 | 日々の配備（タグ push） | `docunavi-build` | タグを push すると、Cloud Build のトリガーがこの SA で動く（「タグ push で 0% 配備する」） |
 | `scripts/preview.sh`・`scripts/release.sh`（配備・切り替え・ロールバック） | あなた自身 | スクリプトを、ホストで実行する |
@@ -139,7 +139,7 @@ IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}
 **`IMAGE` のコミットは、ビルドしたものに合わせます**（ビルドのあとに別のコミットを重ねると、`HEAD` はビルドしていないイメージを指す）。`scripts/preview.sh` は、`build` で HEAD と一致しないコミットを拒否し、`deploy` はコミットを引数で受けます。
 
 1. **本番のリビジョン名を控える（読み取り）:** `gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='yaml(status.traffic)'`。`percent: 100` のリビジョン名を `PROD_REV` として控える（ロールバック先）。
-2. **イメージをビルドする（あなた）:** 「デプロイ」の F と同じ。**`as_me` を付ける**（日常の ID では、ソースを置くバケットに書けず 403）。
+2. **イメージをビルドする（あなた）:** 「デプロイ」の F と同じ。**`as_me` を付ける**（あなた自身の権限で動かすため）。
 3. **0% でデプロイし、タグを付ける（あなた）:** `as_me gcloud run deploy "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" --no-traffic --tag "$TAG"`。
    **`--set-env-vars` と `--set-secrets` を付けない**（付けると、既存の Secret の参照が置き換わって消える。イメージだけを変える）。`--no-traffic` は、`LATEST` へ向いていたトラフィックを具体的なリビジョンに固定してから新しいリビジョンを作るので、以後の `LATEST` はトラフィックを受けません。
 4. **0% とタグ付き URL を確かめる（読み取り）:** 手順 1 の `describe` で、新しいリビジョンが `tag: <TAG>` と `url: https://<TAG>---…` を持ち、`percent` が付いていない（0%）こと、`PROD_REV` が `percent: 100` のままであることを見ます。続けて、タグ付き URL の `/health`（`mode` が `gemini`、`history` が `pg`）。
@@ -293,7 +293,7 @@ SERVICE=docunavi
 RUN_SA=docunavi-run
 DEPLOYER="agent-deployer@${PROJECT_ID}.iam.gserviceaccount.com"
 
-# 既定の「閲覧専用になりすます」環境変数を、この 1 コマンドだけ外して、あなた自身の権限で実行する
+# なりすましの環境変数が残っていても外して、あなた自身の権限で実行する
 as_me() { env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT "$@"; }
 ```
 
@@ -301,9 +301,9 @@ as_me() { env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT "$@"; }
    `as_me gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)'`（True なら紐づいている）。同じプロジェクトにある Gemini API キーの利用が、無料枠から有料枠に切り替わる可能性があります（公式の料金ページで確認）。
 1. **API を有効にする**（`aiplatform` は Vertex AI を使うとき〔本番は埋め込みで使う設定〕、`secretmanager` はキー方式のとき）:
    `as_me gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com aiplatform.googleapis.com --project "$PROJECT_ID"`。
-   有効な API の一覧は `as_me gcloud services list --enabled --project "$PROJECT_ID"`（閲覧専用の ID には、一覧を読む権限がありません）。
-   - Vertex AI を開発コンテナの Python（ADC）から使うときは、gcloud のなりすましの設定は ADC に効かず、ADC を作った認証（利用者本人）で動きます。ADC を作ると本人のリフレッシュトークンがボリュームに残るので、テストが終わったら残すか消すか（`gcloud auth application-default revoke`。利用者が実行）を決めます。
-   - **未確認:** `docunavi-run` に `roles/aiplatform.user` が付いているか（本番のサービスは Vertex の埋め込みを使う設定なので、要る権限。閲覧専用の ID は IAM ポリシーを読めない。次のコマンドを利用者の権限で実行して確かめる）。
+   有効な API の一覧は `as_me gcloud services list --enabled --project "$PROJECT_ID"`。
+   - 開発コンテナに ADC は置きません（gcloud ごと外した。2027-01-01）。Vertex AI の埋め込みを手元で試すときは、ホストの ADC を `docker-compose.vertex.yml` で渡します。
+   - **未確認:** `docunavi-run` に `roles/aiplatform.user` が付いているか（本番のサービスは Vertex の埋め込みを使う設定なので、要る権限。次のコマンドで確かめる）。
      `as_me gcloud projects get-iam-policy docunavi-app --flatten=bindings --filter='bindings.members:serviceAccount:docunavi-run@docunavi-app.iam.gserviceaccount.com' --format='value(bindings.role)'`
 2. **実行用のサービスアカウントを作る:**
 
@@ -347,7 +347,7 @@ gcloud run deploy "$SERVICE" \
 
 ### B. Gemini API キー（代替。本番はこちら）
 
-キーは **Secret Manager から渡します。** `--set-env-vars` に直接書くと、サービスの設定を読める人（`docunavi-viewer` を含む）に値が見えてしまいます。
+キーは **Secret Manager から渡します。** `--set-env-vars` に直接書くと、サービスの設定を読める人に値が見えてしまいます。
 
 ```bash
 as_me gcloud services enable secretmanager.googleapis.com --project "$PROJECT_ID"
@@ -380,7 +380,7 @@ as_me gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$R
 ```
 
 - **`--set-secrets` ではなく `--update-secrets` を使う。** `--set-secrets` は既存の Secret を置き換えるので、`DATABASE_URL` などが外れて起動に失敗する。足したあとは、`gcloud run services describe` で既存の Secret が残っていることを確かめる。
-- AI Studio の一覧に出すには、プロジェクトのインポートが要ります（`docunavi-app` を選ぶ。`docunavi-ops` は取り込まない）。
+- AI Studio の一覧に出すには、プロジェクトのインポートが要ります（`docunavi-app` を選ぶ）。
 - **有料の階層（Tier 1）にするには、AI Studio で最低 $5 の前払いが要ります**（画面だけで行え、CLI・API では不可。クレジットは購入から 12 か月で失効し、返金されない。自動チャージは設定しない）。Google Cloud の無料クレジットは、2026-03-02 以降のアカウントでは Gemini API に使えません（公式の請求ドキュメント）。
   **前払いの残高が尽きると、有料キーは 402 を返します。** 切り替えの条件は 429 だけなので、その場合は切り替わらず、無料キーの 429 がそのまま返ります。
 - 2026-10-20: `docunavi-app` が Tier 1 と表示され、前払い ¥800 を購入しました（利用者の報告）。有料キーでの実 API の呼び出しは確認済みです（HTTP 200）。**未確認:** 本物の 429 での切り替えと 60 秒の保持。
@@ -559,7 +559,7 @@ GUARD_SA=budget-guard
 
 ## 確かめる
 
-非公開（`--no-allow-unauthenticated`）の間は、呼び出しの権限（`roles/run.invoker`）が要ります。閲覧専用の ID には無いため、あなた自身の権限（`as_me`）で実行します。**ID トークン付きの `curl` が、いちばん簡単です。**
+非公開（`--no-allow-unauthenticated`）の間は、呼び出しの権限（`roles/run.invoker`）が要ります。あなた自身の権限（`as_me`）で実行します。**ID トークン付きの `curl` が、いちばん簡単です。**
 
 ```bash
 URL=$(as_me gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --format='value(status.url)')
@@ -573,7 +573,7 @@ unset TOKEN
 
 - `mode` が `mock` なら、キーの設定が届いていません。`history` が `memory` なら、`DB_BACKEND` と `DATABASE_URL` が届いていません。
 - 500 は、モデル名やロケーション、権限の誤りの可能性が高いです。Vertex AI はリージョンごとに提供モデルが違うため、`GEMINI_MODEL` と `GOOGLE_CLOUD_LOCATION` を確認します（[configuration.md](configuration.md)）。
-- ログは `gcloud run services logs read "$SERVICE" --project "$PROJECT_ID" --region "$REGION"`（読み取りなので、閲覧専用の ID で動く）。
+- ログは `gcloud run services logs read "$SERVICE" --project "$PROJECT_ID" --region "$REGION"`（読み取り）。
 
 ## 配備の記録（2026-11-14〜17）
 

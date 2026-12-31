@@ -175,6 +175,6 @@ done
 
 **作成済み（2026-11-11、ユーザーがホストで作成し、2 件とも `enabled=True`・通知先 1 件を確認〔証拠等級: ユーザーの報告〕）:**
 `projects/docunavi-app/alertPolicies/8035046611342240567` と `projects/docunavi-app/alertPolicies/6567028124981041704`
-（どちらが Job 用でどちらが Scheduler 用かは、報告に書かれていない。確かめるには `gcloud alpha monitoring policies describe <名前> --format='value(displayName)'`。閲覧専用の ID には Monitoring の権限が無いので、ユーザー自身の権限で）。
+（どちらが Job 用でどちらが Scheduler 用かは、報告に書かれていない。確かめるには `gcloud alpha monitoring policies describe <名前> --format='value(displayName)'`。ホストで、ユーザー自身の権限で）。
 **ホストでの読み取り（2026-11-20、ホストの Claude の報告）:** アラートポリシーは 4 件（表示名は Cloud Run 5xx・chat failures・pg-backup scheduler failed・pg-backup failed）で、すべて有効、通知チャネルは各 1 つ。pg-backup の 2 件が、上の 2 つの ID に当たるとみられる。ID と表示名の対応と、通知先の名前は、確かめていない。
 通知が実際に届くことは、まだ確認していない（失敗が起きるまで受動確認。わざと起こすと、本物のバックアップが失敗扱いになる）。

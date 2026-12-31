@@ -66,7 +66,6 @@ Claude Code ──(gcloud run jobs execute r2-<モード>。フックが毎回�
 | 主体 | 持つ権限 | 持たない権限 |
 |---|---|---|
 | `r2-key-issuer`（Job の SA） | 親トークンの Secret への `secretAccessor`、`r2-app-read` `r2-ingest-rw` `r2-backup-rw` への `secretAccessor` と `secretVersionAdder`（Secret 単位。`r2-*` のような接頭辞の一括付与はしない。`r2-backup-rw` は [pg-backup.md](pg-backup.md) の「権限」） | プロジェクト全体のロール、左の 4 つ以外の Secret、Secret の作成、Job の変更 |
-| `docunavi-viewer`（Claude の日常の ID） | Job 5 つ（`revoke-all` と `issue-ingest-rw` を除く）への `roles/run.invoker`（実行だけ） | `run.jobs.runWithOverrides`（引数・環境変数の上書き）、Secret の値、IAM の変更 |
 | `agent-deployer`（アプリのデプロイ用） | 変更なし | この SA の `serviceAccountUser`（Job の更新に必要。**付けない**） |
 | あなた | 配備、IAM、親トークンの保存、`revoke-all`、`issue-ingest-rw` | — |
 
@@ -91,7 +90,7 @@ Claude に上書き権限は与えない）。
   テストが、成功・失敗・取り消しの全経路で、親トークンの値・新しい値・Secret Access Key がログと標準出力に出ないことを確かめる。
 - Claude が受け取るのは、成否、トークンの名前、版の番号だけ。保存した値を読み戻して確かめることはしない。
   保存の確認は、書き込み時の CRC32C による検査と、**そのキーで R2 に実際につなぐ動作確認**（読み取り用は「読める・書けない」、読み書き用は「書く・読む・消す」）で行う。
-- 閲覧専用の ID は、Secret のメタデータも読めない（2026-10-20 に `secrets describe` が拒否されるのを確認）。`gcloud secrets … access` はフックが拒否する。
+- `gcloud secrets … access` はフックが拒否する。
 
 ## 初回の手順：誰が何をするか
 
@@ -162,15 +161,14 @@ Cloudflare に GCP のような「長期の秘密を持たない認証」があ�
 
 ## 限界（隠さずに書く）
 
-- **フックは「速度制限」で、強い境界ではない。** コンテナの中には、あなた自身の gcloud ログインが残る。リポジトリのスクリプトを経由すると、
+- **フックは「速度制限」で、強い境界ではない。** ホストには、あなた自身の gcloud ログインがある。リポジトリのスクリプトを経由すると、
   フックはスクリプトの中身を見ずに通す。対策:
   1. （実装済み）スクリプト自身の安全装置。対話端末でなければ gcloud を呼ばずに終了する（終了コード 3）。テスト用の差し替え（`GCLOUD_BIN`）は、絶対パス・実行可能・
      `# STUB-GCLOUD` の行を持つ偽物だけ。PATH には頼らない。`tests/test_r2_scripts.py` が、本物に届かない環境（空の環境・gcloud の無い PATH）で確かめる。
      ただし、これは事故を防ぐ装置で、悪意には破られる（端末の偽装など）。
-  2. （採っていない）コンテナのログインを、強いアカウントから、専用の最小権限のアカウントに替える案。開発コンテナの gcloud は、ユーザー自身のアカウントでログインする（ユーザーが決定。日常の ID は、閲覧専用の `docunavi-viewer` へのなりすまし。[.devcontainer/README.md](../.devcontainer/README.md) の「gcloud（ユーザーのログイン + ガード）の補足」）。
+  2. （2027-01-01）開発コンテナから gcloud とログインを外した（[.devcontainer/README.md](../.devcontainer/README.md) の「GCP の操作（ホストで行う）」）。コンテナの中から、あなたのログインを使う経路は無くなった。ホストで動かす Claude Code には、上の限界が残る。
 
-  2026-10-20 の設計の検証中に、偽の gcloud のつもりで、本物の gcloud があなたのログインで動いた（権限不足で拒否され、何も作られていない）。守れるのは通常の経路だけで、誤った・悪意のある経路がコンテナ内のログインを使うのは塞げていない。
-- 閲覧専用の ID に付ける `run.invoker` は、Job の実行を許す。悪用されても、起きるのは「キーの入れ替え」と「古いトークンの取り消し」まで（`revoke-all` と `issue-ingest-rw` は付けない）。値は読めない。
+  2026-10-20 の設計の検証中に、偽の gcloud のつもりで、本物の gcloud があなたのログインで動いた（権限不足で拒否され、何も作られていない）。守れるのは通常の経路だけだった（当時は、コンテナの中にログインがあった）。
 - Job をアプリと同じプロジェクト `docunavi-app` に置くので、同じプロジェクトの別ロール（Owner・Editor・`iam.serviceAccountUser` を持つ主体）は迂回できる。
   `--verify` が一覧を出す。`agent-deployer` が Job を更新できないことは、`--verify` の否定テストで確かめる（Cloud Run が更新に `actAs` を要求する、という前提で、**未確認**）。
   通ってしまう場合は、Job を別のプロジェクトに分ける。

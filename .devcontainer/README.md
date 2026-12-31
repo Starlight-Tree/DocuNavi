@@ -1,134 +1,28 @@
-# 開発コンテナの gcloud と GitHub CLI（ログインとガード）
+# 開発コンテナの GitHub CLI とガード（GCP の操作はホスト）
 
-この開発コンテナ（Claude Code を動かす環境）に、あなた自身のログインやトークンを置くときの手順と、それを守る層の説明です。
+この開発コンテナ（Claude Code を動かす環境）に、トークンを置くときの手順と、それを守る層の説明です。
 アプリを動かすだけなら読む必要はありません。コマンドはリポジトリのルートで実行します。
 エージェントが守ることは [CLAUDE.md](../CLAUDE.md) にあります。
 
-## 開発環境の gcloud（ログインとガード）
+## GCP の操作（ホストで行う）
 
-開発コンテナには gcloud が入ります（イメージのビルド時。`.devcontainer/Dockerfile`）。GCP の参照（Cloud Build のトリガー、Cloud Run のログなど）は、
-**あなた自身のアカウントでログイン**して行います。コンテナにログイン情報があるので、次の層で守っています。
+開発コンテナには gcloud を入れません。ログイン情報も置きません（2027-01-01 から）。GCP の参照も書き込みも、ホストの gcloud で、あなた自身のアカウントで行います。
 
-| 層 | 内容 | 効くもの |
+- 以前は、コンテナの gcloud にあなたのアカウントでログインし、閲覧専用の `docunavi-viewer`（運用用プロジェクト `docunavi-ops`）になりすましていました。
+  使われていたのは直近 30 日で 1 日だけで、頼っている自動の処理も無かったため、gcloud ごと外しました。コンテナの中に、あなたの権限で動くログインが残らなくなります。
+- コンテナから非公開の `docunavi-mcp` へは、つながりません（ID トークンを gcloud で作るため）。使うときは、ホストの Claude Code から [scripts/mcp-auth-header.sh](../scripts/mcp-auth-header.sh) でつなぎます（ホストでの動作は未確認）。
+- `scripts/dev.sh gemini-key-info` は、コンテナの中では「確認できませんでした」と出ます。[AI Studio](https://aistudio.google.com/apikey) で確かめます。
+- `.claude/hooks/guard-cloud-cli.py` と `.claude/settings.json` の gcloud の規則は残します。ホストでこのリポジトリを開いた Claude Code にも効くためです。
+
+| やること（ホスト） | 方法 | 使う ID |
 |---|---|---|
-| 日常の ID | コンテナの環境変数 `CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT`（`devcontainer.json` の `containerEnv`）で、閲覧専用の `docunavi-viewer`（運用用プロジェクト `docunavi-ops` のサービスアカウント）に固定します。起動した時点から、ターミナルでもエージェントでも閲覧専用で、書き込みは 403 になります | 誤操作、素朴な指示の埋め込み、戻し忘れ |
-| PreToolUse フック | `.claude/hooks/guard-cloud-cli.py` が、実行前に gcloud などの呼び出しを検査します。削除・IAM・課金の変更・認証情報の取得・ID の切り替えは拒否し、書き込み系は確認を強制します | 同上、設定の書き換え |
-| 権限ルール | `.claude/settings.json`: 読み取り系の gcloud だけ許可し、`~/.config/gcloud` と `.gcloud-token` の読み取りを拒否し、bypass モードを無効にします | 同上 |
-| GCP 側 | 予算アラート、プロジェクトの削除防止（lien） | 最後の砦 |
+| 読み取り | 何も付けない | あなた自身 |
+| 一度きりの準備（API の有効化、SA の作成、権限の付与、サービスの公開） | 文書のコマンドの `env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT` は、なりすましの設定が残っていても外すための書き方。無くても同じ | あなた自身 |
+| 日常のデプロイ | `--impersonate-service-account=agent-deployer@<プロジェクト ID>.iam.gserviceaccount.com` を付ける | `agent-deployer`（`scripts/setup-agent-deployer.sh` で作る） |
 
-**限界**: これらはセキュリティ境界ではありません。コンテナにはあなたのログイン情報があるので、フックを通らない経路
-（スクリプトが認証情報のファイルを直接読むなど）までは防げません。2026-10-21 から、このログイン情報（リフレッシュトークンを含む）は
-名前付きボリュームに残るので、再ビルドのあとも、同じコンテナ内のプロセス（拡張機能を含む）と、ホストでボリュームに触れる人から読めます。
-Read の拒否ルールとフックは、これを完全に隔離するものではありません。権限ルールもコマンド文字列の照合で、Claude Code の公式文書も
-「境界ではない」と明記しています。`--dangerously-skip-permissions` は使わないでください（設定で無効にしています）。
-
-### 初回の設定
-
-> ログインと設定は、あなたがターミナルで実行します。Claude Code の VS Code 拡張のチャット欄は、コマンドを直接実行する
-> `!` の入力（シェルモード）に対応していません（CLI の `claude` では使えます）。
-
-1. **ログインする**（コンテナ内。あなたが入力します。VS Code の統合ターミナル、Cmd+\`（Windows/Linux は Ctrl+\`）で実行します。
-   開発コンテナに接続した VS Code では、このターミナルがコンテナの中で動きます）
-
-   ```bash
-   gcloud auth login --no-launch-browser
-   gcloud config set project <プロジェクト ID>
-   ```
-
-2. **閲覧専用のサービスアカウントを作る**（一度だけ。ホスト、Cloud Shell、または手順 1 の直後のコンテナの統合ターミナルで実行します）
-
-   サービスアカウントは、閲覧の対象（アプリのプロジェクト）とは別の**運用用プロジェクト**に置きます（このリポジトリでは
-   `docunavi-ops`。アプリ用の権限と閲覧用の権限を混ぜないため）。運用用プロジェクトは先に作っておきます。課金は付けません。
-
-   ```bash
-   ./scripts/setup-agent-viewer.sh <運用用プロジェクト ID> <対象プロジェクト ID>      # 内容を表示して確認を取ります。何度実行しても構いません
-   ```
-
-   実際の操作は次のコマンドと同じです。
-
-   ```bash
-   OPS_PROJECT=<運用用プロジェクト ID>        # docunavi-ops
-   TARGET_PROJECT=<対象プロジェクト ID>       # docunavi-app
-   ME=<あなたのアカウント>
-   SA=docunavi-viewer@${OPS_PROJECT}.iam.gserviceaccount.com
-
-   gcloud services enable iamcredentials.googleapis.com --project "$OPS_PROJECT"
-   gcloud iam service-accounts create docunavi-viewer --display-name="DocuNavi viewer" --project "$OPS_PROJECT"
-   gcloud iam service-accounts add-iam-policy-binding "$SA" \
-     --member="user:${ME}" --role=roles/iam.serviceAccountTokenCreator --project "$OPS_PROJECT"
-   for role in roles/cloudbuild.builds.viewer roles/run.viewer roles/logging.viewer roles/serviceusage.serviceUsageConsumer; do
-     gcloud projects add-iam-policy-binding "$TARGET_PROJECT" \
-       --member="serviceAccount:${SA}" --role="$role" --condition=None
-   done
-   ```
-
-   `logging.viewer` は対象プロジェクト内のログをすべて読めます。同じプロジェクトに別用途のログがあるなら、外すか絞ってください。
-   `serviceusage.serviceUsageConsumer` は、なりすまし中の API の利用を対象プロジェクトに数えさせる（下の「読み取りの書き方」の
-   `--billing-project`）ために付けます。付けないと、運用用プロジェクトで Cloud Build などの API を有効にする必要が出て、
-   有効化に課金の紐づけが要ります。
-
-   作成した直後は IAM の反映に数分かかります。`does not exist` や `Failed to impersonate` が出たら、待ってやり直してください。
-
-3. **日常の ID は、環境変数で閲覧専用に固定されています**（手順はありません）
-
-   `.devcontainer/devcontainer.json` の `containerEnv` が `CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT` を設定します。
-   コンテナを作り直したあとも、ログイン情報はボリュームに残るので、通常は再ログインなしで、閲覧専用の ID で動きます
-   （設定を打ち直す必要もありません）。失効や組織のポリシー等で再認証が要ることはあり、そのときは手順 1 をやり直します。
-   ボリュームを足した最初の再ビルドだけは、ボリュームが空なので、手順 1 のログインが 1 回要ります。
-
-   ターミナルで `echo "$CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT"` を実行して空なら、`containerEnv` を足す前に作った古いコンテナです。
-   「Dev Containers: Rebuild Container」で作り直してください。手動の `export` は、新しいターミナルで消えて、気づかないうちに
-   自分の権限で動くことになるため、案内しません。
-
-   `gcloud config set auth/impersonate_service_account` では設定しません。外す・戻すの操作が要り、戻し忘れが起きるためです。
-   書き込みをするときは、下の「書き込みをするとき」を参照してください。
-
-4. **確認する**
-
-   ```bash
-   gcloud auth list                                   # ACTIVE があなたのアカウント
-   gcloud builds triggers list --project <プロジェクト ID>
-   gcloud builds triggers list --project <プロジェクト ID> --region=asia-northeast1   # リージョンは実際の値に読み替える
-   ```
-
-   出力の見方:
-
-   - `WARNING: ... All API calls will be executed as [docunavi-viewer@...]` が出ていれば、閲覧専用の ID で動いています。
-   - `PERMISSION_DENIED: Failed to impersonate` は、作成直後の IAM の反映待ちです（数分で解消します）。
-   - `API [...] not enabled on project <運用用プロジェクトの番号>` は、なりすまし中の API の利用が、サービスアカウントを置いた
-     運用用プロジェクトに数えられている、という意味です。Cloud Build など一部の API で出ます。コマンドに
-     `--billing-project=<対象プロジェクト ID>` を付けてください（`serviceUsageConsumer` が要ります）。
-   - 閲覧専用の ID は、付与した 3 つのロールの範囲しか読めません。IAM やサービスの一覧などが拒否されるのは、設計どおりです。
-
-5. **ログアウトは、毎回は要りません**（続けて使うあいだは維持してよい）。長期に使わないとき、共有の端末、不審な挙動のときは、コンテナの統合ターミナルでログアウトします。ログイン情報はボリュームに残るので（2026-10-21 から）、再ビルドでは消えません。確実に消すには、`gcloud auth revoke --all`
-   （サーバー側でも失効する）、ホストでの `docker volume rm gcloud-config-<id>`、Google アカウントの「サードパーティのアクセス」から Google Cloud SDK を外す、のいずれかを行います。
-   `revoke` はコンテナ内のログインを消す操作で、ホストの gcloud のログインを消す手順ではありません
-   （ただし `gcloud auth revoke` はサーバー側でもトークンを失効させます。公式の説明には、同じアカウントで使っている
-   他の端末への影響は書かれていません）。代替方式（ホストで短期トークンを発行する）を使うなら、
-   ホストのログインが要るので、ホストでは `revoke` しないでください。
-
-   ```bash
-   gcloud auth revoke --all
-   ```
-
-### 書き込みをするとき
-
-既定は閲覧専用です。書き込み（API の有効化、サービスアカウントや権限の作成、デプロイ、サービスの公開）は、**あなたがコマンドごとに
-明示して**実行します。設定を外したままにする運用はしません。
-
-| やること | 方法 | 使う ID |
-|---|---|---|
-| 一度きりの準備（API の有効化、SA の作成、権限の付与、サービスの公開） | コマンドの先頭に `env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT` を付ける（この 1 コマンドだけ変数が外れる） | あなた自身 |
-| 日常のデプロイ | `--impersonate-service-account=agent-deployer@<プロジェクト ID>.iam.gserviceaccount.com` を付ける（フラグは環境変数より優先される） | `agent-deployer`（`scripts/setup-agent-deployer.sh` で作る） |
-| 読み取り | 何も付けない（Cloud Build の閲覧は `--billing-project=<対象プロジェクト ID>` を付ける） | `docunavi-viewer` |
-
-- `setup-agent-viewer.sh` と `setup-agent-deployer.sh` は、スクリプトの中で変数を外すので、そのまま実行できます。
 - あなたが project の `owner` のままなので、`agent-deployer` は「あなたの権限を減らす」ものではありません。
   デプロイが必要な権限だけで動き、監査ログで区別でき、デプロイ中にうっかり IAM や削除を触らない、ための分離です。
-- `agent-deployer` には、サービスを公開する権限（`allUsers` への `roles/run.invoker`）と API を有効にする権限を付けません。
-  それらは、あなた自身の ID（`env -u`）で行います。
-- エージェント（Claude Code）は、これらのコマンドを実行しません。`--impersonate-service-account` や `CLOUDSDK_*` の
-  設定は、フックが拒否します（あなたがターミナルで打つ分には、フックは関係しません）。
+- `agent-deployer` には、サービスを公開する権限（`allUsers` への `roles/run.invoker`）と API を有効にする権限を付けません。それらは、あなた自身の ID で行います。
 
 ### GCP 側の保護（最後の砦）
 
@@ -142,19 +36,10 @@ Read の拒否ルールとフックは、これを完全に隔離するもので
     --restrictions=resourcemanager.projects.delete --reason="agent guard" --origin=agent-guard
   ```
 
-### 代替：ログインを持たせない方式
-
-ホストで短期トークン（約 1 時間）を発行し、`--access-token-file` で使う方式も残しています（`scripts/issue-agent-token.sh`）。
-ログインを置かないので、いちばん安全です。ただし、フックは ID を切り替える `--access-token-file` を拒否するので、
-この方式を使うなら `.claude/hooks/guard-cloud-cli.py` の `IDENTITY_FLAGS` から外してください。
-また、この方式ではトークンがすでに `docunavi-viewer` のものなので、環境変数の既定（なりすまし）を外して使います
-（`env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT gcloud ... --access-token-file=.gcloud-token`）。
-外さないと、`docunavi-viewer` が自分自身になりすまそうとして失敗します。
-
 ## 開発環境の GitHub CLI（gh）
 
 開発コンテナには `gh` が入ります（イメージのビルド時。`.devcontainer/Dockerfile`。`install-gh.sh` は残してあるが、`postCreateCommand` からは呼ばない）。CI の実行結果やログ、ルールセットなど、GitHub の参照に使います。
-gcloud と同じ考え方で、エージェントには**読み取り専用**だけを持たせ、書き込み（PR の作成、設定の変更）はあなたが行います。
+エージェントには**読み取り専用**だけを持たせ、書き込み（PR の作成、設定の変更）はあなたが行います。
 
 | 層 | 内容 |
 |---|---|
@@ -162,10 +47,10 @@ gcloud と同じ考え方で、エージェントには**読み取り専用**だ
 | PreToolUse フック | `.claude/hooks/guard-cloud-cli.py` が gh の呼び出しも検査します（Bash と Monitor）。認証・トークンの取得、削除、秘密と設定の変更、拡張とエイリアス（コードの実行）、書き込みの GraphQL、URL 指定は拒否し、書き込み系は確認を強制します。`git credential`（保存された認証情報の取り出し）も拒否します。コマンドは、改行・`;`・パイプ・引用符・コマンド置換・ヒアドキュメントを読んで 1 つずつに分け、`bash -c`・`xargs`・`sudo`・`find -exec` などの中身も調べます。同じコマンドの中で代入した変数（`g=gh; $g ...`）、ブレース展開、`ssh host gh ...` のように文字列に現れるものも調べ、中身を検査できない `curl ... \| sh` は確認にします |
 | 権限ルール | `.claude/settings.json`: 読み取り系の gh（`run` / `pr` / `issue` / `workflow` / `ruleset` / `release` / `repo view`）だけ許可し、gh の設定ディレクトリの読み取りを拒否します。**`gh api` は許可リストに入れていません**（毎回確認します。フックの見落としが、そのまま実行にならないようにするためです） |
 
-gh の設定（トークン）は、gcloud のログインと同じく、再ビルドしても残ります。名前付きボリュームを `~/.gh-config` にマウントし、
+gh の設定（トークン）は、再ビルドしても残ります。名前付きボリュームを `~/.gh-config` にマウントし、
 `GH_CONFIG_DIR` で gh にそこを使わせています（`~/.config/gh` に直接マウントすると、`~/.config` が root 所有で作られ、
-gcloud などが書けなくなるおそれがあるためです）。読み取り専用で期限付きのトークンだけを置く前提なので、残しています。
-コンテナにはキーリングが無く、トークンは平文のファイルとして保存されます。フックは境界ではありません（gcloud と同じ限界です）。
+他のツールが書けなくなるおそれがあるためです）。読み取り専用で期限付きのトークンだけを置く前提なので、残しています。
+コンテナにはキーリングが無く、トークンは平文のファイルとして保存されます。フックは境界ではありません（Claude Code の公式文書も、権限ルールを「境界ではない」と明記しています。`--dangerously-skip-permissions` は使わないでください。設定で無効にしています）。
 コマンド文字列の検査なので、実行時に決まる値に隠した操作（`read` で受けた値や、コマンドの出力をプログラム名にする書き方）、
 書いてから実行するスクリプト、パスの難読化（`cd` した後の相対パスなど）は追えません。`ssh` や `docker exec` に渡した
 コマンドの文字列は調べますが、その先の環境（別のマシンの認証情報）は見えません。主な制御は、トークンの権限（読み取り専用）です。
@@ -216,28 +101,10 @@ gcloud などが書けなくなるおそれがあるためです）。読み取�
 | エージェントに PR の作成まで任せたい | 書き込み専用の短期トークンを、読み取り用とは別に持つ。実行は人間の承認を残す |
 | 90 日の更新も負担になった | GitHub App 化を検討する |
 
-## エージェント運用の補足（gcloud・gh・MCP）
+## エージェント運用の補足（gh・MCP）
 
 2026-11-18 に、ルートの [CLAUDE.md](../CLAUDE.md) の「gcloud」「MCP connection」「gh」の節から、手順と背景の説明をここへ移した（本文は変えていない）。
 **禁止と承認の規則は CLAUDE.md に残してある**（止められたら回避しない・フックの「確認」は承認なしに進めない・ガードを外さない・読み取りだけ実行する・トークンを出さない、など）。ここは、その背景と手順の補足。
-
-### gcloud（ユーザーのログイン + ガード）の補足
-
-- 開発コンテナの gcloud には、**ユーザー自身のアカウントでログインしている**（ユーザーが決定。「開発環境の gcloud（ログインとガード）」）。
-- 日常の ID は、環境変数 `CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT`（`.devcontainer/devcontainer.json` の `containerEnv`）による、閲覧専用の `docunavi-viewer`（`docunavi-ops` のサービスアカウント。書き込みは設計上 403）へのなりすまし。
-  コンテナの再ビルド前は未設定のことがある。その場合も、エージェントは自分では設定せず、ユーザーに伝える。
-- 書き込みのコマンドに、誰の権限で動かすかを明示する方法は、準備は `env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT`、
-  日常のデプロイは `--impersonate-service-account=agent-deployer@…`（「書き込みをするとき」）。
-- ログインの起動（引数なしの `gcloud auth login`）は、フックが毎回「確認」を返す。ブラウザーでの選択と承認は、ユーザーが行う。
-  開発コンテナにはブラウザーが無く、ユーザーのブラウザーへ戻れるかは未確認。届かなければ、ユーザーが自分の端末でログインする。
-- ログイン後にエージェントが実行するのは、`docunavi-viewer` の権限で読める範囲（ビルド・Cloud Run・ログの閲覧）だけ。
-  `gcloud builds …` は `--billing-project=docunavi-app` を付ける（付けないと API が `docunavi-ops` に数えられて失敗する）。
-  課金（`gcloud billing projects describe`）と有効な API の一覧（`gcloud services list`）は `docunavi-viewer` の権限外なので、
-  ユーザー自身の権限（`env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT gcloud …`）で、ユーザーが実行する。
-- 外さないと実行できない書き込みは、エージェントは自分では外さず、コマンドを提示してユーザーに実行してもらう。
-- ログアウト（`gcloud auth revoke --all`）は、毎回の作業の終わりには求めない（ユーザーが決定）。促すのは、長期に使わないとき、共有の端末、不審な挙動のときだけ。
-  日常の ID を固定していると素のままでは失敗することがある。失敗したら、ユーザーに実行してもらう。ログインはボリュームに残る（2026-10-21 から。再ビルドでも消えない）。
-  コンテナの中にはユーザー自身のログイン（リフレッシュトークン）が残る（フックを通らない経路では読める。上の「限界」）。SA のキーは作らない・保存しない。
 
 ### gh（読み取り専用のトークン + ガード）の補足
 
@@ -256,7 +123,7 @@ gcloud などが書けなくなるおそれがあるためです）。読み取�
 
 ### MCP の接続（app-docunavi）の補足
 
-- 非公開の `docunavi-mcp` へは、`headersHelper`（`scripts/mcp-auth-header.sh`）で直接つなぐ。ローカルプロキシは使わない。診断と経緯は [docs/mcp-tool-design.md](../docs/mcp-tool-design.md)。
+- 開発コンテナからはつながらない（gcloud が無いため。2027-01-01 から）。ホストから非公開の `docunavi-mcp` へは、`headersHelper`（`scripts/mcp-auth-header.sh`）で直接つなぐ。ローカルプロキシは使わない。診断と経緯は [docs/mcp-tool-design.md](../docs/mcp-tool-design.md)。
 - ヘルパーは Claude Code が実行する。ガードのフックも確認も通らず、ユーザー自身の権限で動く（標準出力が ID トークンになるので、エージェントは実行しない）。
 - 画面の Authenticate を押すと、ヘッダー無しの OAuth 探索になり、403 で失敗する。
 - 旧プロキシ `scripts/mcp-proxy.sh` を実行するときは、実行前に `git diff 399f592 -- scripts/mcp-proxy.sh` が空であることを確かめる。自動再起動ループは足さない。
@@ -339,8 +206,8 @@ Docker の CLI（`docker-cli`・`docker-compose`）はイメージに残って�
 | コンテナ | 開くと起動するのは `docunavi-devcontainer`（dev）と `docunavi-db`（db。dev は、db が healthy になってから起動する）。`docunavi-api`・`docunavi-frontend`・`docunavi-api-prod` は、ホストで起動したときだけ |
 | ネットワーク | 1 つ: `docunavi-frontend-net`（dev・db・frontend・api）。dev は、サービス名 `db`（5432）で DB に届く。開発コンテナを開発用の DB に届かせることは、2026-12-29 に利用者が承認した（それまでは、プロキシ用の `docunavi-dev` だけに繋ぎ、DB にも api にも直接は届かせなかった）。ホストで `api`・`frontend` を起動している間は、それらにも届く |
 | ポート | dev は `127.0.0.1:3000`（画面）、db は `127.0.0.1:5433`。ホストの Compose の frontend は `3010`、api は `docker-compose.api-port.yml` を重ねたときだけ `127.0.0.1:8010` |
-| 設定の置き場所 | dev の定義は `.devcontainer/docker-compose.yml`。`containerEnv` は `devcontainer.json` にも残し（場所を変えない。CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT を含む）、同じ値を dev の `environment` にも置く。どちらが効いているかは分からないので、変えるときは両方。アプリの環境変数（DB の接続先・認証・LLM のキー）は、dev の `environment` に置かない（`scripts/dev.sh` が、起動するプロセスごとに渡す） |
-| ボリューム | dev は 6 つ。`.devcontainer/docker-compose.yml` の `volumes` で名前を指定した。`claude-code-config-<ID>`・`gh-config-<ID>`・`gcloud-config-<ID>`・`infisical-config-<ID>`・`playwright-browsers-<ID>` と、`devcontainer-shared-project-manager`（jobnavi と共有。external なので、無ければホストで 1 回 `docker volume create devcontainer-shared-project-manager` を実行してから起動する）。履歴・ログイン・トークンは、再ビルドしても残る（2026-10-22 に確認）。DB のデータは `docunavi_docunavi_pgdata`（`docker-compose.pg.yml`。消さない） |
+| 設定の置き場所 | dev の定義は `.devcontainer/docker-compose.yml`。`containerEnv` は `devcontainer.json` にも残し（場所を変えない）、同じ値を dev の `environment` にも置く。どちらが効いているかは分からないので、変えるときは両方。アプリの環境変数（DB の接続先・認証・LLM のキー）は、dev の `environment` に置かない（`scripts/dev.sh` が、起動するプロセスごとに渡す） |
+| ボリューム | dev は 5 つ。`.devcontainer/docker-compose.yml` の `volumes` で名前を指定した。`claude-code-config-<ID>`・`gh-config-<ID>`・`infisical-config-<ID>`・`playwright-browsers-<ID>` と、`devcontainer-shared-project-manager`（jobnavi と共有。external なので、無ければホストで 1 回 `docker volume create devcontainer-shared-project-manager` を実行してから起動する）。履歴・ログイン・トークンは、再ビルドしても残る（2026-10-22 に確認）。DB のデータは `docunavi_docunavi_pgdata`（`docker-compose.pg.yml`。消さない） |
 | プロジェクト名 | `docker-compose.yml` の `name: docunavi` で固定（ホストの `docker compose up` と同じコンテナ・ボリュームを使う）。開発コンテナ経由で作った `dev`・`db` のプロジェクト名も `docunavi`（2026-12-29 に、コンテナのラベルで確認） |
 | 閉じたとき | 2026-11-11 から `shutdownAction: none`。ウィンドウの切断（Host ⇄ 開発コンテナの切り替え・再読み込み・閉じる）で止まらない。止めるときは明示的に（docs/development.md「開発コンテナの停止と切り替え」）。以前の `stopCompose` は、切断の 10 秒後までに再接続が終わらないと `stop -t 0 dev` で止まった。画面 3000 は `ports: 127.0.0.1:3000:3000` で公開。サーバー（Worker・API・画面）は `postStartCommand` の `scripts/dev.sh autostart` が、Dev Containers 経由の起動のたびに起こす（動いていれば何もしない。`docker start` 単体では実行されない。結果は `/tmp/docunavi-dev-local/autostart.log`） |
 | api が失敗するとき | 実キーの `.env` だと、api は DB を持たないので起動の検査に失敗し、`unhealthy` のまま止まるはず（コード上の読み。実機では未確認。`uvicorn --reload` なので、コンテナは落ちず、再起動もされない）。モックモードで動かす（development.md の「ローカルの構成」）。開発コンテナ経由の起動だけ、`frontend` の待ちを `service_started` に緩めて、作成が止まらないようにした |

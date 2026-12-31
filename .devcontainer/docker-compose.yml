@@ -49,13 +49,8 @@ services:
       # コンテナを再ビルドしても Claude Code の履歴・認証情報が消えないよう、~/.claude を名前付きボリュームに永続化する。
       # gh の設定（トークンを含む）も、読み取り専用の細粒度トークンだけを置く前提で、同じく永続化する
       # （README の「開発環境の GitHub CLI（gh）」）。
-      # gcloud のログイン情報（~/.config/gcloud。リフレッシュトークンを含む）も、2026-10-21 から同じく名前付きボリュームに残す。
-      # 再ビルドのたびに手動でログインし直さずに、MCP の headersHelper（scripts/mcp-auth-header.sh）がつながるようにするため。
-      # 長期の資格情報が保存されるリスクを受け入れた変更。失効や組織のポリシー等で、再ログインが要ることはある。
-      # 消し方は .devcontainer/README.md の「ログアウト」。
       - claude-config:/home/vscode/.claude
       - gh-config:/home/vscode/.gh-config
-      - gcloud-config:/home/vscode/.config/gcloud
       # ~/.infisical は Infisical CLI の状態と、マシンアイデンティティの資格情報（ユーザーが置く。client secret は平文・権限 600。Viewer 固定）。
       # 再ビルドで消えないよう、名前付きボリュームに残す（ユーザーが決定、2026-11-02）。イメージ・Git には含めない。
       # 消し方と再設定は .devcontainer/README.md の「開発環境の Infisical」。
@@ -65,11 +60,8 @@ services:
       - shared-project-manager:/home/vscode/.project-manager
     # devcontainer.json の containerEnv と同じ値（Compose ベースで containerEnv が効くかは未確認なので、両方に置く。変えるときは両方を直す）。
     # GH_CONFIG_DIR: ~/.config/gh ではなく専用の場所にする。~/.config がイメージに無いと、マウントの親ディレクトリが
-    # root 所有で作られ、他のツールが ~/.config に書けなくなるため。gcloud は、ガードのフックと拒否ルールが
-    # ~/.config/gcloud を守っているので、場所を変えずにマウントし、親の所有者は postCreateCommand の gcloud-volume で直す。
+    # root 所有で作られ、他のツールが ~/.config に書けなくなるため。
     # TZ: date やログの時刻を JST にする（開発コンテナだけ）。
-    # CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT: gcloud の日常の ID を、閲覧専用の docunavi-viewer へのなりすましに固定する。
-    # 手順は .devcontainer/README.md。
     # CLAUDE_CONFIG_DIR: Claude Code の設定ファイル（.claude.json。ローカル登録の MCP を含む）を ~/.claude のボリューム側に置く。
     # アプリの環境変数（DB の接続先・認証・LLM のキー）は、ここに置かない。scripts/dev.sh が、起動するプロセスごとに渡す
     # （DB の接続先はスクリプトの既定の db:5432。秘密は Infisical から取り、LLM のキーは API のプロセスにだけ渡す）。
@@ -77,7 +69,6 @@ services:
       GH_CONFIG_DIR: /home/vscode/.gh-config
       CLAUDE_CONFIG_DIR: /home/vscode/.claude
       TZ: Asia/Tokyo
-      CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT: docunavi-viewer@docunavi-ops.iam.gserviceaccount.com
       # Infisical CLI のテレメトリー（PostHog）と更新確認を止める（2026-11-02）。
       INFISICAL_DISABLE_TELEMETRY: "true"
       INFISICAL_DISABLE_UPDATE_CHECK: "true"
@@ -97,14 +88,12 @@ services:
 
 volumes:
   # 既存のボリュームの名前をそのまま使う（旧: devcontainer.json の mounts の ${devcontainerId}。2026-10-22 に /proc/self/mountinfo で確認）。
-  # 名前を変えると、Claude Code の履歴・gcloud のログイン・gh のトークン・pgpass が空のボリュームに替わる。
+  # 名前を変えると、Claude Code の履歴・gh のトークン・pgpass が空のボリュームに替わる。
   # 別のマシンでは、この名前のボリュームが無ければ新しく作られる（空）。
   claude-config:
     name: claude-code-config-166oi5198v23umj7mu1l48p8d00au5920c8hog97rp6gbuvfuoe4
   gh-config:
     name: gh-config-166oi5198v23umj7mu1l48p8d00au5920c8hog97rp6gbuvfuoe4
-  gcloud-config:
-    name: gcloud-config-166oi5198v23umj7mu1l48p8d00au5920c8hog97rp6gbuvfuoe4
   # 新規（2026-11-02）。同じ命名の規則で、空のボリュームとして作られる（資格情報は、ユーザーが端末で置く）。
   infisical-config:
     name: infisical-config-166oi5198v23umj7mu1l48p8d00au5920c8hog97rp6gbuvfuoe4

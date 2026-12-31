@@ -72,7 +72,7 @@ env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT gcloud run deploy "$SERVICE" --
 ```
 
 サービスは変わらない。Job は 3 つ（`r2-wire-stage` `r2-wire-promote` `r2-wire-rollback`）。実行用 SA `r2-wirer` の権限は、サービス `docunavi` の `run.developer`、
-`docunavi-run` の `serviceAccountUser`、`r2-app-read` の `secretmanager.viewer`（値は読めない）、イメージのリポジトリ `cloud-run-source-deploy` の `artifactregistry.reader` だけ。`docunavi-viewer`（私）には、これらを実行する権限を付けない。
+`docunavi-run` の `serviceAccountUser`、`r2-app-read` の `secretmanager.viewer`（値は読めない）、イメージのリポジトリ `cloud-run-source-deploy` の `artifactregistry.reader` だけ。
 
 ### 3. `stage`（あなたが実行 → 私が結果を読む）
 

@@ -134,7 +134,7 @@ Cloud Scheduler（5 分おき。一時停止中）──▶ Cloud Run Job docuna
 | `ingest-queue-scheduler`（第 2 版の Scheduler の SA） | この Job への `roles/run.invoker` だけ（これだけで足りた。`actAs` の 403 は出なかった）。Cloud Run の Jobs API の `:run` を、**OAuth アクセストークン認証**で呼ぶ（OIDC ID トークンは `run.googleapis.com` の Jobs API では拒否された） | — |
 | Cloudflare の pull トークン | Queues の Read + Write（この口座全体） | R2 や他の製品の権限 |
 
-- Claude の日常の ID（`docunavi-viewer`）には、Job を**実行する**権限までを検討する。作成・更新・IAM は、これまでどおりあなたが実行する。
+- Job の実行・作成・更新・IAM は、これまでどおりあなたが行う。
 - Cloudflare 側（Queue と通知の規則の作成）は書き込みなので、あなたの権限で行う。
 
 ## 費用

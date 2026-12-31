@@ -184,7 +184,7 @@ flowchart TB
 - 秘密情報の置き場所は、実行時の環境変数だけです。値は文書にも画像にも書きません。
   - `GEMINI_API_KEY`、`DATABASE_URL`: ホストのリポジトリ直下の `.env`（Git 管理外。雛形は `.env.example`）。compose が `env_file` で渡します。本番では Secret Manager を利用します。
   - `NEXT_PUBLIC_AUTH_ENABLED`、`NEXT_PUBLIC_AUTH_BASE_URL`: 画面（`docunavi-web`）のビルド時に渡す公開用の値で、秘密ではありません。API のイメージには入りません。
-  - gh の読み取り専用トークン: 開発コンテナの名前付きボリューム（`~/.gh-config`）。gcloud のログイン情報も、2026-10-21 から名前付きボリュームに残り、再ビルドでは消えません（[.devcontainer/README.md](../.devcontainer/README.md)）。
+  - gh の読み取り専用トークン: 開発コンテナの名前付きボリューム（`~/.gh-config`）。gcloud は、2027-01-01 に開発コンテナから外しました（ログイン情報も置きません）（[.devcontainer/README.md](../.devcontainer/README.md)）。
 
 ## ログインの流れ
 

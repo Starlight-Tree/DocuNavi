@@ -7,7 +7,7 @@
 **状態:**
 
 - **動いているもの:** リビジョン `docunavi-mcp-00004-qif` が 100%（2026-11-09 に配備。2026-11-20 に gcloud の読み取りで確認、証拠等級 A。[decisions/0011](decisions/0011-db-connection-pool-limits.md) の追記）。DB は `DATABASE_URL` で Prisma Postgres に直接つなぎ（2026-11-08 から。Secret の名前は未確認）、接続プールの上限は 1（`DATABASE_POOL_MAX_SIZE=1`）。
-- **つなぎ方:** Claude Code の接続名は `app-docunavi`（2026-11-09 までに `docunavi-search` から変えた。[access-separation.md](access-separation.md) の「MCP」の表）。`headersHelper`（`scripts/mcp-auth-header.sh`）で、プロキシなしで直接つなぐ。
+- **つなぎ方:** Claude Code の接続名は `app-docunavi`（2026-11-09 までに `docunavi-search` から変えた。[access-separation.md](access-separation.md) の「MCP」の表）。`headersHelper`（`scripts/mcp-auth-header.sh`）で、プロキシなしで直接つなぐ。**開発コンテナからはつながらない**（2027-01-01 に、ヘルパーが使う gcloud をコンテナから外した。使うときはホストから。ホストでの動作は未確認）。
 - **確かめたのは、接続と 1 回の検索まで**（2026-10-21 に Claude Code の会話の中から。2026-11-09 の配備のあとは、検索 1 回で 200）。
 
 ```text
@@ -22,7 +22,7 @@ Claude Code ──(Streamable HTTP + IAM 認証)──▶ Cloud Run の docunavi
 | サービス構成 | **別サービス**（既存の `docunavi` には足さない） | `docunavi` は公開で Better Auth の JWT 認証、MCP は IAM 認証で、方式が合わない。接続数・最大インスタンス・秘密情報も別に絞れる |
 | 最初のツール | **資料の検索**（`search_documents` 相当、読み取り専用）。「資料への質問」は作らない | 「質問」は中で Gemini が回答を作り、呼び出し側の LLM と二重になる。ガードレールと出典の扱いも重くなる。検索なら質問の埋め込み 1 回で済む |
 | 利用者 | **Claude Code だけ** | まず自分で使う。ほかのエージェントは後 |
-| 呼び出し側の ID | **利用者本人**（`roles/run.invoker` を持つのは本人だけ） | 起草時は、専用のサービスアカウントも候補だった。コンテナの日常の ID（`docunavi-viewer`）には要らない |
+| 呼び出し側の ID | **利用者本人**（`roles/run.invoker` を持つのは本人だけ） | 起草時は、専用のサービスアカウントも候補だった |
 | 資料グループの制限 | **かけない（運用者専用・全グループ）** | 利用者のロールを持たないので、`search_vector.search(..., scope=Scope.ALL)` と明示して全グループを検索する。利用者ごとの資料グループの制限（`ACCESS_MODE`。`docs/configuration.md` の「資料グループのアクセス制御」）は API 側だけにかかる。この MCP を利用者に公開しない（`roles/run.invoker` を持つ運用者だけが呼べる）。利用者に公開するなら、先にこの方針を見直す |
 | 依存の置き場 | **専用のイメージ**（`ops/mcp_search/`）。アプリの `requirements.in` に `mcp` は足さない（2026-11-19 から、テストのためだけに `requirements-dev.in` へ同じ版を足している） | 本番のアプリの依存を動かさず、いつでも消せる。アプリのコード（`app/`）は同じものをイメージに入れ、`app.search.vector.search` をそのまま呼ぶ |
 | 検索結果の `similarity` | **返す**（見出しに `類似度 0.82`） | 呼び出し側の LLM が関連の強さを判断できる。『資料にない』の判断には使えない粗い目安と、ツールの説明に書く。要らなければ消すだけ |
@@ -55,7 +55,7 @@ Claude Code ──(Streamable HTTP + IAM 認証)──▶ Cloud Run の docunavi
 local スコープの `{"type":"http","url":"<Cloud Run の URL>/mcp","headersHelper":"/workspaces/docunavi/scripts/mcp-auth-header.sh"}`（`claude mcp add-json`。URL は秘密ではないが、文書には書かない）。登録と権限ルールの変更は、ユーザーの承認が要る。
 
 - ヘルパーは `gcloud auth print-identity-token` の結果を `{"Authorization":"Bearer …"}` で標準出力に返すだけ。公式の文書（code.claude.com/docs/en/mcp）では、接続・再接続のたびに実行され（10 秒で打ち切り）、キャッシュされない。401/403 では再実行して 1 回やり直す。
-- ヘルパーが使う ID は、ログイン済みのユーザー本人（`gcloud auth list` で 1 アカウントだけ）。日常の閲覧専用のなりすましは、gcloud の設定ファイルには無く、環境変数 `CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT` だけ（`gcloud config configurations describe default` で確認）。ヘルパーは `env -u` でこの変数を外す。
+- ヘルパーが使う ID は、ログイン済みのユーザー本人（`gcloud auth list` で 1 アカウントだけ）。なりすましの環境変数 `CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT` が残っていても、ヘルパーは `env -u` で外す。
 
 ### つながらないときの見方
 
@@ -63,7 +63,7 @@ local スコープの `{"type":"http","url":"<Cloud Run の URL>/mcp","headersHe
 2. **信頼を直しても、「認証が必要」の記録が残ると接続を試さない。** `~/.claude/mcp-needs-auth-cache.json` にそのサーバー名の行があると、ログに `Skipping connection (cached needs-auth)` と出て接続しない。その行を消し、ウィンドウを再読み込みする（拡張機能のセッションでは `/mcp reconnect` が使えない）。
 3. **画面のエラー「SDK auth failed: Dynamic Client Registration rejected (HTTP 403)」は、本当の原因を隠す。** ヘッダーが付かない（403）、またはトークンが切れた（401）ときに、Claude Code が OAuth の探索（`/.well-known/…`、`POST /register`）に進んで出す。サーバーに OAuth が無いこと自体は原因ではない。
 4. **画面の Authenticate は押さない。** ヘッダー無しの OAuth の探索を始め、403 になる。
-5. **見る場所:** 拡張機能のログの `headersHelper` の行、上の 2 つの設定ファイル、Cloud Run のリクエストログ（`gcloud logging read`。`--billing-project=docunavi-app` が要る）。ログでは、ヘッダー付きの 200/202 と、ヘッダー無しの 403、期限切れの 401 を見分けられる。
+5. **見る場所:** 拡張機能のログの `headersHelper` の行、上の 2 つの設定ファイル、Cloud Run のリクエストログ（`gcloud logging read`。ホストで）。ログでは、ヘッダー付きの 200/202 と、ヘッダー無しの 403、期限切れの 401 を見分けられる。
 
 ### 安全上の注意
 
@@ -75,7 +75,7 @@ local スコープの `{"type":"http","url":"<Cloud Run の URL>/mcp","headersHe
 `gcloud run services proxy docunavi-mcp --port 3001` で、手元に認証付きの中継を立てる方法。いまは予備で、ユーザーが明示的に指示したときだけ実行する（CLAUDE.md の「MCP connection」）。
 
 - 呼び出し側の権限は、ユーザー自身の `roles/run.invoker`（プロキシがユーザーの ID で認証する）。ヘッダーも秘密情報も、登録には要らない。ホスト側で立てた中継に、コンテナから届くかは未確認。
-- gcloud の部品が入っていないと動かない。この gcloud は部品の管理が無効（apt 版）なので `sudo apt-get install google-cloud-cli-cloud-run-proxy` が要る。再ビルドで消える（`devcontainer.json` にも `Dockerfile` にも足していない）。再ビルド後は `gcloud auth login` → この apt → スクリプト → `/mcp` で Reconnect。
+- ホストの gcloud で実行する（開発コンテナには gcloud が無い）。gcloud の部品 `cloud-run-proxy` が要る。
 - **起動時の ID トークンを固定で使うので、期限が切れると `401` になる。** 起動から約 45 分で `401` になったことを確認した（期限の長さの確定ではない。公式の 2 ページに期限の記述は無い）。プロキシを起動し直せば直る。
 
 ## 費用と上限
@@ -121,7 +121,7 @@ local スコープの `{"type":"http","url":"<Cloud Run の URL>/mcp","headersHe
 | 回 | 結果 | 原因と対処 |
 |---|---|---|
 | 1 | gcloud のログインが残っていた | 残っていた理由は不明 |
-| 2 | 失敗 | gcloud のログインが消えた（保存先 `~/.config/gcloud` がボリュームでなかった）。ヘルパーが失敗して 403 になり、「認証が必要」の記録に進んだとみられる（ヘルパーの失敗そのものはログで確認できていない。推測）。→ ログイン情報（リフレッシュトークンを含む）をボリュームに残す（いまの定義は `.devcontainer/docker-compose.yml`。リスクは `.devcontainer/README.md` の「限界」） |
+| 2 | 失敗 | gcloud のログインが消えた（保存先 `~/.config/gcloud` がボリュームでなかった）。ヘルパーが失敗して 403 になり、「認証が必要」の記録に進んだとみられる（ヘルパーの失敗そのものはログで確認できていない。推測）。→ ログイン情報（リフレッシュトークンを含む）をボリュームに残した（2027-01-01 に、gcloud ごとコンテナから外した） |
 | 3 | 失敗。ログインは残ったが、接続は「認証が必要」で止まった | gcloud の導入（`postCreateCommand`）が、ヘルパーの実行に間に合わない起動順序の競合（ヘルパーは `did not return a valid value` で失敗。「gcloud が無かった」ことは時刻からの推測）。→ gcloud を `.devcontainer/Dockerfile`（イメージのビルド時）に移し、`install-gcloud.sh` を削除、ヘルパーに gcloud の有無の確認を足した。残った記録 1 件は、次の再ビルドの前に 1 度だけ削除することにした（復旧の処置） |
 | 4 | **成功** | gcloud の導入はイメージのビルド時（dpkg: 19:30:03）で、起動（19:31:33）より前。19:31:47 にヘルパーが走り、`Successfully retrieved 1 headers`、約 1.2 秒で `Successfully connected`。`search_documents` が 1 回成功した（同じ質問で、前と同じ結果）。「認証が必要」の記録は `{}` のまま |
 

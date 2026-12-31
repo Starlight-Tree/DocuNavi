@@ -8,20 +8,15 @@ description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Goog
 ルートの [CLAUDE.md](../../../CLAUDE.md) の「gcloud, gh, and MCP guards」が、禁止事項と承認の条件の正本。ガードの層と手順の背景は [.devcontainer/README.md](../../../.devcontainer/README.md)（「エージェント運用の補足」）。
 フックは `.claude/hooks/guard-cloud-cli.py`（gcloud・gh）と `guard-deploy-cli.py`（wrangler・infisical・prisma の書き込み系。確認に回す。テストは `tests/test_guard_deploy_cli.py`）。誤操作や、取り込んだ文書に埋め込まれた指示による破壊的な操作を防ぐためのもの。
 
-## gcloud（ユーザーのログイン + ガード）
+## gcloud（ホストだけ + ガード）
 
-開発コンテナの gcloud には、ユーザー自身のアカウントでログインしている。
+開発コンテナに gcloud は無い（2027-01-01 から）。GCP の参照も書き込みも、ホストで、ユーザー自身のアカウントで行う。コンテナのセッションでは、コマンドを提示してユーザーに頼む。
 
-- **日常の ID は閲覧専用**（`CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT` による `docunavi-viewer` へのなりすまし。書き込みは設計上 403）。この既定を外さない・上書きしない。未設定のとき（再ビルド前など）も自分では設定せず、ユーザーに伝える。
-- **書き込みのコマンドには、誰の権限で動かすかを明示する**（準備は `env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT`、日常のデプロイは `--impersonate-service-account=agent-deployer@…`。README の「書き込みをするとき」）。実行はユーザー（ホストのターミナル）。
-- **ログインの起動だけは、引数なしの `gcloud auth login` に限って実行してよい。** フックが毎回「確認」を返す。ブラウザーでの選択と承認は、ユーザーが行う。
-  `--no-launch-browser` は使わない（コードの受け渡しを避ける）。ログイン後に実行するのは、`docunavi-viewer` の権限で読める範囲（ビルド・Cloud Run・ログの閲覧）だけ。
-  `gcloud builds …` は `--billing-project=docunavi-app` を付ける。課金と有効な API の一覧（`gcloud billing projects describe`・`gcloud services list`）は権限外なので、ユーザーに実行してもらう（README の「エージェント運用の補足」）。
+- **読み取りだけを実行する。** ホストの gcloud はユーザー自身の権限で動くので、書き込みは 403 で止まらない。書き込みはコマンドを提示し、誰の権限で動くかを書く（日常のデプロイは `--impersonate-service-account=agent-deployer@…`。README の「GCP の操作（ホストで行う）」）。実行はユーザー。
+- **ログインの起動だけは、引数なしの `gcloud auth login` に限って実行してよい。** フックが毎回「確認」を返す。ブラウザーでの選択と承認は、ユーザーが行う。`--no-launch-browser` は使わない（コードの受け渡しを避ける）。
 - **それ以外の認証・認証情報には触れない。** `gcloud auth` の操作（`list`・上の `login`・`revoke --all` を除く）、`gcloud config set/unset`、
-  `--impersonate-service-account` / `--account` / `--access-token-file`、`CLOUDSDK_*` の設定、`~/.config/gcloud` やトークンの読み出し・保存・送信はしない。
-- **日常の ID を外す操作もしない。** `env -u`、`unset`、`export -n`、CLI の前に置いた `sudo` などは、フックが止める。外さないと実行できない書き込みは、自分では外さず、コマンドを提示してユーザーに実行してもらう。
-- **ログアウト:** `gcloud auth revoke --all` は、毎回の作業の終わりには求めない（ユーザーが決定）。促すのは、長期に使わないとき、共有の端末、不審な挙動のときだけ。SA のキーは作らない・保存しない。
-  コンテナの中にはユーザー自身のログイン（リフレッシュトークン）が残る（2026-10-21 から。限界と失敗時の扱いは README）。
+  `--impersonate-service-account` / `--account` / `--access-token-file`、`CLOUDSDK_*` の設定、`~/.config/gcloud` やトークンの読み出し・保存・送信はしない。SA のキーは作らない・保存しない。
+- **ID を切り替える操作もしない。** `env -u`、`unset`、`export -n`、CLI の前に置いた `sudo` などは、フックが止める。
 
 ## gh（読み取り専用のトークン + ガード）
 
@@ -40,7 +35,7 @@ description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Goog
 
 ## MCP（app-docunavi）
 
-非公開の `docunavi-mcp` へは、`headersHelper`（`scripts/mcp-auth-header.sh`）で直接つなぐ。ローカルプロキシは使わない。診断と経緯は [docs/mcp-tool-design.md](../../../docs/mcp-tool-design.md)。
+開発コンテナからはつながらない（ヘルパーが使う gcloud が無いため）。ホストから非公開の `docunavi-mcp` へは、`headersHelper`（`scripts/mcp-auth-header.sh`）で直接つなぐ。ローカルプロキシは使わない。診断と経緯は [docs/mcp-tool-design.md](../../../docs/mcp-tool-design.md)。
 
 - ヘルパーは Claude Code が実行する。ガードのフックも確認も通らず、ユーザー自身の権限で動く。**私は実行しない**（標準出力が ID トークンになる）。
 - スクリプトの変更は、事前にユーザーの承認を得る。「ID トークンを JSON で返す」以外をさせない。トークンは標準エラー・ログ・ファイル・コミットにも出さない。

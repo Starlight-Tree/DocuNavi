@@ -1,5 +1,5 @@
 # 開発コンテナのイメージ。CLI とシステムのライブラリーは、ここで入れる（再ビルドで層のキャッシュが効く）。
-# 入れるもの: gcloud・gh・docker-cli・docker-compose・psql（apt）、Playwright の Chromium に要るライブラリー（apt）、Go・Infisical CLI（公式の配布物。SHA-256 を照合）。
+# 入れるもの: gh・docker-cli・docker-compose・psql（apt）、Playwright の Chromium に要るライブラリー（apt）、Go・Infisical CLI（公式の配布物。SHA-256 を照合）。
 # 入れないもの: Chromium 本体（名前付きボリューム playwright-browsers が ~/.cache/ms-playwright を重ねるので、postCreateCommand の
 # install-playwright.sh が取得する）、Vercel CLI（入れない。必要なときは npx --yes vercel@63.1.2）。
 #
@@ -8,14 +8,11 @@
 # apt と Go の tar は BuildKit の cache mount に残す（層を作り直すときに、取得済みのものを使うため）。
 # cache mount はビルドの結果に入らない。prune や、使わない期間が長いときの自動回収で消えても、ビルドは正しく進む（遅くなるだけ）。
 #
-# gcloud をイメージのビルド時に入れる理由: MCP の headersHelper（scripts/mcp-auth-header.sh）は、コンテナの起動の約 11 秒後に
-# Claude Code が実行する。postCreateCommand で入れると、導入が終わる（約 20 秒後）より前にヘルパーが走り、
-# gcloud が無いまま失敗して、「認証が必要」の記録が書かれた（2026-10-21 の再ビルドで確認）。
+# gcloud は入れない（2027-01-01）。GCP の操作はホストで行う（README の「GCP の操作（ホストで行う）」）。
 #
-# 公式の apt リポジトリから入れる。コミュニティの feature（dhoeric/google-cloud-cli）は鍵の登録に apt-key を使い、
-# Debian 13（trixie）ではビルドが失敗するため使わない。gpg --dearmor と signed-by で登録する（gh も同じ形）。
-# このイメージにログイン情報は含めない（ログインは README の「開発環境の gcloud（ログインとガード）」と
-# 「開発環境の GitHub CLI（gh）」の手順で、ユーザーが行う）。
+# gh は、公式の apt リポジトリから入れる（鍵は signed-by で登録する）。
+# このイメージにログイン情報は含めない（ログインは README の「開発環境の GitHub CLI（gh）」の手順で、
+# ユーザーが行う）。
 # ビルドに失敗したら、コンテナの作成も失敗する（postCreateCommand のときと違って、ツールが無いままでは起動しない）。
 # 戻し方は、この変更のコミットを git revert して、再ビルドする（ボリュームには触れないので、ログインは残る）。
 FROM mcr.microsoft.com/devcontainers/base:trixie
@@ -24,20 +21,18 @@ FROM mcr.microsoft.com/devcontainers/base:trixie
 RUN rm -f /etc/apt/apt.conf.d/docker-clean \
     && echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
 
-# apt の前提パッケージと、gcloud・gh の鍵と apt リポジトリの登録。
+# apt の前提パッケージと、gh の鍵と apt リポジトリの登録。
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     export DEBIAN_FRONTEND=noninteractive \
     && apt-get update -y \
-    && apt-get install -y --no-install-recommends apt-transport-https ca-certificates curl gnupg \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
     && install -d -m 755 /etc/apt/keyrings \
-    && curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dearmor --yes -o /usr/share/keyrings/cloud.google.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" > /etc/apt/sources.list.d/google-cloud-sdk.list \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
     && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list
 
-# 日常のツール: gcloud、gh、Docker の CLI と Compose（docker compose のプラグイン）。
+# 日常のツール: gh、Docker の CLI と Compose（docker compose のプラグイン）。
 # Docker は Debian 13 のパッケージで、ソケットもデーモンも含まない。
 # 2026-12-29 に読み取り専用のプロキシを外したので、接続先は無い（使えない。.devcontainer/README.md の「開発環境の Docker」）。
 # この層を変えると、下の層（Claude Code の約 340MB の取得を含む）が全部作り直しになるので、CLI を外すのは、次に下の層を作り直すときにする。
@@ -45,8 +40,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     export DEBIAN_FRONTEND=noninteractive \
     && apt-get update -y \
-    && apt-get install -y --no-install-recommends google-cloud-cli gh docker-cli docker-compose \
-    && gcloud --version \
+    && apt-get install -y --no-install-recommends gh docker-cli docker-compose \
     && gh --version \
     && docker --version \
     && docker compose version
