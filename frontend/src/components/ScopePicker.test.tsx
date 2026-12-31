@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ScopePicker } from './ScopePicker';
-import type { TargetMenuItem } from './ScopePicker';
+import type { TargetMenuItem } from '../hooks/useAnswerScope';
 
 function items(checkedKey: string | null): TargetMenuItem[] {
   return [

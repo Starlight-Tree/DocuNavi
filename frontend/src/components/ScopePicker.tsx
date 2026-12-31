@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import type { TargetMenuItem } from '../hooks/useAnswerScope';
 import type { ChatScope } from '../lib/chatScope';
 
 /** 資料（書類）の線画。アイコンのライブラリは使わず、線だけの SVG を直に置く。 */
@@ -11,19 +12,6 @@ function DocsIcon() {
       <path d="M7.5 10h5M7.5 13h5" />
     </svg>
   );
-}
-
-/** メニューの 1 項目。 */
-export interface TargetMenuItem {
-  key: string;
-  scope: ChatScope;
-  title: string;
-  /** 見える資料の数。分からないときは渡さない。 */
-  count?: number | undefined;
-  note?: string | undefined;
-  checked: boolean;
-  /** 旧グループの会話の項目（いまの範囲を示すだけで、選べない）。 */
-  disabled?: boolean | undefined;
 }
 
 interface ScopePickerProps {
