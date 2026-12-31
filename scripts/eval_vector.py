@@ -1,4 +1,4 @@
-"""ベクトル検索の評価の部品（質問の分割・チャンク単位の採点・融合・しきい値）と、質問の埋め込みのキャッシュ。
+"""ベクトル検索の評価の部品（チャンク単位の採点）と、質問の埋め込みのキャッシュ。
 
 Postgres（pgvector）を読む部分（`connect` `load_chunks` `search_vector` と、それを使う `plan` `dev` `final`）は、
 本番が D1 + Vectorize に移った（2026-11-08）ので削除した。当時の実装と結果の読み方は git 履歴と evals/README.md。
@@ -28,7 +28,6 @@ from typing import Any
 from app.ingestion import embedding
 from scripts.eval_retrieval import (
     CORPORA_DIR,
-    OUT_OF_SCOPE,
     Question,
     _contains,
     load_questions,
@@ -37,11 +36,6 @@ from scripts.eval_retrieval import (
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_PATH = ROOT / "evals" / "cache" / "query_embeddings.json"
 JST = timezone(timedelta(hours=9))
-
-# --- 結果を見る前に固定した値（変えるときは plan を作り直し、dev からやり直す） ---
-SPLIT_SALT = "vector-eval-v1"
-HELD_OUT_RATIO = 0.4  # 層（期待ファイル / 資料外）ごとに round(n × 0.4) 件を held-out にする。選ぶ順は sha256(salt:id)
-RRF_K = 60  # Reciprocal Rank Fusion の定数（一般的な既定値。調整しない）
 
 MAX_TEXTS = 40  # 質問の埋め込みを送る件数の上限（失敗・再実行を含む累計）
 MAX_CALLS = 5  # 呼び出し回数の上限（8 件ずつ 4 回 + 失敗した 1 回分の余裕）
@@ -52,7 +46,7 @@ class EvalError(RuntimeError):
     """評価の前提が崩れている（資料と DB の食い違いなど）。黙って続けず止める。"""
 
 
-# ---------------------------------------------------------------- 質問・分割・正解
+# ---------------------------------------------------------------- 質問・正解
 
 
 @dataclass(frozen=True)
@@ -80,28 +74,6 @@ def load_all_questions() -> list[Question]:
     return questions
 
 
-def _split_key(question_id: str) -> str:
-    return hashlib.sha256(f"{SPLIT_SALT}:{question_id}".encode()).hexdigest()
-
-
-def stratum_of(q: Question) -> str:
-    return OUT_OF_SCOPE if not q.answerable else q.expected_doc_ids[0]
-
-
-def split_questions(questions: Sequence[Question]) -> dict[str, str]:
-    """質問 id -> "dev" / "held_out"。層（期待ファイル、資料外）ごとに、ハッシュ順の先頭 round(n × 0.4) 件が held_out。"""
-    strata: dict[str, list[Question]] = {}
-    for q in questions:
-        strata.setdefault(stratum_of(q), []).append(q)
-    assignment: dict[str, str] = {}
-    for members in strata.values():
-        ordered = sorted(members, key=lambda q: _split_key(q.id))
-        held = round(len(ordered) * HELD_OUT_RATIO)
-        for position, q in enumerate(ordered):
-            assignment[q.id] = "held_out" if position < held else "dev"
-    return assignment
-
-
 def gold_chunks(q: Question, chunks: Sequence[Chunk]) -> dict[str, list[int]]:
     """根拠の文ごとに、それを含む（期待ファイルの）チャンク id。検索の結果は使わない。"""
     return {ev: [c.id for c in chunks if c.source in q.expected_doc_ids and _contains(c.text, ev)] for ev in q.evidence}
@@ -123,59 +95,8 @@ def satisfied(q: Question, retrieved: Sequence[Chunk]) -> bool:
     )
 
 
-def first_gold_rank(q: Question, ranked: Sequence[Chunk]) -> int | None:
-    """根拠を 1 つでも含む期待ファイルのチャンクが最初に現れる順位（1 始まり）。無ければ None。"""
-    for rank, c in enumerate(ranked, start=1):
-        if c.source in q.expected_doc_ids and any(_contains(c.text, ev) for ev in q.evidence):
-            return rank
-    return None
-
-
-# ---------------------------------------------------------------- 検索 3 方式
-
-
 def query_text_of(q: Question) -> str:
     return embedding.query_text(q.question)
-
-
-def rrf(rankings: Sequence[Sequence[int]], *, k: int = RRF_K) -> list[int]:
-    """Reciprocal Rank Fusion。各ランキング（チャンク id の順）の 1/(k+順位) を足し、同点は id の小さい方。"""
-    score: dict[int, float] = {}
-    for ranking in rankings:
-        for rank, cid in enumerate(ranking, start=1):
-            score[cid] = score.get(cid, 0.0) + 1.0 / (k + rank)
-    return sorted(score, key=lambda cid: (-score[cid], cid))
-
-
-def choose_tau(items: Sequence[tuple[bool, bool, float]]) -> tuple[float, list[dict[str, Any]]]:
-    """しきい値の決め方（結果を見る前に固定）。
-
-    items: (答えがある質問か, BM25 が何か返したか, ベクトルの 1 位の類似度)。しきい値より類似度が低く、かつ BM25 も空なら「答えなし」。
-    （ベクトル単独の方式は BM25 を使わないので、呼び出し側が BM25 の項を False にして渡す。）
-    候補は「一度も答えなしにしない」と、隣り合う類似度の中点。目的は、答えのある質問を答えなしにしなかった率と、資料外を答えなしに
-    できた率の平均（balanced accuracy）の最大。同点なら小さいしきい値（答える側）。
-    """
-    sims = sorted({s for _, _, s in items})
-    candidates = [-math.inf, *((a + b) / 2 for a, b in zip(sims, sims[1:], strict=False)), math.inf]
-    answerable = [i for i in items if i[0]]
-    absent = [i for i in items if not i[0]]
-    curve: list[dict[str, Any]] = []
-    for tau in candidates:
-        kept = sum(1 for _, nonempty, s in answerable if nonempty or s >= tau)
-        refused = sum(1 for _, nonempty, s in absent if not nonempty and s < tau)
-        tpr = kept / len(answerable) if answerable else 0.0
-        tnr = refused / len(absent) if absent else 0.0
-        curve.append(
-            {
-                "tau": None if math.isinf(tau) else round(tau, 6),
-                "inf": "-inf" if tau == -math.inf else ("+inf" if tau == math.inf else None),
-                "answerable_kept": kept,
-                "absent_refused": refused,
-                "balanced_accuracy": round((tpr + tnr) / 2, 4),
-            }
-        )
-    best = max(range(len(candidates)), key=lambda i: (curve[i]["balanced_accuracy"], -i))
-    return candidates[best], curve
 
 
 # ---------------------------------------------------------------- 質問の埋め込み（API。上限つき・キャッシュつき）
