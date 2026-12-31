@@ -16,13 +16,13 @@
 | [0009](0009-drop-custom-domain-and-worker-front.md) | 独自ドメインと、Cloudflare Worker の前段（段階 3・③）を廃止する | 決定（文書のみ） |
 | [0010](0010-physical-page-number-and-display-label.md) | PDF のページを「通し番号」（リンク・照合）と「表示ラベル」（画面の表示）に分ける | 実装済み（再取り込みは未確認） |
 | [0011](0011-db-connection-pool-limits.md) | DB の接続プールの上限を docunavi=2・docunavi-mcp=1 にする | 配備済み |
-| [0012](0012-accept-prisma-free-limit-and-cut-operations.md) | Prisma Free の月 200,000 操作の上限は受け入れ、DB 操作は構成で減らす | 実装済み（本番は 2026-12-25 に復旧） |
+| [0012](0012-accept-prisma-free-limit-and-cut-operations.md) | Prisma Free の月 200,000 操作の上限は受け入れ、DB 操作は構成で減らす | 置き換え済み（0018） |
 | [0013](0013-pdf-via-same-origin-relay.md) | PDF は、画面の Worker の同一オリジンの中継で iframe に渡す（保存名を資料名にするため） | 一部置き換え済み（0014 が表示の方式を置き換え。中継は有効） |
 | [0014](0014-pdfjs-viewer.md) | PDF の表示を iframe から PDF.js に置き換える（出典の根拠を PDF 上で強調するため） | 一部置き換え済み（追記で、連続スクロールに改めた）。配備済み |
 | [0015](0015-panel-views-by-entry.md) | 資料パネルは、開いた経路で既定の表示を変え（一覧は抽出テキスト、出典は PDF）、タブをボタンに置き換える | 配備済み |
 | [0016](0016-auth-bff-in-web-worker.md) | 認証を、画面のサーバー側（BFF）へ寄せる | 提案（利用者の判断待ち） |
 | [0017](0017-go-read-api-for-speed.md) | 読み取り API を Go のサービスに移す（目的は速度。チャットと解析は Python に残す） | 実装済み（未配備） |
-| [0018](0018-alloydb-express-and-auth-on-cloud-run.md) | 本番の DB を AlloyDB Express に、画面と認証を Cloud Run に移す（環境は本番とローカルだけ） | 決定（DB はデータが空。本番はまだ Prisma） |
+| [0018](0018-alloydb-express-and-auth-on-cloud-run.md) | 本番の DB を AlloyDB Express に、画面と認証を Cloud Run に移す（環境は本番とローカルだけ） | 配備済み |
 
 ## 書き方
 

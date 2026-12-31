@@ -59,17 +59,17 @@ A question goes through LangGraph: input guard → agent (tool-call loop that se
 
 ## Architecture
 
-### Production (Prisma Postgres)
+### Production
 
 ```mermaid
 flowchart LR
-    B[Browser] --> W["Cloudflare Worker<br/>docunavi (Next.js)"]
+    B[Browser] --> W["Next.js<br/>Cloud Run"]
     B -->|"/chat/stream (SSE)"| R["Go SSE relay<br/>Cloud Run"]
     B -->|"/chat etc."| A
     R --> A["FastAPI + LangGraph<br/>Cloud Run"]
-    B -->|login| AU["Cloudflare Worker<br/>docunavi-api (Better Auth)"]
+    W -->|login| AU["Better Auth<br/>Cloud Run"]
     A --> G[Gemini]
-    A --> DB[("Postgres + pgvector<br/>Prisma Postgres")]
+    A --> DB[("Postgres + pgvector<br/>AlloyDB Express")]
     AU --> DB
     R2[("Cloudflare R2<br/>PDFs and backups")] -.ingest.-> DB
 ```

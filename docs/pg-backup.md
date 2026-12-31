@@ -1,6 +1,6 @@
 # 本番 Postgres のバックアップ（週 1 回、R2 へ）
 
-Prisma Postgres の Free プランには、ドキュメント化されたバックアップが無い。そのため、Cloud Run Job `docunavi-pg-backup` が週 1 回 `pg_dump` して R2 に置く（2026-11-10 に毎日から週 1 回へ。Free の operations〔200K/月〕を節約するため。[decisions/0012](decisions/0012-accept-prisma-free-limit-and-cut-operations.md)。`pg_dump` が何 operations と数えられるかは、実行の前後で `ops/prisma_usage_daily.py --watch` を流して測る）。**頻度を下げたぶん、最悪で直近 7 日の変更を失う**（Free には Prisma 側の自動バックアップが無い。Starter 以上は毎日・7 日保持）。
+本番の DB（AlloyDB Express）には自動バックアップが無い（Preview。[decisions/0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）。そのため、Cloud Run Job `docunavi-pg-backup` が週 1 回 `pg_dump` して R2 に置く。**最悪で直近 7 日の変更を失う。**
 
 | 項目 | 内容 |
 |---|---|
@@ -8,7 +8,7 @@ Prisma Postgres の Free プランには、ドキュメント化されたバッ�
 | 形式 | `pg_dump --format=custom --no-owner --no-privileges`。全表（`account` のトークンと `jwks` の秘密鍵を含む。バケットは非公開のまま） |
 | 保持 | 通常のダンプ（`pg/docunavi-*`）は **14 日**。バケットのライフサイクル規則 `delete-after-14d`（プレフィックス `pg/docunavi-`。削除は期限後おおむね 24 時間以内。週 1 回なので 2〜3 世代が残る）。**月次の長期保持**: その月の最初のバックアップを、Job が R2 の中で `pg/monthly/docunavi-YYYYMM.dump`（UTC の月）に写す（サーバー側のコピー。DB には触れない）。規則 `delete-monthly-after-400d`（プレフィックス `pg/monthly/`）が **400 日**で消す。Job は消さない |
 | 実行 | Cloud Scheduler `docunavi-pg-backup-daily`（名前は毎日だった頃のまま。IAM を作り直さないため残す）、毎週日曜 00:00 JST（＝土曜 15:00 UTC。cron `0 0 * * 0`、タイムゾーン `Asia/Tokyo`。2026-11-10 に毎日 18:30 UTC〔03:30 JST〕から変更） |
-| 接続 | Secret Manager `database-url`（版 **1** に固定）。プール経由のホストだが、`pg_dump` は通っている（2026-11-15 の定期実行が成功。下の「実績」）ので、直接ホスト用の Secret は足していない |
+| 接続 | Secret Manager `alloydb-database-url`（版 **1** に固定）。Job の中の AlloyDB Auth Proxy（`127.0.0.1:5432`）を通す。**未確認:** 新しい DB での定期実行（最初は 2027-01-03） |
 | R2 のキー | Secret Manager `r2-backup-rw`（`ops/r2_key_issuer` の `issue-backup-rw` が発行。バケットは `docunavi-backups` だけ）。**ローテーション未実装**（取り消しは Cloudflare のダッシュボードで行う） |
 | 流れ | `pg_dump` → `pg_restore --list` で必要な表（`documents` `chunks` `user` `account`）が入っているか検査 → R2 に保存 → 保存したサイズを確認。どこかで失敗したら保存しない |
 | ログ | バイト数・表の数・キーだけ。接続文字列・パスワード・R2 のキーは出さない（失敗時の `pg_dump` の出力は先頭 5 行、パスワードとユーザー名を伏せて出す） |

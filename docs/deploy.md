@@ -2,23 +2,24 @@
 
 **本番環境で実行済みです（2026-10-20 に初回公開）。** Cloud Run のサービス配備・公開、Cloud Build でのビルド、Secret Manager とサービスアカウントの連携、バッチ Job と予算ガードが本番で稼働しています。
 日々の配備は、タグ push（「タグ push で 0% 配備する」）と `scripts/preview.sh`（「タグ付きプレビュー」）で行います。最初の構築の手順（「方針」から「確かめる」まで）は、新しい環境を作るときの参照です。
-この文書の対象は Cloud Run（API・Job）です。画面（Worker `docunavi`）と認証の Worker `docunavi-api` は、手動の `.github/workflows/deploy.yml` で出します（「GitHub Actions のデプロイ用の秘密」、[architecture.md](architecture.md)）。
+画面（`docunavi-web`）と認証（`docunavi-auth`）も Cloud Run です（「画面を配備する」、[ADR 0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）。
 GCP の操作は原則 gcloud CLI で行います（Cloud Code など GCP 用の VS Code 拡張は入れない）。画像生成の Cloud Run Job はJobNavi（旧称: 星庭ジョブ）のリポジトリで管理し、このリポジトリには置きません。
 
 ## 本番のいま
 
-2026-12-26 に、gcloud・gh・curl の読み取りで確認しました（証拠等級 A）。別の日・別の方法で確かめたものは、その行に書きます。ほかの節と文書は、ここを指します。
+2026-12-26 に、gcloud・gh・curl の読み取りで確認しました（証拠等級 A）。API・中継・画面・認証・DB の行は、2026-12-31 の移行のあとに確かめました（[ADR 0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）。別の日・別の方法で確かめたものは、その行に書きます。ほかの節と文書は、ここを指します。
 
 | 対象 | 状態 |
 |---|---|
-| API（Cloud Run `docunavi`） | `docunavi-00100-viv`（イメージ `docunavi:6184c12`、タグ `v20261225-3`）が 100%。1 つ前は `docunavi-00098-fiz`（タグ `v20261225-2`）。`docunavi-00091-juj` は古い接続先を向いているので、戻しても起動しない（2026-12-25 の作業の記録） |
-| API の設定 | `AUTH_MODE=required`・`ACCESS_MODE=enforce`・`MEMBERSHIP_MODE=enforce`・`PDF_STORE=r2`・`DB_BACKEND=pg`・`EMBEDDING_USE_VERTEXAI=true`・`SEARCH_CORPUS_TTL_SECONDS=600`・`GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`。`CHAT_RETRIEVAL_MODE`・ほかの `SEARCH_*`・`LLM_*` は設定が無い |
+| API（Cloud Run `docunavi`） | `docunavi-00105-vim`（イメージ `docunavi:6184c12`、タグ `web`）が 100%。1 つ前は `docunavi-00103-kol`（タグ `alloydb`。古い画面の URL 向けの設定なので、戻すときは認証と中継の設定も一緒に戻す） |
+| API の設定 | `AUTH_MODE=required`・`ACCESS_MODE=enforce`・`MEMBERSHIP_MODE=enforce`・`PDF_STORE=r2`・`DB_BACKEND=pg`・`EMBEDDING_USE_VERTEXAI=true`・`SEARCH_CORPUS_TTL_SECONDS=600`・`GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`。`AUTH_BASE_URL` と `CORS_ORIGINS` は画面の URL、`AUTH_JWKS_URL` は認証サービス。`CHAT_RETRIEVAL_MODE`・ほかの `SEARCH_*`・`LLM_*` は設定が無い |
 | LLM | キー（「デプロイ」の B）で呼ぶ。`GOOGLE_GENAI_USE_VERTEXAI` の設定が無い（2026-10-31 と 2026-11-20 の確認でも同じ） |
 | 埋め込み | Vertex AI（ADC）で呼ぶ設定。サービスのほか、取り込み Job 2 本（`docunavi-ingest-sync` `docunavi-ingest-queue`）も `EMBEDDING_USE_VERTEXAI=true`。Job は、ほかに `SUGGEST_ENABLED=true`・`DB_BACKEND=pg`。**未確認:** 切り替えた日付と、実際の呼び出しが Vertex AI で通っているか |
-| 中継（Cloud Run `docunavi-sse-relay`） | `docunavi-sse-relay-00006-66b`（イメージ `docunavi-sse-relay:6184c12`）が 100% |
-| 画面と認証の Worker | `deploy.yml` の実行 `51761750485`（`6184c12`、2026-12-25 18:18 JST）が成功。画面の URL は 200 |
-| DB（Prisma Postgres） | マイグレーションは `0008` まで適用済み。Prisma の上限による停止は解けていた（どちらも 2026-12-25 の作業の記録） |
-| 画面での動作 | ログイン・資料の一覧・PDF・中継を通したチャットが動いた（2026-12-25 の作業の記録。`6184c12` の前の版）。`6184c12` のログイン後の画面は未確認 |
+| 中継（Cloud Run `docunavi-sse-relay`） | `docunavi-sse-relay-00007-7j6`（イメージ `docunavi-sse-relay:6184c12`、`CORS_ORIGINS` は画面の URL）が 100% |
+| 画面（Cloud Run `docunavi-web`） | `docunavi-web-00001-9cg`（イメージ `docunavi-web:415eaae`）。URL は `https://docunavi-web-xe42miq4da-an.a.run.app` |
+| 認証（Cloud Run `docunavi-auth`） | `docunavi-auth-00002-zd7`（イメージ `docunavi-auth:de59543`）。設定は `ops/alloydb/auth-service.yaml` |
+| DB（AlloyDB Express `docunavi-express`） | 2026-12-31 に Prisma Postgres からデータを写して切り替えた。マイグレーションは `0008` まで |
+| 画面での動作 | 2026-12-31 に、今の URL と DB で、Google ログイン・会話の履歴・資料の一覧（80 件）・PDF の表示・チャット 1 問（出典 2 件・履歴に保存）が動いた |
 | Job `docunavi-history-cleanup`（履歴の削除） | 毎週日曜 03:00 JST。最後の定期実行は 2026-12-20（成功）。定義と削除の実績は「D. 会話履歴の削除」 |
 | Job `docunavi-ingest-sync`（取り込みの突き合わせ） | 引数 `--apply --max-chunks 640 --max-calls 20`、SA `docunavi-run`、毎週日曜 00:00 JST。2026-12-06・12-13・12-20 に成功。イメージは `docunavi@sha256:ac66b077…` |
 | Job `docunavi-ingest-queue`（取り込みの Queue） | SA `docunavi-ingester`。Scheduler は一時停止。最後の実行は 2026-11-16 00:27 JST（成功）。イメージは `docunavi-ingest-sync` と同じ |
@@ -41,7 +42,7 @@ GCP の操作は原則 gcloud CLI で行います（Cloud Code など GCP 用の
 
 ## タグ push で 0% 配備する（Cloud Build トリガー）
 
-`deploy/*` のタグを push したときだけ、Cloud Build がビルドして `--no-traffic --tag` で配備します（`cloudbuild-deploy.yaml`）。役割の分け方は、`main` への push はテストだけ（画面は手動の `deploy.yml`）、Cloud Run はタグ push だけです。**本番のトラフィックは自動では変えません**（100% への切り替えは `./scripts/preview.sh promote`、戻すのは `rollback`。あなたが実行）。
+`deploy/*` のタグを push したときだけ、Cloud Build がビルドして `--no-traffic --tag` で配備します（`cloudbuild-deploy.yaml`）。`main` への push はテストだけで、タグの push で配備されるのは API だけです。**本番のトラフィックは自動では変えません**（100% への切り替えは `./scripts/preview.sh promote`、戻すのは `rollback`。あなたが実行）。
 
 - 配備は `--set-env-vars` `--set-secrets` `--use-http2` を付けません。環境変数・Secret・ポート名（`http1` か `h2c`）は、サービスの最新の設定を引き継ぎます。
 - タグを切ったコミットがそのまま配備されます（`main` にある・CI が通っていることは、トリガーは確かめない。0% なので本番には出ない）。料金は、タグを push した回数分の Cloud Build だけです。
@@ -155,6 +156,19 @@ IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}
 - 未確認: `agent-deployer` での `--image` のデプロイ（この手順は `as_me` 前提）、タグの名前の長さの上限。
 - **Gemini の 503（`This model is currently experiencing high demand`）で質問が 502 になることがあります。** 新しいリビジョンの不具合ではありません（2026-10-21 に昇格の直後に 1 回。数分あけて再送したら 200）。429 ではないので有料キーへの切り替えは働きません。確認で 502 が出たら、まずコンテナログの例外（`503 UNAVAILABLE` か）を見て、アプリの問題と切り分けます（フォールバックは [configuration.md](configuration.md) の「主モデルが落ちたとき」）。
 
+## 画面を配備する
+
+画面（`docunavi-web`）は、環境変数も Secret も持ちません。接続先は、ビルドのときに `frontend/cloudbuild.yaml` の値が埋め込まれます。ホストで、承認を得てから流します。
+
+```bash
+IMAGE="asia-northeast1-docker.pkg.dev/docunavi-app/cloud-run-source-deploy/docunavi-web:$(git rev-parse --short HEAD)"   # frontend/ をコミットしてから
+as_me gcloud builds submit frontend --config frontend/cloudbuild.yaml --project docunavi-app --substitutions=_IMAGE="$IMAGE"
+as_me gcloud run deploy docunavi-web --project docunavi-app --region asia-northeast1 --image "$IMAGE"
+```
+
+- 前の版へ戻すときは、「公開する・戻す」の `update-traffic` を `docunavi-web` に対して流します。
+- **画面の URL を変えるときは、4 か所をそろえます:** 認証の `BETTER_AUTH_URL`、API の `AUTH_BASE_URL` と `CORS_ORIGINS`、中継の `CORS_ORIGINS`、Google の OAuth クライアントの承認済みリダイレクト URI（`<画面の URL>/api/auth/callback/google`。Console でしか変えられない）。
+
 ## 公開する・戻す
 
 - **公開する**（予算アラートと `--max-instances` を決めてから。`agent-deployer` には公開の権限が無いので、あなた自身の権限で。組織のポリシーで `allUsers` が禁止されていることがある）:
@@ -209,7 +223,7 @@ IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}
 
 **戻す条件（利用者の決定）:**
 1. いまの予算額が ¥3,000 であること（途中で 1000 から 3000 に変更した。ログの 1000.0 は変更前）と、通貨・対象の範囲を、Console で確かめる。
-2. 止まる影響を受け入れる。課金が外れると、Cloud Run の API・MCP と埋め込み（Vertex）が止まる（画面と認証の Worker、Prisma Postgres は GCP の外）。復旧は手動で、リソースが消えることがある（公式の警告）。
+2. 止まる影響を受け入れる。課金が外れると、Cloud Run の API・MCP と埋め込み（Vertex）が止まる（画面・認証・DB も同じプロジェクトなので、一緒に止まる）。復旧は手動で、リソースが消えることがある（公式の警告）。
 3. 課金を外す権限が、本番のプロジェクトで通ること（`docunavi-app` でも 2026-11-01 00:31 に一度は外れた）。
 4. 止まったあとの戻し方（課金の再紐づけ）が実際に通ること。`budget-guard-disarm` は、2026-12-19 に `imagen-app-2026` と一緒に削除したので使えない（[access-separation.md](access-separation.md)）。
 5. 月の費用が予算に十分届かない状態で切り替える（届いた状態で切り替えると、すぐ止まる）。
@@ -373,7 +387,7 @@ as_me gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$R
 
 ### C. データベースの接続（本物の LLM では必須）
 
-本番は Prisma Postgres で、`DB_BACKEND=pg` と `DATABASE_URL`（Secret `database-url`。**プール側の接続文字列**）を渡します（[configuration.md](configuration.md) の「資料の検索」「会話履歴の保存先」）。Secret の値は、キーと同じく Secret Manager から渡します。無いと、本物の LLM では起動に失敗します（メモリへは切り替わりません）。
+本番は AlloyDB Express で、`DB_BACKEND=pg` と `DATABASE_URL`（Secret `alloydb-database-url`。同じインスタンスの中の Auth Proxy を指す）を渡します（[configuration.md](configuration.md) の「資料の検索」「会話履歴の保存先」）。Secret の値は、キーと同じく Secret Manager から渡します。無いと、本物の LLM では起動に失敗します（メモリへは切り替わりません）。
 新しい実行用サービスアカウントで使うときは、読み取りを許します。
 
 ```bash
@@ -455,7 +469,7 @@ as_me gcloud scheduler jobs create http "${JOB}-weekly" \
 | 費用の上限 | `--max-instances 2`（A に入っている） | |
 | 予算アラート | 下の `budgets create` | 通知だけで、使用は止まらない。止めるのは G |
 | ログイン | `AUTH_MODE=required` と `AUTH_BASE_URL`・`AUTH_AUDIENCE`（[configuration.md](configuration.md) の「ログイン（認証）」） | 起動時に JWKS を取得する。取れなければリビジョンが Ready にならない |
-| CORS | `CORS_ORIGINS` | 画面（Worker `docunavi`）のオリジンだけにする。`*` のままにしない（画面と API は別オリジン） |
+| CORS | `CORS_ORIGINS` | 画面（`docunavi-web`）のオリジンだけにする。`*` のままにしない（画面と API は別オリジン） |
 
 ```bash
 # 予算アラート（請求先アカウントの管理者の権限。as_me で実行）。金額としきい値は例
@@ -465,12 +479,12 @@ as_me gcloud billing budgets create --billing-account=<請求先アカウント 
   --threshold-rule=percent=0.5 --threshold-rule=percent=0.9 --threshold-rule=percent=1.0
 ```
 
-デプロイのコマンドの `--set-env-vars` に足す: `AUTH_MODE=required,AUTH_BASE_URL=<画面（Worker `docunavi`）のオリジン>,AUTH_AUDIENCE=docunavi,CORS_ORIGINS=<同じオリジン>`（どちらも公開してよい値）。
+デプロイのコマンドの `--set-env-vars` に足す: `AUTH_MODE=required,AUTH_BASE_URL=<画面（`docunavi-web`）のオリジン>,AUTH_AUDIENCE=docunavi,CORS_ORIGINS=<同じオリジン>`（どちらも公開してよい値）。
 画面のログインは、画面側（Worker のビルドで `NEXT_PUBLIC_AUTH_ENABLED=1`）で有効にします。Cloud Run のイメージに画面の設定は入りません。画面にログイン設定が無いと、`AUTH_MODE=required` では質問できません（`/chat/stream` が 401）。トークンの期限切れ後の更新は未確認です。
 
 ### F. イメージのビルド（`cloudbuild.yaml`）
 
-イメージは API だけです（画面は Worker `docunavi` が配信するので、ビルド引数も画面の設定もありません）。`--source .` でも同じイメージができますが、Artifact Registry に置くイメージの名前（コミットの短縮 SHA）を決めるために、`cloudbuild.yaml` を使います（`scripts/preview.sh build` も同じ）。
+イメージは API だけです（画面は別のイメージ。「画面を配備する」）。`--source .` でも同じイメージができますが、Artifact Registry に置くイメージの名前（コミットの短縮 SHA）を決めるために、`cloudbuild.yaml` を使います（`scripts/preview.sh build` も同じ）。
 開発コンテナには Docker が無く、`docker build` はローカルでは実行していません。`cloudbuild.yaml` の内容は `tests/test_cloudbuild.py` が確かめます。
 
 ```bash

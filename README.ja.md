@@ -59,17 +59,17 @@ flowchart LR
 
 ## アーキテクチャ
 
-### 本番（Prisma Postgres）
+### 本番
 
 ```mermaid
 flowchart LR
-    B[ブラウザー] --> W["Cloudflare Worker<br/>docunavi (Next.js)"]
+    B[ブラウザー] --> W["Next.js<br/>Cloud Run"]
     B -->|"/chat/stream (SSE)"| R["Go の SSE 中継<br/>Cloud Run"]
     B -->|"/chat ほか"| A
     R --> A["FastAPI + LangGraph<br/>Cloud Run"]
-    B -->|ログイン| AU["Cloudflare Worker<br/>docunavi-api (Better Auth)"]
+    W -->|ログイン| AU["Better Auth<br/>Cloud Run"]
     A --> G[Gemini]
-    A --> DB[("Postgres + pgvector<br/>Prisma Postgres")]
+    A --> DB[("Postgres + pgvector<br/>AlloyDB Express")]
     AU --> DB
     R2[("Cloudflare R2<br/>PDF・<br/>バックアップ")] -.取り込み.-> DB
 ```

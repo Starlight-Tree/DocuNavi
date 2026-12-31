@@ -50,8 +50,8 @@ flowchart LR
 | `app/search/` | 資料の検索。`pipeline.py`（入口。フラグでハイブリッド・リランカー・GraphRAG を重ねる）、`vector.py`（質問の埋め込みと pgvector のコサイン類似度検索、起動時の DB の検査。設計: [search-design.md](search-design.md)）、`keyword.py`（BM25）、`rerank.py`、`graph.py`、`types.py`（`Hit` と `VectorSearchError`） |
 | `app/ingestion/` | PDF の取り込み（`python -m app.ingestion`）、埋め込み（`python -m app.ingestion.embed`）、続けて聞く質問の生成（`python -m app.ingestion.suggest`。下の「続けて聞く質問の生成」）、資料の版の読み取り（`revisions.py`。下の「資料の版」）。`corpus.py` は評価の BM25 基準線用。ページは通し番号（`page`）と PDF のページラベル（`page_label`）を分けて持つ（下の「ページの番号とラベル」） |
 | `db/` | `migrations/`（SQL を番号順に。`migrate.py` が適用する。`0002` は `chunks.page_label` `page_end_label`）、`seeds/` |
-| `frontend/` | チャット画面（Next.js + React + TypeScript）。Cloudflare の Worker `docunavi`（OpenNext）が配信する（FastAPI は配信しない）。E2E もここ |
-| `workers/api/` | 認証用の Worker `docunavi-api`（Better Auth。`/api/auth/*`）。同じコードを Cloud Run（Node）でも動かせる（`src/node.ts`・`Dockerfile.node`。2026-12-31 に削除した検証環境で使った） |
+| `frontend/` | チャット画面（Next.js + React + TypeScript）。Cloud Run の `docunavi-web`（`Dockerfile`）が配信する（FastAPI は配信しない）。E2E もここ |
+| `workers/api/` | 認証（Better Auth。`/api/auth/*`）。本番は Cloud Run の `docunavi-auth`（`src/node.ts`・`Dockerfile.node`）、ローカルは `wrangler dev`（`src/index.ts`）で、設定（`src/auth.ts`）は同じ |
 | `storage/pdf/<名前>/` | PDF の資料（取り込みの元。検索は Postgres を読む。ディレクトリ名は整理用。Git に入れているのは zahard・cafe・guides。`synthetic-test/` は Git 管理外〔`.gitignore`〕のローカル用の合成資料） |
 | `scripts/` | 開発と検査（`dev.sh`・`verify.sh`・`check_docs.py` など）、配備と本番の確認（`preview.sh`・`release.sh`・`prod_*.sh` など）、権限と Job の準備（`setup-*.sh`）、評価の道具（`eval_*.py` など）。`bm25_baseline.py` は、以前アプリが使った BM25（評価の基準線。アプリは使わない） |
 | `tests/` | pytest（モックモード固定） |
@@ -93,8 +93,8 @@ flowchart LR
 
 ## どこで動くか
 
-本番環境（Cloud Run + Cloudflare Workers〔画面・認証〕+ Cloudflare R2 + Prisma Postgres + Gemini）およびローカル開発環境の構成と通信経路です。いま本番で動いている版は、[deploy.md](deploy.md) の「本番のいま」にあります。
-**2026-11-08 から、本番のデータ（資料・チャンク・埋め込み・会話履歴・認証）は、Prisma Postgres（Free・東京。pgvector で検索）に置く。** FastAPI・MCP・取り込み／履歴削除の Job は `DATABASE_URL` で直接つなぐ。認証は、Worker `docunavi-api`（Better Auth）が Hyperdrive 経由で同じ Postgres を使う。
+本番環境（Cloud Run + AlloyDB Express + Cloudflare R2 + Gemini）およびローカル開発環境の構成と通信経路です。いま本番で動いている版は、[deploy.md](deploy.md) の「本番のいま」にあります。
+**2026-12-31 から、本番のデータ（資料・チャンク・埋め込み・会話履歴・認証）は、AlloyDB Express（`docunavi-express`・東京・PostgreSQL 18。pgvector で検索）に置く**（[ADR 0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）。FastAPI・MCP・認証・Job は、同じインスタンスの中の AlloyDB Auth Proxy（`127.0.0.1:5432`）を通してつなぐ。
 バックアップは、R2 への週 1 回の `pg_dump` です（[pg-backup.md](pg-backup.md)）。
 本番の Cloud Run には `GOOGLE_GENAI_USE_VERTEXAI` の設定が無く（2026-12-26、gcloud の読み取り、A。2026-10-31 と 2026-11-20 の確認でも同じ）、回答を作る LLM は API キーの経路です。
 一方、埋め込みは、API と取り込み Job 2 本の環境変数に `EMBEDDING_USE_VERTEXAI=true` があり（2026-12-26、gcloud の読み取り、A）、Vertex AI（ADC）を呼ぶ設定です。実際に Vertex AI で動いているか（Cloud Run のサービスアカウントの権限）は未確認です（[configuration.md](configuration.md) の「埋め込みを Vertex AI で呼ぶ」）。
@@ -105,8 +105,8 @@ flowchart LR
 flowchart TB
     browser["ブラウザー"]
 
-    subgraph cfweb["Cloudflare Workers（本番フロントエンド）"]
-        frontend["Next.js（frontend/）<br/>https://docunavi.starlight-tree.workers.dev"]
+    subgraph gcpweb["GCP Cloud Run（本番フロントエンド）"]
+        frontend["docunavi-web<br/>Next.js（frontend/）<br/>https://docunavi-web-xe42miq4da-an.a.run.app"]
     end
 
     subgraph gcp["GCP Cloud Run（本番バックエンド）"]
@@ -129,11 +129,11 @@ flowchart TB
         c_db["docunavi-db<br/>（開発用の Postgres + pgvector。開発コンテナと一緒に起動）"]
     end
 
-    subgraph cfauth["Cloudflare（認証用 Worker）"]
-        authworker["Worker docunavi-api<br/>Better Auth（/api/auth/*）<br/>Hyperdrive 経由で Postgres へ"]
+    subgraph gcpauth["GCP Cloud Run（認証）"]
+        auth["docunavi-auth<br/>Better Auth（/api/auth/*）"]
     end
 
-    subgraph data["データ（Prisma Postgres）"]
+    subgraph data["データ（AlloyDB Express）"]
         pg["Postgres + pgvector<br/>documents / chunks / 履歴 / 認証"]
     end
 
@@ -151,15 +151,15 @@ flowchart TB
     browser -->|POST /chat/stream| sserelay
     sserelay -->|h2c 中継| api_prod
     browser -->|GET /documents, POST /chat 等| api_prod
-    browser -.->|Google ログイン<br/>（画面の Worker が /api/auth/* を中継）| authworker
+    browser -.->|Google ログイン<br/>（画面が /api/auth/* を中継）| auth
 
     api_prod -->|DATABASE_URL| pg
-    api_prod -->|JWKS 取得| authworker
+    api_prod -->|JWKS 取得| auth
     api_prod -->|原本取得| r2
     api_prod -->|推論| gemini
     api_prod -->|質問の埋め込み| vertex
 
-    authworker --> pg
+    auth --> pg
     mcp -->|検索クエリ| pg
     mcp -->|質問の埋め込み| gemini
     jobs -->|定期バッチ| pg
@@ -173,7 +173,7 @@ flowchart TB
     devc -.-> gemini
 ```
 
-- 本番環境では、Cloud Run 上で複数のサービス（FastAPI 本体、Go SSE 中継、MCP 検索、各種バッチ Job）と Cloudflare の Worker `docunavi` 上の Next.js 画面が稼働し、Cloudflare の認証用 Worker（Better Auth）、Prisma Postgres（資料・チャンク・履歴・認証）、Cloudflare R2（PDF 原本・バックアップ）、Gemini API（回答の生成。キーの経路。主: gemini-3.1-flash-lite〔コード既定〕、副: gemini-3.5-flash-lite）、Vertex AI（docunavi の質問の埋め込み: gemini-embedding-2。`EMBEDDING_USE_VERTEXAI=true`、ADC。上の説明のとおり実動作は未確認）と連携しています（デプロイ実績と運用手順は [deploy.md](deploy.md)）。
+- 本番環境では、Cloud Run 上で複数のサービス（Next.js の画面、認証〔Better Auth〕、FastAPI 本体、Go SSE 中継、MCP 検索、各種バッチ Job）が稼働し、AlloyDB Express（資料・チャンク・履歴・認証）、Cloudflare R2（PDF 原本・バックアップ）、Gemini API（回答の生成。キーの経路。主: gemini-3.1-flash-lite〔コード既定〕、副: gemini-3.5-flash-lite）、Vertex AI（docunavi の質問の埋め込み: gemini-embedding-2。`EMBEDDING_USE_VERTEXAI=true`、ADC。上の説明のとおり実動作は未確認）と連携しています（デプロイ実績と運用手順は [deploy.md](deploy.md)）。
 - ローカル開発でのアプリ実行は 3 通りです。ふだん使うのは、ローカルの Postgres と認証までそろえる標準構成（`scripts/dev.sh`。Worker・API・画面を、開発コンテナの中のプロセスとして起動する。画面は 3000 番。本番の DB には接続しない。
   [development.md](development.md) の「ローカルの標準構成」）です。ほかに、開発コンテナの `.venv` での `uvicorn`（8000 番）と、ホストでの `docker compose up`（`docunavi-api`。DB につながず、モックモードで動く。ポートは公開せず、`docunavi-frontend`（next dev）のホストの 3010 番経由で使う。
   API を直接見るのは `docker-compose.api-port.yml` を重ねたときだけで、ホストの 8010 番）があります。開発コンテナには Docker が無いので、compose はホスト側で実行します。
@@ -183,25 +183,25 @@ flowchart TB
   無いとモックモード（キー未設定）か、起動の失敗になります（[search-design.md](search-design.md)）。
 - 秘密情報の置き場所は、実行時の環境変数だけです。値は文書にも画像にも書きません。
   - `GEMINI_API_KEY`、`DATABASE_URL`: ホストのリポジトリ直下の `.env`（Git 管理外。雛形は `.env.example`）。compose が `env_file` で渡します。本番では Secret Manager を利用します。
-  - `NEXT_PUBLIC_AUTH_ENABLED`、`NEXT_PUBLIC_AUTH_BASE_URL`: 画面（Worker `docunavi`）のビルド時に渡す公開用の値で、秘密ではありません。Cloud Run のイメージには入りません。
+  - `NEXT_PUBLIC_AUTH_ENABLED`、`NEXT_PUBLIC_AUTH_BASE_URL`: 画面（`docunavi-web`）のビルド時に渡す公開用の値で、秘密ではありません。API のイメージには入りません。
   - gh の読み取り専用トークン: 開発コンテナの名前付きボリューム（`~/.gh-config`）。gcloud のログイン情報も、2026-10-21 から名前付きボリュームに残り、再ビルドでは消えません（[.devcontainer/README.md](../.devcontainer/README.md)）。
 
 ## ログインの流れ
 
-2026-11-08 から、認証は Better Auth（認証用 Worker `docunavi-api` の `/api/auth/*`。Google ログイン、15 分の JWT、JWKS）です。それ以前の認証の流れは Git の履歴にあります。
+2026-11-08 から、認証は Better Auth（2026-12-31 から Cloud Run の `docunavi-auth`。`/api/auth/*`、Google ログイン、15 分の JWT、JWKS）です。それ以前の認証の流れは Git の履歴にあります。
 
 `AUTH_MODE=required` のときの流れです（仕様は [configuration.md](configuration.md) の「ログイン（認証）」）。ブラウザーが Better Auth でログインして
 アクセストークン（JWT）を受け取り、API にはそのトークンだけを送ります。バックエンドは、Better Auth が公開する鍵（`{AUTH_BASE_URL}/api/auth/jwks`）で署名を検証します。
-`/api/auth/*` は、画面の Worker `docunavi` が認証用 Worker へ中継するので、Cookie は画面と同じオリジンに置かれます。PDF も、画面の Worker の `/api/documents/{id}/file` が、その Cookie から取った JWT で Cloud Run の API を呼んで中継します（PDF を取る側（以前は iframe、2026-11-19 から PDF.js）は Authorization を送れないため。保存名を資料名にできる。[ADR 0013](decisions/0013-pdf-via-same-origin-relay.md)）。画面は PDF を PDF.js（`pdfjs-dist`）で描き、日本語の CMap などは同じオリジンの `/pdfjs/` から読みます（[ADR 0014](decisions/0014-pdfjs-viewer.md)）。どちらも本番に配備済みです（画面の Worker の `deploy.yml` の実行が成功。2026-12-26 に読み取りで確認、A。版は [deploy.md](deploy.md) の「本番のいま」）。本番の画面で PDF が動くことは、`6184c12` の前の版で確かめました（2026-12-25 の作業の記録）。**未確認:** 本番での Cookie・保存名・`#page=N` の動作。
+`/api/auth/*` は、画面（`docunavi-web`）が認証サービスへ中継するので、Cookie は画面と同じオリジンに置かれます。PDF も、画面の `/api/documents/{id}/file` が、その Cookie から取った JWT で Cloud Run の API を呼んで中継します（PDF を取る側（以前は iframe、2026-11-19 から PDF.js）は Authorization を送れないため。保存名を資料名にできる。[ADR 0013](decisions/0013-pdf-via-same-origin-relay.md)）。画面は PDF を PDF.js（`pdfjs-dist`）で描き、日本語の CMap などは同じオリジンの `/pdfjs/` から読みます（[ADR 0014](decisions/0014-pdfjs-viewer.md)）。どちらも本番に配備済みです（画面の Worker の `deploy.yml` の実行が成功。2026-12-26 に読み取りで確認、A。版は [deploy.md](deploy.md) の「本番のいま」）。本番の画面で PDF が動くことは、`6184c12` の前の版で確かめました（2026-12-25 の作業の記録）。**未確認:** 本番での Cookie・保存名・`#page=N` の動作。
 
 ```mermaid
 sequenceDiagram
     participant B as ブラウザー（frontend）
-    participant W as 認証用 Worker（Better Auth）
+    participant W as 認証サービス（Better Auth）
     participant G as Google
     participant A as バックエンド（FastAPI）
 
-    B->>W: Google でログイン（画面の Worker が中継）
+    B->>W: Google でログイン（画面が中継）
     W->>G: 認証
     G-->>W: 本人確認の結果
     W-->>B: セッション → アクセストークン（JWT）
@@ -218,11 +218,10 @@ sequenceDiagram
 
 ## 画面はどう配信されるか
 
-画面（`frontend/`、Next.js）は Cloudflare の Worker `docunavi`（OpenNext）が配信します。FastAPI は画面を配信せず、API だけを持ちます（2026-10-24 に、Vite の画面の配信を外した）。
-ブラウザーは、Worker の画面から API を呼ぶ別オリジンの構成なので、API は `CORS_ORIGINS` に画面のオリジンを持ちます。
+画面（`frontend/`、Next.js の standalone）は Cloud Run の `docunavi-web` が配信します（2026-12-31 に Cloudflare の Worker から移した。[ADR 0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）。FastAPI は画面を配信せず、API だけを持ちます（2026-10-24 に、Vite の画面の配信を外した）。
+画面と API は別オリジンなので、API は `CORS_ORIGINS` に画面のオリジンを持ちます。
 Cloud Run の `/` は 404 です。ローカルの開発では、Next.js の開発サーバーが `next.config.ts` の rewrites で API を同じオリジンに見せます。構成の決定は [target-architecture.md](target-architecture.md) です。
-本番への画面（と、認証用の Worker `docunavi-api`）のデプロイは、`main` へのプッシュでは行われません。ユーザーが GitHub の Actions で手動の `.github/workflows/deploy.yml`（`workflow_dispatch` だけ）を実行して出ます。
-Environment「production」の必須レビュアーは 2026-11-15 に外してあり（`cb0480b`。許可するブランチは `main` だけ。`deploy.yml` 冒頭のコメントで確認、2026-11-20）、**GitHub 側に技術的な承認の関門は無い**ので、起動の前に、対象のコミットと `frontend/` `workers/` の変更の有無を示して、利用者の明示の承認を得る運用です（[deploy.md](deploy.md)、ルートの CLAUDE.md の「Git」の「CI」）。
+本番の画面と認証は、`main` へのプッシュでは変わりません。イメージを作って配備する手順は [deploy.md](deploy.md) の「画面を配備する」で、配備のたびに利用者の承認を得ます。
 
 ## ガードレールはどう働くか
 

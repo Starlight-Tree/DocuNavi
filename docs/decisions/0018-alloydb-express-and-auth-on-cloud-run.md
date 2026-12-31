@@ -1,8 +1,8 @@
 # 0018 本番の DB を AlloyDB Express に、画面と認証を Cloud Run に移す（環境は本番とローカルだけ）
 
-- 状態: 決定（DB にユーザーと表 `0001`〜`0008` を作った。データは空。接続のコードは `main` にある。本番はまだ Prisma Postgres と Cloudflare Worker で動いている）
+- 状態: 配備済み（2026-12-31 に、DB・認証・画面とも切り替えた。使わなくなった Cloudflare の Worker 2 つ・Hyperdrive・Prisma Postgres は、まだ消していない）
 - 日付と決めた人: 2026-12-31（利用者）
-- 関係: [0011](0011-db-connection-pool-limits.md)（接続プール）、[0012](0012-accept-prisma-free-limit-and-cut-operations.md)（Prisma の操作数の上限）、[0016](0016-auth-bff-in-web-worker.md)（認証の BFF。提案のまま）。切り替えが済んだら、0012 は置き換え済みにし、0011 の接続数は数え直す
+- 関係: [0011](0011-db-connection-pool-limits.md)（接続プール）、[0012](0012-accept-prisma-free-limit-and-cut-operations.md)（Prisma の操作数の上限）、[0016](0016-auth-bff-in-web-worker.md)（認証の BFF。提案のまま）。0012 は、この決定で置き換え済み。0011 の接続数は、新しい DB では数え直していない
 
 ## 背景
 - 環境が 3 つ（本番・検証・ローカル）あり、紛らわしかった。検証環境 `docunavi-gcp-*` は、直近 31 日で API の要求が 1 件しか無かった（2026-12-31、Cloud Monitoring、証拠等級 A）。
@@ -31,7 +31,8 @@
 - しばらく使わないと DB は眠る。検証環境では、20 分あけたあとの最初の応答は 0.3 秒ほどだった（2026-11-17）。
 - Cloud Run の Job に Auth Proxy を付けて、新しい DB を読めた（2026-12-31、API のイメージ `6184c12`、証拠等級 A）。本体が終わると、Auth Proxy が動いたままでも Job は終わる（成功したときは約 11 秒、失敗したときもすぐ終わった。各 1 回）。公式の文書には書かれていない動き。
 - 権限（`roles/alloydb.client`）は、付けた直後には効かない。約 1 分後は 403 で、約 1 分半後に通った（1 回）。
-- **未確認:** サービス（API・MCP・認証）での接続、検索の速さ、切り替えにかかる停止の時間。
+- 切り替え（2026-12-31、A）: API・MCP・認証は、Auth Proxy を通して新しい DB につながった。画面の URL の切り替えは、認証・API・中継の 3 つで 26 秒だった。
+- **未確認:** 新しい DB での検索の速さ、週 1 回の Job（最初は 2027-01-03）。
 
 ## 出典
 [alloydb-test-env.md](../alloydb-test-env.md)、[ops/alloydb/](../../ops/alloydb/)（DB にユーザーと表を作る道具と、Cloud Run に Auth Proxy を足す道具）、Cloud Billing の単価の一覧

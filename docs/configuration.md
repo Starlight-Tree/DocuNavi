@@ -43,9 +43,9 @@
 | `SUGGEST_ENABLED` | （空 = 動かない） | `true` のときだけ、取り込みの後（`sync`・`queue_worker`）に `python -m app.ingestion.suggest --if-enabled` が、資料ごとの「続けて聞く」の質問を作る。**取り込み Job 2 本は `true`**（2026-12-26、gcloud の読み取り、A。Job 経由での生成の実行は未確認）。API のサービスには設定しない |
 | `SUGGEST_MODEL` | `gemini-3.1-flash-lite` | 質問の生成に使うモデル。経路は埋め込みと同じ（`EMBEDDING_USE_VERTEXAI=true` なら Vertex AI の ADC、そうでなければ `GEMINI_API_KEY`） |
 | `AUTH_MODE` | `off` | `required` で、`/health` 以外の全経路（`/chat`・`/chat/stream`・`/documents`・`/collections`・`/targets`・`/doc-types`・`/threads`）にログイン（Better Auth が発行した JWT）を要求する。`off` は匿名のまま動く（**自分だけが使うローカル開発用**）。**他の人が届く環境では `required` にする**。知らない値は起動を失敗させる。下の「ログイン（認証）」 |
-| `AUTH_BASE_URL` | （空） | `AUTH_MODE=required` のとき必須。Better Auth の公開オリジン（画面の Worker `docunavi` の URL。`https://<ホスト>` の形で、パスは付けない。`http` はローカルだけ）。JWT の公開鍵（`{AUTH_BASE_URL}/api/auth/jwks`）の取得先と、発行元（`iss`）の確認に使う |
+| `AUTH_BASE_URL` | （空） | `AUTH_MODE=required` のとき必須。Better Auth の公開オリジン（画面〔Cloud Run `docunavi-web`〕の URL。`https://<ホスト>` の形で、パスは付けない。`http` はローカルだけ）。JWT の公開鍵（`{AUTH_BASE_URL}/api/auth/jwks`）の取得先と、発行元（`iss`）の確認に使う |
 | `AUTH_AUDIENCE` | `docunavi` | JWT の対象（`aud`）として受け付ける値 |
-| `AUTH_JWKS_URL` | （空） | 公開鍵の取得先を上書きする（通常は使わない） |
+| `AUTH_JWKS_URL` | （空） | 公開鍵の取得先を上書きする。本番は、画面を経由しないよう、認証サービス `docunavi-auth` の `/api/auth/jwks` を直接指す |
 | `ACCESS_MODE` | `off` | 利用者のロールごとに、見える資料グループを制限するか（下の「資料グループのアクセス制御」）。`off` は制限なし（DB も読まない）、`shadow` は制限せずに絞り込まれる件数をログに出す、`enforce` は実際に制限する。知らない値は起動を失敗させる。`shadow` と `enforce` は `DATABASE_URL` と、マイグレーション `0001`（ロールの表を作る）の適用が要る |
 | `ACCESS_CACHE_TTL_SECONDS` | `60` | 利用者ごとの見えるグループと、利用資格の控えを持つ秒数（`0` で無効。負・数でない値は起動を失敗させる） |
 | `MEMBERSHIP_MODE` | `off` | ログインした利用者のうち、**アプリを使ってよい人**（`app_members` にいる人）だけに限るか（下の「利用資格（アプリを使ってよい人）」）。`off` は確認しない（ログインした全員が使える）、`shadow` は拒否せずログに出す、`enforce` は資格のない利用者を 403 にする。`ACCESS_MODE` とは独立。`shadow` と `enforce` は `AUTH_MODE=required`、`DATABASE_URL`、マイグレーション `0003` が要る。**本番では、未設定にせず値を明示する**（未設定で `AUTH_MODE=required` だと、起動時に警告が出る）。知らない値は起動を失敗させる |
@@ -96,7 +96,7 @@
 ## ログイン（認証）
 
 `AUTH_MODE=required` にすると、`/health` 以外の全経路が `Authorization: Bearer <アクセストークン>` を要求します（`/health` は認証なし）。
-トークンは Better Auth（Worker `docunavi-api` の `/api/auth/*`。Google ログイン）が発行する JWT で、バックエンド（`app/auth.py`）が検証します。`off`（既定）では何も確かめず匿名で動きます。**公開する前に `required` にしてください。**
+トークンは Better Auth（Cloud Run `docunavi-auth` の `/api/auth/*`。Google ログイン）が発行する JWT で、バックエンド（`app/auth.py`）が検証します。`off`（既定）では何も確かめず匿名で動きます。**公開する前に `required` にしてください。**
 
 - **検証すること:** 署名（`{AUTH_BASE_URL}/api/auth/jwks` の公開鍵。ES256 / RS256 だけ。`alg=none` と HS256 は受け付けない）、`exp` `iss`（`AUTH_BASE_URL`）`aud`（`AUTH_AUDIENCE`）`sub` が全部あること、`sub` が英数字・`_`・`-` の 8〜64 文字であること。
   失敗は、固定メッセージの 401（`WWW-Authenticate: Bearer`）。鍵を取得できないときは 503。
@@ -105,11 +105,11 @@
 - **会話と利用者の紐づけ:** 履歴のキーを `<利用者 ID>:<thread_id>` にします。利用者 ID は、検証に通ったトークンの `sub` だけから取ります。`thread_id` は `:` を含められないので、他人の接頭辞を作って会話に届くことはできません。
   クライアントに返す `thread_id` は接頭辞なしです。**`off` のときの履歴（接頭辞なしのキー）には、`required` から届きません。**
 - **会話の一覧と本人による削除**（`GET /threads`、`DELETE /threads/{thread_id}`。[api.md](api.md)）は、ログイン中のチャット画面の左サイドバーから使えます。運用者が `python -m app.history_admin --thread-id` で消すときは、保存されているキー（`<利用者 ID>:<thread_id>`）を渡します。
-- **セッションの確認は、5 分間 Cookie の写しで済ませる:** Worker の Better Auth は `session.cookieCache`（`maxAge` 5 分）を有効にして、`get-session` と `/token` のたびに DB を引かない（2026-11-11。DB 操作は 22 → 12）。
-  **サーバー側でセッションを失効させても、最大 5 分は有効に見える**（利用者自身のログアウトは Cookie も消すので、すぐ効く）。`refreshCache` は使わない。**配備は Worker のデプロイ（`deploy.yml`）が要る。** 2026-11-14 の実行（対象 `66e5ded`。この変更の `e74819f` を含む）で、認証用 Worker の配備のステップが成功している（`gh run view`、2026-11-20、A）ので、コードは配備済みとみられる。**未確認:** 5 分の写しが実際に効いていること（DB 操作の減り方）。
+- **セッションの確認は、5 分間 Cookie の写しで済ませる:** Better Auth は `session.cookieCache`（`maxAge` 5 分）を有効にして、`get-session` と `/token` のたびに DB を引かない（2026-11-11。DB 操作は 22 → 12）。
+  **サーバー側でセッションを失効させても、最大 5 分は有効に見える**（利用者自身のログアウトは Cookie も消すので、すぐ効く）。`refreshCache` は使わない。**未確認:** 5 分の写しが実際に効いていること（DB 操作の減り方）。
 - ログにトークンは出しません。出すのは失敗の種類（例外のクラス名）だけです。
 
-ブラウザー側は、`frontend` のビルド時に `NEXT_PUBLIC_AUTH_ENABLED` と `NEXT_PUBLIC_AUTH_BASE_URL` を渡すと有効になります（Worker `docunavi` のビルド時の環境変数。[frontend/README.md](../frontend/README.md)）。
+ブラウザー側は、`frontend` のビルド時に `NEXT_PUBLIC_AUTH_ENABLED` と `NEXT_PUBLIC_AUTH_BASE_URL` を渡すと有効になります（本番の値は `frontend/cloudbuild.yaml`。[frontend/README.md](../frontend/README.md)）。
 有効でなければログイン画面は出ず、認証なしで動きます（その状態でバックエンドが `required` だと、チャットは 401）。
 自動テスト（`tests/test_auth.py`、`frontend/src/auth/`）は、手元で作った鍵と偽の JWKS を使います。**未確認:** トークンの期限切れ後の更新（Better Auth のクライアントの実際の動作）の、記録に残る確認。
 

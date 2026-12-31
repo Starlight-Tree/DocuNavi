@@ -27,12 +27,12 @@ Go の SSE 中継、Django、gRPC、組織・権限・課金は、いまの製�
 ## 目標構成（2026-11-09 に改訂）
 
 ```
-ブラウザー → Cloudflare Worker `docunavi`（Next.js の画面）
-          → Cloud Run（FastAPI。`*.run.app`。`/chat/stream` は Go の中継 `docunavi-sse-relay` 経由）→ Prisma Postgres / R2
-          → Worker `docunavi-api`（認証。Better Auth）
+ブラウザー → Cloud Run `docunavi-web`（Next.js の画面）
+          → Cloud Run（FastAPI。`*.run.app`。`/chat/stream` は Go の中継 `docunavi-sse-relay` 経由）→ AlloyDB Express / R2
+          → Cloud Run `docunavi-auth`（認証。Better Auth。画面が中継する）
 ```
 
-2026-10 に決めた「独自ドメインの `api.` を Cloudflare のプロキシにし、Worker を前段に置く」形は、2026-11-09 に廃止した（[decisions/0009](decisions/0009-drop-custom-domain-and-worker-front.md)）。上の図は、廃止後の、いま動いている入口の形。
+2026-10 に決めた「独自ドメインの `api.` を Cloudflare のプロキシにし、Worker を前段に置く」形は、2026-11-09 に廃止した（[decisions/0009](decisions/0009-drop-custom-domain-and-worker-front.md)）。上の図は、2026-12-31 に画面・認証・DB を移したあとの、いま動いている形（[decisions/0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）。
 
 ## 要素ごとの状態
 
