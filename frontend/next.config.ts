@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   env: { AUTH_PROXY_TARGET: authProxyTarget ?? '', FILE_PROXY_TARGET: fileProxyTarget ?? '' },
   // E2E が、認証なし・認証ありの 2 つのビルドを別のフォルダーに作って同時に立てるための切り替え（既定は .next）
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // Cloud Run のイメージ（Dockerfile）だけ、動くのに要るファイルをまとめた形で出す。常に付けると `next start`（E2E）が警告を出す
+  output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   // 開発サーバーを 127.0.0.1 で開くと、既定ではブラウザーへの資産の配信が止まる（空白の画面になる）
   allowedDevOrigins: ['127.0.0.1'],
   // `next dev` が AGENTS.md を自動で作るのを止める

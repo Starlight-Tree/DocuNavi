@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-*
+.open-next
+.wrangler
+.vercel
+.playwright-mcp
+e2e
+test-results
+playwright-report
+playwright.config.ts
+*.tsbuildinfo
+.env
+.env.*

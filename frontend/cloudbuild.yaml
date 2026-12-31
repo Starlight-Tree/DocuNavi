@@ -1,0 +1,24 @@
+# 画面（Cloud Run `docunavi-web`）のイメージを Cloud Build でビルドして Artifact Registry に置く。配備はしない。
+# ビルドの文脈は frontend/（`gcloud builds submit frontend --config frontend/cloudbuild.yaml --billing-project=docunavi-app --substitutions=_IMAGE=…`）。
+# 下の接続先は、画面に埋め込まれて誰でも読める値。秘密は書かない。
+#
+# 置換変数: _IMAGE  ビルドしたイメージの名前（例: <REGION>-docker.pkg.dev/<PROJECT_ID>/<リポジトリ>/docunavi-web:<タグ>）
+substitutions:
+  _API_URL: https://docunavi-xe42miq4da-an.a.run.app
+  _STREAM_URL: https://docunavi-sse-relay-xe42miq4da-an.a.run.app
+  _AUTH_URL: https://docunavi-auth-xe42miq4da-an.a.run.app
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: [DOCKER_BUILDKIT=1]
+    args:
+      - build
+      - --build-arg=NEXT_PUBLIC_API_BASE_URL=${_API_URL}
+      - --build-arg=NEXT_PUBLIC_STREAM_BASE_URL=${_STREAM_URL}
+      - --build-arg=AUTH_PROXY_TARGET=${_AUTH_URL}
+      - --build-arg=FILE_PROXY_TARGET=${_API_URL}
+      - --tag=${_IMAGE}
+      - .
+
+images:
+  - ${_IMAGE}
