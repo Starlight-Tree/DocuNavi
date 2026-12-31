@@ -56,8 +56,11 @@ from scripts.eval_pipeline import (
     corpus_fingerprint,
     doc_inputs,
     fixed_params,
+    load_cache,
     measure,
     query_inputs,
+    save_cache,
+    send_pending,
 )
 from scripts.eval_retrieval import Question, load_questions
 
@@ -93,7 +96,6 @@ SETS: dict[str, dict[str, Any]] = {
 }
 BATCH = embedding.BATCH_SIZE
 PAUSE_SECONDS = 20  # 成功した呼び出しの後に待つ秒数（最後の呼び出しの後は待たない）
-_PLACEHOLDER_KEYS = {"", "your_api_key_here"}
 
 
 def _shown(path: Path) -> str:
@@ -303,28 +305,11 @@ def check_plan(corpus: Sequence[CorpusChunk], questions: Sequence[Question]) -> 
 
 
 def _load_cache() -> dict[str, Any]:
-    if CACHE_PATH.exists():
-        data = json.loads(CACHE_PATH.read_text(encoding="utf-8"))
-        if data.get("model") != embedding.MODEL or data.get("dimensions") != embedding.DIMENSIONS:
-            raise ev.EvalError("キャッシュのモデル・次元が現在と違います（別の場所に退避してください）")
-        return data
-    return {
-        "model": embedding.MODEL,
-        "dimensions": embedding.DIMENSIONS,
-        "texts_sent": 0,
-        "chars_sent": 0,
-        "calls": 0,
-        "log": [],
-        "docs": {},
-        "queries": {},
-    }
+    return load_cache(CACHE_PATH)
 
 
 def _save_cache(data: dict[str, Any]) -> None:
-    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CACHE_PATH.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(CACHE_PATH)
+    save_cache(CACHE_PATH, data)
 
 
 def cmd_embed(apply: bool) -> int:
@@ -369,49 +354,14 @@ def cmd_embed(apply: bool) -> int:
         print("（確認だけ。API は呼んでいません。--apply で送ります）")
         return 0
 
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()  # .env は読まない（dotenv を使わない）
-    if api_key in _PLACEHOLDER_KEYS:
-        print("環境変数 GEMINI_API_KEY が要ります（未設定です）。API は呼んでいません。", file=sys.stderr)
-        return 2
-    embedder = embedding.GeminiEmbedder(api_key, embedding.ApiBudget(HARD_CALL_LIMIT - cache["calls"]))
-    remaining = calls_needed
-    for kind, group in pending.items():
-        items = list(group.items())
-        for start in range(0, len(items), BATCH):
-            batch = items[start : start + BATCH]
-            texts = [t for _, t in batch]
-            # 送る前に数えて保存する（途中で落ちても、送った分は上限に数える）
-            cache["texts_sent"] += len(texts)
-            cache["chars_sent"] += sum(len(t) for t in texts)
-            cache["calls"] += 1
-            record: dict[str, Any] = {
-                "kind": kind,
-                "n_texts": len(texts),
-                "at": datetime.now(JST).isoformat(timespec="seconds"),
-            }
-            cache["log"].append(record)
-            _save_cache(cache)
-            began = time.perf_counter()
-            try:
-                vectors = embedder.embed(texts)
-            except embedding.EmbeddingError as exc:  # 429 を含め、再試行せずに止める（本文・キーは例外に入らない）
-                record.update(status="error", error=str(exc), elapsed_s=round(time.perf_counter() - began, 3))
-                _save_cache(cache)
-                print(f"中断: {exc}", file=sys.stderr)
-                return 1
-            record.update(status="ok", elapsed_s=round(time.perf_counter() - began, 3))
-            for (digest, _), vector in zip(batch, vectors, strict=True):
-                cache[kind][digest] = vector
-            _save_cache(cache)
-            print(f"  {kind}: 送信 {len(texts)} 件、{record['elapsed_s']:.2f} 秒", flush=True)
-            remaining -= 1
-            if remaining > 0:
-                time.sleep(PAUSE_SECONDS)
-    cost = cache["chars_sent"] * embedding.PRICE_PER_MILLION_TOKENS / 1_000_000
-    print(
-        f"完了。累計の送信 {cache['texts_sent']} 件・{cache['calls']} 回・{cache['chars_sent']} 文字、概算費用 約 ${cost:.5f}"
+    return send_pending(
+        cache,
+        pending,
+        save=_save_cache,
+        pause=lambda: time.sleep(PAUSE_SECONDS),
+        calls_needed=calls_needed,
+        hard_limit=HARD_CALL_LIMIT,
     )
-    return 0
 
 
 # ---------------------------------------------------------------- 測定
