@@ -1,6 +1,6 @@
 # 認証サービス（Better Auth の Node 版。Cloud Run `docunavi-auth`）の設定（docs/decisions/0018）。
 # IMAGE を、ビルドしたイメージの名前（cloudbuild-auth.yaml）に替えてから `gcloud run services replace` で反映する。
-# 画面の Worker が /api/auth/* をここへ中継する。公開 URL は画面のものだけを使うので、BETTER_AUTH_URL は画面の URL。
+# 画面（Cloud Run `docunavi-web`）が /api/auth/* をここへ中継する。公開 URL は画面のものだけを使うので、BETTER_AUTH_URL は画面の URL。
 # proxy は attach_proxy.py の PROXY と同じ（tests/test_auth_service_config.py が確かめる）。
 apiVersion: serving.knative.dev/v1
 kind: Service
@@ -28,7 +28,7 @@ spec:
           resources:
             limits: {cpu: '1', memory: 512Mi}
           env:
-            - {name: BETTER_AUTH_URL, value: 'https://docunavi.starlight-tree.workers.dev'}
+            - {name: BETTER_AUTH_URL, value: 'https://docunavi-web-xe42miq4da-an.a.run.app'}
             - {name: JWT_AUDIENCE, value: docunavi}
             - name: BETTER_AUTH_SECRET
               valueFrom: {secretKeyRef: {name: auth-secret, key: '1'}}

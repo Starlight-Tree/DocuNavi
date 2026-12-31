@@ -27,7 +27,7 @@ def test_secrets_come_from_secret_manager_with_pinned_versions():
 
 
 def test_issuer_is_the_public_web_url_and_test_login_stays_off():
-    assert ENV["BETTER_AUTH_URL"]["value"] == "https://docunavi.starlight-tree.workers.dev"
+    assert ENV["BETTER_AUTH_URL"]["value"] == "https://docunavi-web-xe42miq4da-an.a.run.app"
     assert ENV["JWT_AUDIENCE"]["value"] == "docunavi"
     assert not [n for n in ENV if n.startswith("TEST_LOGIN")]
 
