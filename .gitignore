@@ -6,7 +6,7 @@ node_modules/
 __pycache__/
 .pytest_cache/
 
-# gcloud の短期トークン（scripts/issue-agent-token.sh が書き出す。コミットしない）
+# gcloud の短期トークン（コミットしない）
 .gcloud-token*
 
 # Claude Code の個人の許可設定（承認の操作で自動生成される。コミットしない。共有の設定は .claude/settings.json）

@@ -18,13 +18,12 @@
 #
 # 環境変数: R2_BUCKET（既定 docunavi-documents）、REGION（既定 asia-northeast1）、AR_REPO（既定 cloud-run-source-deploy）、
 #   RUN_SA（既定 docunavi-run@<プロジェクト ID>.iam.gserviceaccount.com。アプリの実行用。r2-app-read だけ読める）、
-#   VIEWER_SA（既定 docunavi-viewer@docunavi-ops.iam.gserviceaccount.com。日常の閲覧専用 ID）、
 #   DEPLOYER_SA（既定 agent-deployer@<プロジェクト ID>.iam.gserviceaccount.com。--verify の否定テストで使う）
 #
 # 冪等なので、やり直してもよい（コードを直したときの再配備も、このスクリプトでやり直す）。
 set -euo pipefail
 
-# 書き込みなので、本人の ID で動かす（コンテナの既定は docunavi-viewer へのなりすまし。書き込みは 403 になる）
+# 書き込みなので、本人の ID で動かす（なりすましの設定が残っていたら外す）
 unset CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT
 
 project=""
@@ -82,7 +81,6 @@ fi
 bucket="${R2_BUCKET:-docunavi-documents}"
 region="${REGION:-asia-northeast1}"
 repo="${AR_REPO:-cloud-run-source-deploy}"
-viewer_sa="${VIEWER_SA:-docunavi-viewer@docunavi-ops.iam.gserviceaccount.com}"
 deployer_sa="${DEPLOYER_SA:-agent-deployer@${project}.iam.gserviceaccount.com}"
 
 sa_name="r2-key-issuer"
@@ -91,8 +89,6 @@ parent_secret="cloudflare-issuer-token"   # 親トークン（発行専用）。
 out_secrets=(r2-app-read r2-ingest-rw)    # 発行したキー（キー ID と Secret Access Key の JSON）。版の追加で更新する。r2-ingest-rw は、r2-issue-ingest-rw を実行するまで空
 all_secrets=("$parent_secret" "${out_secrets[@]}")
 modes=(issue-app-read issue-ingest-rw rotate-app-read rotate-if-due-app-read revoke-stale check revoke-all)
-# 閲覧専用の ID に実行を許す Job。revoke-all（全部取り消す）と issue-ingest-rw（書き込める鍵を作る）は、本人だけが実行できるようにする
-viewer_modes=(issue-app-read rotate-app-read rotate-if-due-app-read revoke-stale check)
 
 # 自動ローテーション（Cloud Scheduler）。名前|cron（JST）|起動する Job。Scheduler は引数を渡さない（Job の固定の引数のまま動く）
 scheduler_sa="r2-scheduler@${project}.iam.gserviceaccount.com"
@@ -170,14 +166,6 @@ verify() {
   else
     echo "   拒否された（正しい）"
   fi
-  echo "-- 閲覧専用の ID で、引数を上書きして実行する（拒否されること。run.invoker だけでは、引数の上書きはできない）"
-  if "$GCLOUD" run jobs execute r2-issue-app-read --region "$region" --project "$project" --args=check \
-    --impersonate-service-account="$viewer_sa" >/dev/null 2>&1; then
-    echo "   失敗: 引数の上書きが通った（実行されたのは check。読み取りだけ）。run.jobs.runWithOverrides を持つロールを外す"
-    ok=false
-  else
-    echo "   拒否された（正しい）"
-  fi
   $ok
 }
 
@@ -192,8 +180,8 @@ echo "Secret の入れ物:      ${all_secrets[*]}（無ければ作成。値は�
 echo "Secret の権限:        $sa に secretAccessor（3 つ）と secretVersionAdder（${out_secrets[*]}）"
 echo "イメージ:             $image（Cloud Build で作り、digest を固定して配備）"
 echo "Job（引数を固定）:    ${modes[*]/#/r2-}"
-echo "Job の権限:           $viewer_sa に roles/run.invoker（${viewer_modes[*]/#/r2-}。revoke-all と issue-ingest-rw は付けない。引数の上書きは許さない）"
-echo "取り込み用:           SA $uploader_sa（r2-ingest-rw の secretAccessor だけ）、$run_sa に r2-app-read の secretAccessor。r2-issue-ingest-rw は本人だけ実行（閲覧専用の ID には付けない）"
+echo "Job の権限:           手で実行できるのは本人だけ（ほかの ID には run.invoker を付けない。Scheduler の分は下）"
+echo "取り込み用:           SA $uploader_sa（r2-ingest-rw の secretAccessor だけ）、$run_sa に r2-app-read の secretAccessor。r2-issue-ingest-rw は本人だけ実行"
 echo "一致確認:             Job r2-verify は作成済みのまま触らない"
 echo "自動ローテーション:   SA $scheduler_sa（プロジェクトのロールは無し。次の Job の run.invoker だけ）と Cloud Scheduler の Job 3 つ（$tz）"
 for entry in "${schedules[@]}"; do
@@ -254,12 +242,6 @@ for m in "${modes[@]}"; do
     --max-retries=0 --tasks=1 --parallelism=1 --task-timeout=300s \
     --labels="source-sha=${src_sha:0:40}"
 done
-for m in "${viewer_modes[@]}"; do
-  "$GCLOUD" run jobs add-iam-policy-binding "r2-$m" --project "$project" --region "$region" \
-    --member="serviceAccount:${viewer_sa}" --role=roles/run.invoker >/dev/null
-  echo "付与しました: run.invoker -> r2-$m（$viewer_sa）"
-done
-
 # --- 取り込み用の SA ---
 if ! "$GCLOUD" iam service-accounts describe "$uploader_sa" --project "$project" >/dev/null 2>&1; then
   "$GCLOUD" iam service-accounts create r2-uploader --display-name="R2 PDF uploader (Cloud Run Job)" --project "$project"

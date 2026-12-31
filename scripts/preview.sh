@@ -21,7 +21,7 @@
 #   PREVIEW_DRY_RUN=1（gcloud を実行せず、実行するコマンドを表示する。公開値は伏せる）
 set -euo pipefail
 
-# 書き込みなので、本人の ID で動かす（コンテナの既定は docunavi-viewer へのなりすまし。書き込みは 403 になる）
+# 書き込みなので、本人の ID で動かす（なりすましの設定が残っていたら外す）
 unset CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT
 
 PROJECT_ID="${PROJECT_ID:-docunavi-app}"

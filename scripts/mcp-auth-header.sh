@@ -6,7 +6,7 @@
 set -uo pipefail
 
 if ! command -v gcloud >/dev/null 2>&1; then
-  echo "mcp-auth-header: gcloud が見つかりません（開発コンテナの導入が終わっていない可能性があります）" >&2
+  echo "mcp-auth-header: gcloud が見つかりません（開発コンテナには入っていません。ホストで使います）" >&2
   exit 1
 fi
 

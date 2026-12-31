@@ -2,7 +2,7 @@
 # アプリの Cloud Run サービスを R2 参照に切り替える Job（ops/r2_wire、手順と設計は docs/r2-rollout.md）の土台を、一度だけ作る。
 # 作るもの: 実行用サービスアカウント r2-wirer、Cloud Run Job 3 つ（r2-wire-stage / r2-wire-promote / r2-wire-rollback。モードごとに引数を固定）、
 # 最小の権限（サービス docunavi の run.developer、アプリの実行用 SA の serviceAccountUser、Secret r2-app-read の閲覧、イメージのリポジトリの読み取り）。
-# 閲覧専用の ID（docunavi-viewer）には、これらの Job を実行する権限を付けない。stage / promote / rollback は、あなたが自分の ID で実行する。
+# これらの Job を実行する権限は、ほかの ID には付けない。stage / promote / rollback は、あなたが自分の ID で実行する。
 # Job を実行するまで、サービスは何も変わらない（このスクリプトは、サービスを更新しない）。
 #
 # 権限のあるアカウントでログインした状態で、ユーザーが実行する（エージェントは実行しない:
@@ -19,7 +19,7 @@
 # 冪等なので、やり直してもよい（コードを直したときの再配備も、このスクリプトでやり直す）。
 set -euo pipefail
 
-# 書き込みなので、本人の ID で動かす（コンテナの既定は docunavi-viewer へのなりすまし。書き込みは 403 になる）
+# 書き込みなので、本人の ID で動かす（なりすましの設定が残っていたら外す）
 unset CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT
 
 project=""
@@ -111,7 +111,7 @@ verify() {
   echo "== イメージのリポジトリ $repo の権限（想定: $sa に roles/artifactregistry.reader。サービスの更新時に、Cloud Run が呼び出し側の読み取りを確かめる）"
   "$GCLOUD" artifacts repositories get-iam-policy "$repo" --location "$region" --project "$project" \
     --format='table(bindings.role,bindings.members.flatten())' || ok=false
-  echo "== Job を実行できる主体（想定: あなただけ。docunavi-viewer・$sa には無い）"
+  echo "== Job を実行できる主体（想定: あなただけ。$sa には無い）"
   for m in "${modes[@]}"; do
     "$GCLOUD" run jobs get-iam-policy "r2-wire-$m" --region "$region" --project "$project" \
       --format='table(bindings.role,bindings.members.flatten())' || ok=false
@@ -130,7 +130,7 @@ echo "権限:                 サービス $service に roles/run.developer、$r
 echo "                      イメージのリポジトリ $repo に roles/artifactregistry.reader（サービスの更新時に、Cloud Run が呼び出し側の読み取りを確かめる）"
 echo "イメージ:             $image（Cloud Build で作り、digest を固定して配備）"
 echo "Job（引数を固定）:    ${modes[*]/#/r2-wire-}"
-echo "Job を実行できる主体: あなたの ID だけ（docunavi-viewer には run.invoker を付けない）"
+echo "Job を実行できる主体: あなたの ID だけ"
 echo "設定:                 R2_ACCOUNT_ID=${cf_account} R2_BUCKET=${bucket} GCP_PROJECT_ID=${project} SERVICE_NAME=${service}"
 echo "このスクリプトはサービスを更新しない。サービスが変わるのは、あなたが r2-wire-stage / r2-wire-promote / r2-wire-rollback を実行したときだけ。"
 if [[ "$assume_yes" != true ]]; then

@@ -22,7 +22,7 @@
 #   DEVCONTAINER（既定 docunavi-devcontainer）、AUTH_WORKER（既定 docunavi-api。表示用。実際の処理は prod_check.sh）
 set -euo pipefail
 
-# 書き込みなので、本人の ID で動かす（コンテナの既定は docunavi-viewer へのなりすまし。書き込みは 403 になる）
+# 書き込みなので、本人の ID で動かす（なりすましの設定が残っていたら外す）
 unset CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

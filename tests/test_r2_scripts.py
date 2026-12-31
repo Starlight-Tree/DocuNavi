@@ -175,10 +175,6 @@ def test_setup_issues_only_the_intended_commands(sandbox) -> None:
 
     all_invokers = [line for line in log if "run jobs add-iam-policy-binding" in line]
     assert all("--role=roles/run.invoker" in line for line in all_invokers)
-    invokers = [line for line in all_invokers if "docunavi-viewer@" in line]
-    assert {line.split()[3] for line in invokers} == {
-        f"r2-{m}" for m in modes if m not in ("revoke-all", "issue-ingest-rw")
-    }  # revoke-all と、書き込める鍵を作る issue-ingest-rw は本人だけ
     # Scheduler の SA が起動できるのは、自動で動かす 3 つだけ（発行・手動の入れ替え・revoke-all は起動できない）
     scheduled = [line for line in all_invokers if "r2-scheduler@proj-x.iam.gserviceaccount.com" in line]
     assert {line.split()[3] for line in scheduled} == {
@@ -186,7 +182,7 @@ def test_setup_issues_only_the_intended_commands(sandbox) -> None:
         "r2-revoke-stale",
         "r2-check",
     }
-    assert len(scheduled) + len(invokers) == len(all_invokers)
+    assert scheduled == all_invokers  # 本人のほかに Job を起動できるのは Scheduler の SA だけ
 
     adders = [line for line in log if "secretVersionAdder" in line]
     assert {line.split()[2] for line in adders} == {
@@ -226,7 +222,7 @@ def test_setup_handles_each_secret_once(sandbox) -> None:
     assert [line.split()[2] for line in calls(sandbox) if "secrets create" in line] == secrets
 
 
-def test_verify_changes_nothing_and_only_impersonates_for_the_negative_tests(sandbox) -> None:
+def test_verify_changes_nothing_and_only_impersonates_for_the_negative_test(sandbox) -> None:
     result = run(sandbox, SETUP, *SETUP_ARGS, "--verify", stub=True)
     log = calls(sandbox)
     assert not any(
@@ -235,9 +231,7 @@ def test_verify_changes_nothing_and_only_impersonates_for_the_negative_tests(san
         for w in (" create ", "add-iam-policy-binding", "run jobs deploy", "versions add", " enable ")
     )
     impersonating = [line for line in log if "--impersonate-service-account" in line]
-    assert len(impersonating) == 2 and all(
-        ("jobs update r2-check" in line) or ("jobs execute r2-issue-app-read" in line) for line in impersonating
-    )
+    assert len(impersonating) == 1 and "jobs update r2-check" in impersonating[0]
     assert "拒否された（正しい）" in result.stdout
 
 

@@ -908,7 +908,7 @@ def test_round3_write_like_commands_force_a_confirmation(command):
         "curl -s https://example.invalid/data.json | python3 -m json.tool",
         "curl -s https://example.invalid | python3 -c 'import sys; print(sys.stdin.read())'",
         "curl -s https://example.invalid | jq .",
-        "cat scripts/setup-agent-viewer.sh | head -5",
+        "cat scripts/setup-agent-deployer.sh | head -5",
         "git log --oneline | head -3 | cat",
         # コマンド置換・プロンプトの設定・参照系
         "x=$(date); echo $x",
@@ -922,7 +922,7 @@ def test_round3_write_like_commands_force_a_confirmation(command):
         "man ls",
         "kubectl get pods",
         "$(git rev-parse --show-toplevel)/scripts/x.sh",
-        "bash scripts/setup-agent-viewer.sh PROJECT_ID",
+        "bash scripts/setup-agent-deployer.sh PROJECT_ID",
         # env / unset / sudo / su は、CLI を呼ばない（または別の変数を扱う）なら普通に使える
         "env FOO=1 gcloud run services list",
         "env | grep -c CLOUDSDK",
