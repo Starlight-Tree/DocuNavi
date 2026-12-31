@@ -25,7 +25,7 @@
 | プロジェクト | 主なサービスアカウント | 備考 |
 |---|---|---|
 | `docunavi-app` | 実行用 `docunavi-run`、ビルド用 `docunavi-build`、`docunavi-mcp`、`docunavi-ingester`、`docunavi-backup`、`docunavi-admin-run`、`budget-guard`、各スケジューラー、`r2-*` | キーを持つサービスアカウントは、確認した 4 つ（`docunavi-viewer`〔2027-01-01 に廃止〕・`docunavi-run`・`hero-image-job`・`docunavi-build`）では 0 個。Secret は `database-url`・`gemini-api-key*`・`ingest-queue-token`・`r2-*`・`cloudflare-issuer-token` |
-| `docunavi-ops` | 閲覧専用 `docunavi-viewer` | 2027-01-01 に廃止を決めた（開発コンテナから gcloud を外し、GCP の操作はホストで行うため） |
+| `docunavi-ops` | 閲覧専用 `docunavi-viewer` | 2027-01-01 に削除した（開発コンテナから gcloud を外し、GCP の操作はホストで行うため。`gcloud projects undelete` で戻せるのは 2027-01-30 ごろまで） |
 | `genai-shared-2026` | `hero-image-job`（`aiplatform.user` と、Secret `r2-docunavi-hero-write-temp` の読み取り） | AI の共有（表示名 Gemini Paid）。画像生成のジョブは、2026-12-19 に `imagen-app-2026` から移した（`budget-guard-disarm` は移さず、`imagen-app-2026` と一緒に同じ日に削除した）。Secret は `r2-docunavi-hero-*`。台帳は JobNavi の `docs/image-gen-resources.md` |
 | `docunavi-synth-261104` | `synth-runner` | 2027-01-01 に削除した（`gcloud projects undelete` で戻せるのは 2027-01-30 ごろまで）。重みと結果の写しは `gs://docunavi-app-synth-backup` |
 | `wataru-sandbox` | なし | 削除済みのサービスアカウントへの権限が残っている |
