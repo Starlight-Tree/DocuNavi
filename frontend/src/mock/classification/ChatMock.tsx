@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Composer } from '../../components/Composer';
 import { MessageList } from '../../components/MessageList';
-import type { ChatMessage } from '../../hooks/useChat';
+import type { ChatMessage } from '../../lib/chatMessages';
 import { DOCUMENTS, GROUPS, label, TARGETS, targetCatalog } from './data';
 import type { MockDocument } from './data';
 

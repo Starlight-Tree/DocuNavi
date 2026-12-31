@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ChatPhase } from '../api/chat';
 import { MSG_HISTORY_FAILED } from '../hooks/useChat';
-import type { ChatMessage, HistoryStatus } from '../hooks/useChat';
+import type { HistoryStatus } from '../hooks/useChat';
 import { useCollectionCatalog } from '../hooks/useCollections';
 import { classificationItems, useClassificationCatalog } from '../hooks/useClassifications';
+import type { ChatMessage } from '../lib/chatMessages';
 import { classificationLabel } from '../lib/classifications';
 import { collectionLabel } from '../lib/collections';
 import { followUpQuestions } from '../lib/followUps';

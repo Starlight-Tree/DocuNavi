@@ -1,48 +1,24 @@
 import { useChat as useAiChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
-import type { UIMessage } from 'ai';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CHAT_STREAM_PATH,
   ChatApiError,
   MAX_MESSAGE_LENGTH,
-  MAX_THREAD_ID_LENGTH,
-  THREAD_ID_PATTERN,
   chatFetch,
   streamEndpoint,
   isJapaneseMessage,
   parseChatFailure,
   parseChatPhase,
 } from '../api/chat';
-import type { ChatFailureInfo, ChatMetadata, ChatPhase } from '../api/chat';
-import { CLASSIFICATION_NAME_PATTERN } from '../api/classifications';
-import { COLLECTION_NAME_PATTERN } from '../api/collections';
-import { parseSentAt } from '../lib/sentAt';
-import { parseSourceRefs } from '../lib/sources';
-import type { SourceRef } from '../lib/sources';
-import { loadThreadId, saveThreadId } from '../lib/storage';
+import type { ChatFailureInfo, ChatPhase } from '../api/chat';
+import { lastUserText, parseCollection, parseTarget, toChatMessages } from '../lib/chatMessages';
+import type { ChatMessage, ChatUIMessage } from '../lib/chatMessages';
+import { ALL_SCOPE, scopeFromNames } from '../lib/chatScope';
+import type { ChatScope } from '../lib/chatScope';
+import { loadThreadId, saveThreadId, validThreadId } from '../lib/storage';
 import { fetchThreadMessages } from '../api/threads';
 import { useAuthedFetch, useAuthedJsonFetch } from './useLoaded';
-
-type ChatUIMessage = UIMessage<ChatMetadata>;
-
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-  /** assistant のみ。そのターンで検索された設定資料（未検索なら空文字）。回答の完了の直前に届く。 */
-  context?: string;
-  /** assistant のみ。context の出典と同じ順のページ。届かなかった（古いサーバー）・形が違うときは無い。 */
-  sources?: SourceRef[];
-  /** assistant のみ。この会話の旧グループの範囲（資料グループの名前。null は絞らない）。届かなかった（古いサーバー）ときは無い。 */
-  collection?: string | null;
-  /** assistant のみ。この会話の質問の対象（対象の識別名。null は絞らない）。届かなかった（古いサーバー）ときは無い。 */
-  target?: string | null;
-  /** assistant のみ。そのターンの検索で拾ったチャンクの数（null は検索していない）。届かなかったときは無い。 */
-  hitCount?: number | null;
-  /** user のみ。質問の時刻（ISO 8601）。履歴は API の値、送信直後は端末の時計。無ければ時刻の区切りを出さない。 */
-  sentAt?: string;
-}
 
 export interface ChatError {
   status: number;
@@ -71,111 +47,6 @@ function toChatError(error: unknown, failure: ChatFailureInfo | null): ChatError
     return result;
   }
   return { status: 0, message: MSG_UNEXPECTED };
-}
-
-function userText(message: ChatUIMessage): string {
-  return message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
-}
-
-/** assistant の本文は「最後のテキスト部分」。ツール呼び出しの前置きや、ガードが止める前の部分は無視する。 */
-function assistantText(message: ChatUIMessage): string {
-  for (let i = message.parts.length - 1; i >= 0; i--) {
-    const part = message.parts[i];
-    if (part?.type === 'text' && part.text.length > 0) return part.text;
-  }
-  return '';
-}
-
-/** サーバーの検索範囲（信用しない入力）。資料グループの名前か null（すべて）。それ以外・届いていないときは undefined。 */
-function parseCollection(value: unknown): string | null | undefined {
-  if (value === null) return null;
-  return typeof value === 'string' && COLLECTION_NAME_PATTERN.test(value) ? value : undefined;
-}
-
-/** サーバーの質問の対象（信用しない入力）。対象の識別名か null（絞らない）。それ以外・届いていないときは undefined。 */
-function parseTarget(value: unknown): string | null | undefined {
-  if (value === null) return null;
-  return typeof value === 'string' && CLASSIFICATION_NAME_PATTERN.test(value) ? value : undefined;
-}
-
-function parseHitCount(value: unknown): number | null | undefined {
-  if (value === null) return null;
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
-}
-
-function toChatMessage(message: ChatUIMessage): ChatMessage | null {
-  if (message.role === 'user') {
-    const item: ChatMessage = { id: message.id, role: 'user', text: userText(message) };
-    const sentAt = parseSentAt(message.metadata?.sent_at);
-    if (sentAt) item.sentAt = sentAt;
-    return item;
-  }
-  if (message.role !== 'assistant') return null;
-  const text = assistantText(message);
-  // 本文がまだ 1 文字も届いていない assistant は、空の吹き出しにせず、待機表示に任せる
-  if (!text) return null;
-  const item: ChatMessage = { id: message.id, role: 'assistant', text };
-  if (message.metadata?.context !== undefined) item.context = message.metadata.context;
-  const sources = parseSourceRefs(message.metadata?.sources);
-  if (sources) item.sources = sources;
-  const collection = parseCollection(message.metadata?.collection);
-  if (collection !== undefined) item.collection = collection;
-  const target = parseTarget(message.metadata?.target);
-  if (target !== undefined) item.target = target;
-  const hitCount = parseHitCount(message.metadata?.hit_count);
-  if (hitCount !== undefined) item.hitCount = hitCount;
-  return item;
-}
-
-/**
- * 変換した結果。生成中は、AI SDK が最後の発言だけを新しいオブジェクトに置き換えるので、過去の発言は同じ結果を使い回す
- * （`sources` などの参照が変わらず、過去の回答を組み直さずに済む）。結果が null の発言は、まだ途中のことがあるので覚えない。
- */
-const converted = new WeakMap<ChatUIMessage, ChatMessage>();
-
-function toChatMessages(messages: ChatUIMessage[]): ChatMessage[] {
-  const result: ChatMessage[] = [];
-  for (const message of messages) {
-    const item = converted.get(message) ?? toChatMessage(message);
-    if (!item) continue;
-    converted.set(message, item);
-    result.push(item);
-  }
-  return result;
-}
-
-function lastUserText(messages: ChatUIMessage[]): string {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i];
-    if (message?.role === 'user') return userText(message);
-  }
-  return '';
-}
-
-function validThreadId(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= MAX_THREAD_ID_LENGTH &&
-    THREAD_ID_PATTERN.test(value)
-  );
-}
-
-/**
- * 会話の質問の範囲。権限（collection）と対象（target）は別のもの: 検索は「見える資料 ∩ 範囲」で絞る。
- * - `all`: 絞らない
- * - `target`: 対象で絞る（新しい会話で選べるのはこれだけ）
- * - `collection`: 旧グループで固定された過去の会話（新しくは選べない。保存済みの会話から復元するときだけ）
- */
-export type ChatScope =
-  | { kind: 'all' }
-  | { kind: 'target'; name: string }
-  | { kind: 'collection'; name: string };
-
-export const ALL_SCOPE: ChatScope = { kind: 'all' };
-
-export function sameScope(a: ChatScope, b: ChatScope): boolean {
-  return a.kind === b.kind && (a.kind === 'all' || (b.kind !== 'all' && a.name === b.name));
 }
 
 /** 保存済みの会話の発言を取り込む状態（resume の間）。 */
@@ -388,14 +259,7 @@ export function useChat(): UseChat {
   useEffect(() => {
     if (!scopeUnknown || scopeUnavailable || pending || lastMeta === null) return;
     if (lastMeta.target === undefined && lastMeta.collection === undefined) return;
-    applyScope(
-      typeof lastMeta.target === 'string'
-        ? { kind: 'target', name: lastMeta.target }
-        : typeof lastMeta.collection === 'string'
-          ? { kind: 'collection', name: lastMeta.collection }
-          : ALL_SCOPE,
-      false,
-    );
+    applyScope(scopeFromNames(lastMeta.target, lastMeta.collection), false);
   }, [scopeUnknown, scopeUnavailable, pending, lastMeta, applyScope]);
 
   // 画面を閉じるとき（アンマウント）は、実行中の送信を止める。サーバーは切断を見て LLM 呼び出しを取り消す
@@ -511,13 +375,7 @@ export function useChat(): UseChat {
           if (jobRef.current !== token) return;
           // 保存された範囲がいま利用できないときは、範囲を知らないまま（識別名を出さず、範囲も送らない）にして、その旨を知らせる
           applyScope(
-            thread.scopeUnavailable
-              ? ALL_SCOPE
-              : thread.target !== null
-                ? { kind: 'target', name: thread.target }
-                : thread.collection !== null
-                  ? { kind: 'collection', name: thread.collection }
-                  : ALL_SCOPE,
+            thread.scopeUnavailable ? ALL_SCOPE : scopeFromNames(thread.target, thread.collection),
             thread.scopeUnavailable,
             thread.scopeUnavailable,
           );

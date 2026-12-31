@@ -6,9 +6,7 @@
  * - 一覧の検索・絞り込みは、選択を変えない。全選択・解除は、いま表示している資料だけに効く。
  */
 import type { DocumentSummary } from '../api/documents';
-
-/** 会話の範囲（`ChatScope` と同じ形。lib は hooks に依存しないので、ここで形だけ持つ）。 */
-export type ScopeShape = { kind: 'all' } | { kind: 'target' | 'collection'; name: string };
+import type { ChatScope } from './chatScope';
 
 /** 回答に使える資料か（検索の対象になるのは `ready` だけ）。 */
 export function isSelectable(document: DocumentSummary): boolean {
@@ -16,7 +14,7 @@ export function isSelectable(document: DocumentSummary): boolean {
 }
 
 /** 選択が無いとき（null）に、その範囲で回答に使われる資料か。範囲が分からない会話（`unknown`）は「すべて」として扱う。 */
-function inScope(document: DocumentSummary, scope: ScopeShape, unknown: boolean): boolean {
+function inScope(document: DocumentSummary, scope: ChatScope, unknown: boolean): boolean {
   if (unknown || scope.kind === 'all') return true;
   return scope.kind === 'target' ? document.target === scope.name : document.collection === scope.name;
 }
@@ -24,7 +22,7 @@ function inScope(document: DocumentSummary, scope: ScopeShape, unknown: boolean)
 /** いま回答に使われる資料の ID（検索できる資料だけ）。`selection` が null なら、会話の範囲で決まる。 */
 export function effectiveSelection(
   documents: readonly DocumentSummary[],
-  scope: ScopeShape,
+  scope: ChatScope,
   unknown: boolean,
   selection: readonly number[] | null,
 ): Set<number> {
@@ -44,7 +42,7 @@ export function effectiveSelection(
 export function normalizeSelection(
   ids: ReadonlySet<number>,
   documents: readonly DocumentSummary[],
-  scope: ScopeShape,
+  scope: ChatScope,
   unknown: boolean,
 ): number[] | null {
   const selectable = documents.filter(isSelectable);

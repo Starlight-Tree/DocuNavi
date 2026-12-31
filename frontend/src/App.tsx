@@ -17,8 +17,7 @@ import { ScopePicker } from './components/ScopePicker';
 import type { TargetMenuItem } from './components/ScopePicker';
 import { ThreadSidebar } from './components/ThreadSidebar';
 import { useBackendMode } from './hooks/useBackendMode';
-import { ALL_SCOPE, sameScope, useChat } from './hooks/useChat';
-import type { ChatScope } from './hooks/useChat';
+import { useChat } from './hooks/useChat';
 import {
   ClassificationCatalogContext,
   classificationItems,
@@ -34,6 +33,8 @@ import {
   usableCollections,
 } from './hooks/useCollections';
 import { useThreads } from './hooks/useThreads';
+import { ALL_SCOPE, sameScope } from './lib/chatScope';
+import type { ChatScope } from './lib/chatScope';
 import { classificationLabel, isPreparing } from './lib/classifications';
 import { collectionLabel } from './lib/collections';
 import { effectiveSelection, normalizeSelection } from './lib/documentSelection';

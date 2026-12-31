@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AppSidebar } from '../../components/AppSidebar';
-import type { ChatMessage } from '../../hooks/useChat';
+import type { ChatMessage } from '../../lib/chatMessages';
 import { ALL_SCOPE, ChatMock, readyDocuments, scopeText } from './ChatMock';
 import type { ChatScope } from './ChatMock';
 import { DOCUMENTS } from './data';

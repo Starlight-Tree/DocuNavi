@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import type { ChatScope } from '../hooks/useChat';
+import type { ChatScope } from '../lib/chatScope';
 
 /** 資料（書類）の線画。アイコンのライブラリは使わず、線だけの SVG を直に置く。 */
 function DocsIcon() {
