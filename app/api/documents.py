@@ -11,6 +11,7 @@
 import asyncio
 import logging
 import re
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -266,6 +267,41 @@ async def document_chunks(
     )
 
 
+async def _visible_row(
+    open_pool: Callable[[], Any], sql: str, document_id: int, access: Access, path: str, not_found: str
+) -> dict[str, Any]:
+    """資料 1 件の行を引き、見えるかを確かめて返す。見えないグループの資料は、存在しないのと同じ 404（`not_found` の文）。
+
+    `open_pool` は、呼び出し側のモジュールの `get_pool`（テストが、モジュールごとに差し替える）。`path` は、ログ用の呼び名。
+    """
+    access.require_any()
+    pool = open_pool()
+    if pool is None:
+        raise HTTPException(status_code=503, detail=_DETAIL_NOT_CONFIGURED)
+    try:
+        async with pool.connection() as conn:
+            cursor = await conn.execute(sql, {"id": document_id})
+            rows = await cursor.fetchall()
+    except Exception as exc:  # noqa: BLE001 - 例外の文字列には接続先・SQL が入りうる。型の名前だけを残す
+        raise _unavailable(exc) from None
+    if not rows:
+        raise HTTPException(status_code=404, detail=not_found)
+    access.require_visible(rows[0].get("collection"), path, not_found)
+    return rows[0]
+
+
+async def _verified_pdf(source: str, content_hash: str | None) -> bytes:
+    """名前とハッシュが DB と合う PDF の、確かめたバイト列（app/pdf_originals.py）。無い・合わない・読めないときは、固定文のエラー。"""
+    original = await asyncio.to_thread(find_original, source, content_hash)
+    if not original.ok or original.data is None:
+        if original.reason == "mismatch":
+            raise HTTPException(status_code=409, detail=_DETAIL_ORIGINAL_MISMATCH)
+        if original.reason == "unavailable":
+            raise HTTPException(status_code=503, detail=_DETAIL_ORIGINAL_UNAVAILABLE)
+        raise HTTPException(status_code=404, detail=_DETAIL_NO_ORIGINAL)
+    return original.data
+
+
 def _content_disposition(document_id: int, source: str) -> str:
     # filename は ASCII の代わりの名前、filename* が本来の名前（日本語のファイル名は RFC 5987 の形で渡す）
     return f"inline; filename=\"document-{document_id}.pdf\"; filename*=UTF-8''{quote(source, safe='')}"
@@ -278,29 +314,11 @@ async def document_file(
 ) -> Response:
     """取り込んだ PDF。名前とハッシュが DB と合うものだけを、確かめたバイト列のまま返す（app/pdf_originals.py）。"""
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
-    access.require_any()
-    pool = get_pool()
-    if pool is None:
-        raise HTTPException(status_code=503, detail=_DETAIL_NOT_CONFIGURED)
-    try:
-        async with pool.connection() as conn:
-            cursor = await conn.execute(_DOCUMENT_SQL, {"id": document_id})
-            rows = await cursor.fetchall()
-    except Exception as exc:  # noqa: BLE001 - 上と同じ
-        raise _unavailable(exc) from None
-    if not rows:
-        raise HTTPException(status_code=404, detail=_DETAIL_NOT_FOUND)
-    access.require_visible(rows[0].get("collection"), "PDF", _DETAIL_NOT_FOUND)
-    source = rows[0]["source"]
-    original = await asyncio.to_thread(find_original, source, rows[0].get("content_hash"))
-    if not original.ok or original.data is None:
-        if original.reason == "mismatch":
-            raise HTTPException(status_code=409, detail=_DETAIL_ORIGINAL_MISMATCH)
-        if original.reason == "unavailable":
-            raise HTTPException(status_code=503, detail=_DETAIL_ORIGINAL_UNAVAILABLE)
-        raise HTTPException(status_code=404, detail=_DETAIL_NO_ORIGINAL)
+    row = await _visible_row(get_pool, _DOCUMENT_SQL, document_id, access, "PDF", _DETAIL_NOT_FOUND)
+    source = row["source"]
+    data = await _verified_pdf(source, row.get("content_hash"))
     headers["Content-Disposition"] = _content_disposition(document_id, source)
-    return Response(content=original.data, media_type="application/pdf", headers=headers)
+    return Response(content=data, media_type="application/pdf", headers=headers)
 
 
 _DETAIL_NO_HERO = "この資料の画像はありません。"
@@ -315,20 +333,8 @@ async def document_hero(
 ) -> Response:
     """承認済みのヒーロー画像（資料ごとに 1 枚）。承認済みが無い・見えないグループの資料は、同じ 404（画面は灰色の代替表示のまま）。"""
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
-    access.require_any()
-    pool = get_pool()
-    if pool is None:
-        raise HTTPException(status_code=503, detail=_DETAIL_NOT_CONFIGURED)
-    try:
-        async with pool.connection() as conn:
-            cursor = await conn.execute(_HERO_SQL, {"id": document_id})
-            rows = await cursor.fetchall()
-    except Exception as exc:  # noqa: BLE001 - 上と同じ
-        raise _unavailable(exc) from None
-    if not rows:
-        raise HTTPException(status_code=404, detail=_DETAIL_NO_HERO)
-    access.require_visible(rows[0].get("collection"), "ヒーロー画像", _DETAIL_NO_HERO)
-    mime_type, r2_key = rows[0].get("mime_type"), rows[0].get("r2_key")
+    row = await _visible_row(get_pool, _HERO_SQL, document_id, access, "ヒーロー画像", _DETAIL_NO_HERO)
+    mime_type, r2_key = row.get("mime_type"), row.get("r2_key")
     if mime_type not in _HERO_MIME_TYPES or not isinstance(r2_key, str):
         raise HTTPException(status_code=404, detail=_DETAIL_NO_HERO)
     try:

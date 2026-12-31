@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app import pdf_originals
-from app.api import graph
+from app.api import documents, graph
 from tests.test_documents import SECRET, FakePool, required, summary_row  # noqa: F401
 
 DORM_PDF = Path(pdf_originals.PDF_DIR) / "guides" / "tsubasa_dorm_rules.pdf"
@@ -191,7 +191,7 @@ def test_invalid_document_id_is_422(client, use_pool, path):
 def test_db_not_configured_is_503(client, use_pool):
     use_pool(None)
     res = client.get("/documents/1/graph")
-    assert res.status_code == 503 and res.json() == {"detail": graph._DETAIL_NOT_CONFIGURED}
+    assert res.status_code == 503 and res.json() == {"detail": documents._DETAIL_NOT_CONFIGURED}
 
 
 def test_db_failure_is_a_fixed_503_without_the_exception_text(client, use_pool, caplog):
@@ -205,7 +205,7 @@ def test_db_failure_is_a_fixed_503_without_the_exception_text(client, use_pool, 
 def test_a_pdf_with_a_different_hash_is_409(client, use_pool):
     use_pool(FakePool(document=[doc_row(content_hash="0" * 64)]))
     res = client.get("/documents/1/graph")
-    assert res.status_code == 409 and res.json() == {"detail": graph._DETAIL_ORIGINAL_MISMATCH}
+    assert res.status_code == 409 and res.json() == {"detail": documents._DETAIL_ORIGINAL_MISMATCH}
 
 
 def test_a_missing_pdf_is_404(client, use_pool, tmp_path, monkeypatch):
@@ -213,7 +213,7 @@ def test_a_missing_pdf_is_404(client, use_pool, tmp_path, monkeypatch):
     monkeypatch.setattr(pdf_originals, "PDF_DIR", tmp_path)
     use_pool(FakePool(document=[doc_row()]))
     res = client.get("/documents/1/graph")
-    assert res.status_code == 404 and res.json() == {"detail": graph._DETAIL_NO_ORIGINAL}
+    assert res.status_code == 404 and res.json() == {"detail": documents._DETAIL_NO_ORIGINAL}
 
 
 def test_a_parse_failure_is_a_fixed_500_without_the_exception_text(client, use_pool, monkeypatch, caplog):

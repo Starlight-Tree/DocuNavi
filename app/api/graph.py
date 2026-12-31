@@ -19,18 +19,14 @@ from pydantic import BaseModel
 
 from app.access import Access, request_access
 from app.api.documents import (
-    _DETAIL_NO_ORIGINAL,
-    _DETAIL_NOT_CONFIGURED,
     _DETAIL_NOT_FOUND,
-    _DETAIL_ORIGINAL_MISMATCH,
-    _DETAIL_ORIGINAL_UNAVAILABLE,
     _DOCUMENT_SQL,
     _MAX_ID,
     _no_store,
-    _unavailable,
+    _verified_pdf,
+    _visible_row,
 )
 from app.history import get_pool
-from app.pdf_originals import find_original
 from app.relations.graph import Analysis, Impact, NotAnImpactSource, UnknownNode, analyze_dorm_rules, impact_of
 
 logger = logging.getLogger(__name__)
@@ -111,31 +107,12 @@ def _edge(e) -> GraphEdge:
 
 
 async def _load(document_id: int, access: Access) -> tuple[GraphSource, Analysis]:
-    access.require_any()
-    pool = get_pool()
-    if pool is None:
-        raise HTTPException(status_code=503, detail=_DETAIL_NOT_CONFIGURED)
-    try:
-        async with pool.connection() as conn:
-            cursor = await conn.execute(_DOCUMENT_SQL, {"id": document_id})
-            rows = await cursor.fetchall()
-    except Exception as exc:  # noqa: BLE001 - 例外の文字列には接続先・SQL が入りうる。型の名前だけを残す
-        raise _unavailable(exc) from None
-    if not rows:
-        raise HTTPException(status_code=404, detail=_DETAIL_NOT_FOUND)
-    row = rows[0]
-    access.require_visible(row.get("collection"), "関係図", _DETAIL_NOT_FOUND)
+    row = await _visible_row(get_pool, _DOCUMENT_SQL, document_id, access, "関係図", _DETAIL_NOT_FOUND)
     if row["source"] != SUPPORTED_SOURCE:
         raise HTTPException(status_code=404, detail=_DETAIL_UNSUPPORTED)
-    original = await asyncio.to_thread(find_original, row["source"], row.get("content_hash"))
-    if not original.ok or original.data is None:
-        if original.reason == "mismatch":
-            raise HTTPException(status_code=409, detail=_DETAIL_ORIGINAL_MISMATCH)
-        if original.reason == "unavailable":
-            raise HTTPException(status_code=503, detail=_DETAIL_ORIGINAL_UNAVAILABLE)
-        raise HTTPException(status_code=404, detail=_DETAIL_NO_ORIGINAL)
+    data = await _verified_pdf(row["source"], row.get("content_hash"))
     try:
-        analysis = await asyncio.to_thread(analyze_dorm_rules, original.data)
+        analysis = await asyncio.to_thread(analyze_dorm_rules, data)
     except Exception as exc:  # noqa: BLE001 - PDF の読み取りや条文の分割の失敗。型の名前だけを残す
         logger.warning("条文の関係を読み取れませんでした (%s)", type(exc).__name__)
         raise HTTPException(status_code=500, detail=_DETAIL_UNREADABLE) from None
