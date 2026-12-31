@@ -6,7 +6,7 @@
 
 **状態:**
 
-- **動いているもの:** 2026-12-31 から、DB は AlloyDB Express で、同じインスタンスの中の AlloyDB Auth Proxy を通してつなぐ（[decisions/0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)、証拠等級 A）。切り替えのあとのリビジョン名は、ここに記録していない。その前は、リビジョン `docunavi-mcp-00004-qif` が 100% で（2026-11-09 に配備。2026-11-20 に gcloud の読み取りで確認、証拠等級 A。[decisions/0011](decisions/0011-db-connection-pool-limits.md) の追記）、DB は `DATABASE_URL` で Prisma Postgres に直接つないでいた（2026-11-08 から。Secret の名前は未確認）。接続プールの上限は 1（`DATABASE_POOL_MAX_SIZE=1`）。
+- **動いているもの:** 2026-12-31 から、DB は AlloyDB Express で、同じインスタンスの中の AlloyDB Auth Proxy を通してつなぐ（[decisions/0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)、証拠等級 A）。2027-01-01 から、リビジョン `docunavi-mcp-00006-rdo` が 100% で、DB には読み取り専用のユーザー `docunavi_readonly`（Secret `alloydb-readonly-url`）でつなぐ（gcloud の読み取りと、検索 1 回で確認。証拠等級 A）。2026-12-31 の切り替えからそれまでは `docunavi-mcp-00005-adb` で、読み書きできる `docunavi_app`（Secret `alloydb-database-url`）でつないでいた。移行の前は、リビジョン `docunavi-mcp-00004-qif` が 100% で（2026-11-09 に配備。2026-11-20 に gcloud の読み取りで確認、証拠等級 A。[decisions/0011](decisions/0011-db-connection-pool-limits.md) の追記）、DB は `DATABASE_URL` で Prisma Postgres に直接つないでいた（2026-11-08 から。Secret の名前は未確認）。接続プールの上限は 1（`DATABASE_POOL_MAX_SIZE=1`）。
 - **つなぎ方:** Claude Code の接続名は `app-docunavi`（2026-11-09 までに `docunavi-search` から変えた。[access-separation.md](access-separation.md) の「MCP」の表）。`headersHelper`（`scripts/mcp-auth-header.sh`）で、プロキシなしで直接つなぐ。**開発コンテナからはつながらない**（2027-01-01 に、ヘルパーが使う gcloud をコンテナから外した。使うときはホストから。ホストでの動作は未確認）。
 - **確かめたのは、接続と 1 回の検索まで**（2026-10-21 に Claude Code の会話の中から。2026-11-09 の配備のあとは、検索 1 回で 200）。
 
@@ -109,8 +109,8 @@ local スコープの `{"type":"http","url":"<Cloud Run の URL>/mcp","headersHe
 - **先にやる小さな検証:** `ops/mcp_probe` を `docunavi-mcp-probe` として配備し、プロキシ（3000 番）と local スコープの `claude mcp add --transport http mcp-probe http://127.0.0.1:3000/mcp` で、Claude Code から `ping` が通った（`/mcp` が Connected、`ping` が `pong`）。そのあと `search_documents` を本物の検索につないだ。
 - **ローカルの確認:** `mcp` を入れた環境で全体のテストが通る（13 件を含む）。ローカルで HTTP サーバーとして起動し、`initialize`・`tools/list`・`tools/call` が通ること、DB とキーが無いときに固定文のエラーになることを確かめた。
 - **Docker のビルド:** Cloud Build で `SUCCESS`（1 分 16 秒。開発コンテナーに Docker は無い）。アプリの固定済みの依存と `mcp==1.30.0` は、競合なく入った。
-- **配備:** サービス `docunavi-mcp`（`asia-northeast1`、非公開〔`--no-allow-unauthenticated`〕、最大 1 インスタンス、並行 10。プールの上限は固定の 3 で、`DATABASE_POOL_MAX_SIZE` は未設定。2026-11-09 に、変更前の Cloud Run の設定で確認）、専用のサービスアカウント `docunavi-mcp`。Secret は `database-url-readonly`（読み取り専用ロールの URL。このサービスは読むだけなので、最小権限にした。いまは使っていない）と `gemini-api-key`（無料キー。アプリと共用）の `secretAccessor` だけ。有料キー（`gemini-api-key-paid`）は渡していない。
-- **読み取り専用ロールでの検索:** 同じ検索の SQL が `readonly` ロールで動くこと、書き込みは `read-only transaction` で拒否されること、会話履歴の表は読めないことを、配備の前に確かめた。
+- **配備:** サービス `docunavi-mcp`（`asia-northeast1`、非公開〔`--no-allow-unauthenticated`〕、最大 1 インスタンス、並行 10。プールの上限は固定の 3 で、`DATABASE_POOL_MAX_SIZE` は未設定。2026-11-09 に、変更前の Cloud Run の設定で確認）、専用のサービスアカウント `docunavi-mcp`。Secret は `alloydb-readonly-url`（読み取り専用のユーザー `docunavi_readonly` の URL。このサービスは読むだけなので、最小権限にした。移行の前は `database-url-readonly`）と `gemini-api-key`（無料キー。アプリと共用）の `secretAccessor` だけ。有料キー（`gemini-api-key-paid`）は渡していない。
+- **読み取り専用ロールでの検索:** 同じ検索の SQL が `readonly` ロールで動くこと、書き込みは `read-only transaction` で拒否されること、会話履歴の表は読めないことを、配備の前に確かめた。AlloyDB のユーザー `docunavi_readonly` でも、2027-01-01 に本番の DB で確かめた: 読める表は `chunks` と `documents` だけ、書き込みは既定（`default_transaction_read_only`）を外しても権限で拒否、`checkpoints` と `account` は読めない。ユーザーと権限は `ops/alloydb/setup.sh` が作る。
 - **実際の検索（プロキシ経由、1 回、無料キー）:** 質問「糸くずフィルターの掃除」に対して、洗濯機の説明書の該当箇所が 1 位（類似度 0.80）で返った。Cloud Run のログでは、Gemini の埋め込みの呼び出しは 1 回（200）、質問の本文はログに出ていない。
 - **Claude Code の会話の中から（1 回）:** 同じ質問で、1 位は `aoba_aw820_manual.pdf` p.2（類似度 0.80）、2 位は同 p.2（0.68、乾燥フィルターの記述で関連は薄い）。無料キーで Gemini の埋め込み 1 回、書き込みなし。
 - **直接接続（`headersHelper`）:** `/mcp` が Connected になり、同じ質問で同じ結果（0.80・0.68）が返った。ヘルパーは 10 秒以内に終わった。登録名を `docunavi-search` に置き換えたあとも、ウィンドウの再読み込みのあとの 1 回で同じ結果だった（試験用の `docunavi-search2` は、その後に削除した）。

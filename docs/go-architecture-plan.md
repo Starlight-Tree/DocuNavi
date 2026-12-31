@@ -98,7 +98,7 @@ flowchart LR
 | 13 | 取り込みの制御（定期の突き合わせ） | `app/ingestion/sync.py`（資料群を巡り、取り込み → 埋め込みの順に呼ぶ。終了コードの判断） | R2 | 11・12 経由 | `alloydb-database-url` `gemini-api-key` `r2-app-read` | 19 | Cloud Run Job `docunavi-ingest-sync` |
 | 14 | 取り込みの制御（Queue） | `app/ingestion/queue_worker.py`（Queue から pull、メッセージの検査、ack/retry の判断） | Cloudflare Queues の REST、R2 | 11・12 経由 | 上の 3 つ + `ingest-queue-token` | 39 関数（展開後 70 件） | Cloud Run Job `docunavi-ingest-queue`（2026-10-26 に配備。Scheduler は一時停止） |
 | 15 | 運用の Job | `ops/r2_key_issuer`、`ops/r2_wire`、`ops/budget_guard` | Cloudflare / Cloud Run / Billing の API | なし | 各々 | `test_r2_key_issuer` `test_r2_wire` `test_budget_guard` | Cloud Run Job、Cloud Run functions |
-| 16 | 検索の MCP サーバー | `ops/mcp_search/main.py`（`app.search.vector` を使う） | Gemini | `chunks`（読み取り専用ロール） | `database-url-readonly` `gemini-api-key` | 13 | Cloud Run `docunavi-mcp`（非公開） |
+| 16 | 検索の MCP サーバー | `ops/mcp_search/main.py`（`app.search.vector` を使う） | Gemini | `chunks` `documents`（読み取り専用のユーザー） | `alloydb-readonly-url` `gemini-api-key` | 13 | Cloud Run `docunavi-mcp`（非公開） |
 | 17 | 画面 | `frontend/`（Next.js） | API | なし | 公開用の値のみ | 単体 + E2E | Cloud Run `docunavi-web` |
 
 Job のイメージの履歴（いまの値は [deploy.md](deploy.md) の「本番のいま」）:
