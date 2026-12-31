@@ -1,14 +1,2 @@
-node_modules
-.next
-.next-*
-.open-next
-.wrangler
-.vercel
-.playwright-mcp
-e2e
-test-results
-playwright-report
-playwright.config.ts
-*.tsbuildinfo
-.env
-.env.*
+# Cloud Build に送らないもの（.dockerignore と同じ。イメージに入れないものは、送らない）
+#!include:.dockerignore
