@@ -32,6 +32,10 @@ def test_issuer_is_the_public_web_url_and_test_login_stays_off():
     assert not [n for n in ENV if n.startswith("TEST_LOGIN")]
 
 
+def test_has_no_namespace_so_gcloud_needs_no_extra_api():
+    assert "namespace" not in CONFIG["metadata"]
+
+
 def test_scale_is_capped_and_the_service_has_its_own_account():
     assert TEMPLATE["metadata"]["annotations"]["autoscaling.knative.dev/maxScale"] == "2"
     assert TEMPLATE["spec"]["serviceAccountName"] == "docunavi-auth@docunavi-app.iam.gserviceaccount.com"

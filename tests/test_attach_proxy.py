@@ -97,7 +97,8 @@ def test_service_keeps_all_traffic_on_the_current_revision() -> None:
 def test_drops_what_the_server_manages() -> None:
     out = attach_proxy.attach(SERVICE, tag="alloydb")
     assert "status" not in out
-    assert set(out["metadata"]) == {"name", "namespace", "annotations"}
+    # namespace を書くと、gcloud が Cloud Resource Manager API（このプロジェクトでは無効）を呼んで失敗する
+    assert set(out["metadata"]) == {"name", "annotations"}
     assert out["metadata"]["annotations"] == {"run.googleapis.com/ingress": "all"}
 
 
