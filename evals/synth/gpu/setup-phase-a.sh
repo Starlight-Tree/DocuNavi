@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 
 PROJECT="${PROJECT:-docunavi-synth-$(date +%y%m%d)}"
-FOLDER="${FOLDER:-204792167834}"   # 組織 dev-cloud のフォルダー DocuNavi。組織の外にプロジェクトを作らない（2026-11-20）
+FOLDER="${FOLDER:-982056734631}"   # 組織 Starlight-Tree のフォルダー Development。組織の外にプロジェクトを作らない（2026-11-20）
 REGION=asia-southeast1
 BUCKET="$PROJECT-synth"
 REPO=synth
