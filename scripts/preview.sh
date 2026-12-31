@@ -110,7 +110,7 @@ case "$cmd" in
     echo "--- いまのトラフィック（ロールバック先に、100% のリビジョン名を控える）"
     traffic
     run gcloud run deploy "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
-      --image "$image" --no-traffic --tag "$tag"
+      --no-traffic --tag "$tag" --container app --image "$image"
     echo "--- 配備後のトラフィック（新しいリビジョンが 0%、本番が 100% のままであること）"
     traffic
     ;;

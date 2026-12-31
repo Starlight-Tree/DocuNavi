@@ -77,8 +77,8 @@ steps:
       - |
         set -euo pipefail
         gcloud run deploy "${_SERVICE}" --project "${PROJECT_ID}" --region "${_REGION}" \
-          --image "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${SHORT_SHA}" \
-          --no-traffic --tag "$$(cat /workspace/run-tag)"
+          --no-traffic --tag "$$(cat /workspace/run-tag)" \
+          --container app --image "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${SHORT_SHA}"
         echo "--- 配備後のトラフィック（新しいリビジョンが 0%、本番が 100% のままであること）"
         gcloud run services describe "${_SERVICE}" --project "${PROJECT_ID}" --region "${_REGION}" \
           --format='yaml(status.traffic)'
