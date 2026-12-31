@@ -163,7 +163,7 @@ gh の設定（トークン）は、再ビルドしても残ります。名前�
 
 ### app-docunavi（ホストからだけ）
 
-- 開発コンテナからはつながらない（gcloud が無いため。2027-01-01 から）。使うときは、ホストの Claude Code から、非公開の `docunavi-mcp` へ `headersHelper`（[`scripts/mcp-auth-header.sh`](../scripts/mcp-auth-header.sh)）で直接つなぐ（ホストでの動作は未確認）。ローカルプロキシは使わない。診断と経緯は [docs/mcp-tool-design.md](../docs/mcp-tool-design.md)。
+- 開発コンテナからはつながらない（gcloud が無いため。2027-01-01 から）。使うときは、ホストの Claude Code から、非公開の `docunavi-mcp` へ `headersHelper`（[`scripts/mcp-auth-header.sh`](../scripts/mcp-auth-header.sh)）で直接つなぐ（2027-01-01 に、ホストから検索 1 回で確認）。ローカルプロキシは使わない。診断と経緯は [docs/mcp-tool-design.md](../docs/mcp-tool-design.md)。
 - ヘルパーは Claude Code が実行する。ガードのフックも確認も通らず、ユーザー自身の権限で動く（標準出力が ID トークンになるので、エージェントは実行しない）。
 - 画面の Authenticate を押すと、ヘッダー無しの OAuth 探索になり、403 で失敗する。
 - 旧プロキシ `scripts/mcp-proxy.sh` を実行するときは、実行前に `git diff 399f592 -- scripts/mcp-proxy.sh` が空であることを確かめる。自動再起動ループは足さない。
