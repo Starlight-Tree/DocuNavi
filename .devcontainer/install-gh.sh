@@ -4,7 +4,7 @@
 # feature（ghcr.io/devcontainers/features/github-cli）ではなくスクリプトにしているのは、feature の導入に
 # 失敗するとコンテナの作成ごと止まるため（gcloud のコミュニティ feature が trixie で実際にそうなった）。
 # このスクリプトは失敗しても止まらない（gh が無いだけで、他の作業はできる）。
-# ログインはしない。README の「開発環境の GitHub CLI（gh）」の手順で、ユーザーが行う。
+# ログインはしない。README の「GitHub CLI（gh。読み取り専用）」の手順で、ユーザーが行う。
 set -uo pipefail
 
 if command -v gh >/dev/null 2>&1; then

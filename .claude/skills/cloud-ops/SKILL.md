@@ -5,7 +5,7 @@ description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Goog
 
 # gcloud・gh・MCP・認証情報（詳細）
 
-ルートの [CLAUDE.md](../../../CLAUDE.md) の「gcloud, gh, and MCP guards」が、禁止事項と承認の条件の正本。ガードの層と手順の背景は [.devcontainer/README.md](../../../.devcontainer/README.md)（「開発環境の GitHub CLI（gh）」と「MCP」）。
+ルートの [CLAUDE.md](../../../CLAUDE.md) の「gcloud, gh, and MCP guards」が、禁止事項と承認の条件の正本。ガードの層と手順の背景は [.devcontainer/README.md](../../../.devcontainer/README.md)（「GitHub CLI（gh。読み取り専用）」と「MCP」）。
 フックは `.claude/hooks/guard-cloud-cli.py`（gcloud・gh）と `guard-deploy-cli.py`（wrangler・infisical・prisma の書き込み系。確認に回す。テストは `tests/test_guard_deploy_cli.py`）。誤操作や、取り込んだ文書に埋め込まれた指示による破壊的な操作を防ぐためのもの。
 
 ## gcloud（ホストだけ + ガード）
@@ -20,7 +20,7 @@ description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Goog
 
 ## gh（読み取り専用のトークン + ガード）
 
-開発コンテナの gh には、**このリポジトリだけの読み取り専用トークン**（`Actions` と `Metadata`）を置く（README の「開発環境の GitHub CLI（gh）」）。
+開発コンテナの gh には、**このリポジトリだけの読み取り専用トークン**（`Actions` と `Metadata`）を置く（README の「GitHub CLI（gh。読み取り専用）」）。
 
 - 使うのは `gh run list/view`、`gh pr view`、`gh ruleset view` など。`gh api` は許可リストに無く、毎回確認が出る（GET だけ使う）。コンテナの中でのユーザー自身の gh ログインは勧めない（フル権限のトークンがエージェントから読めてしまう）。
 - ログイン・認証情報には触れない。`gh auth`（`status` を除く）、`GH_TOKEN` などの環境変数の設定、`~/.gh-config` の読み出し、`git credential` はしない。

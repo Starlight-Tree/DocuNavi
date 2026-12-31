@@ -5,7 +5,7 @@
 エージェントが守ることは [CLAUDE.md](../CLAUDE.md) にあります。**禁止と承認の規則は CLAUDE.md に残してある**（止められたら回避しない・フックの「確認」は承認なしに進めない・ガードを外さない・読み取りだけ実行する・トークンを出さない、など）。ここは、その背景と手順の補足です。
 2026-11-18 に、ルートの [CLAUDE.md](../CLAUDE.md) の「gcloud」「MCP connection」「gh」の節から、手順と背景の説明をここへ移した。
 
-## 開発コンテナの構成（Compose）
+## 構成と再ビルド（Compose）
 
 開発コンテナは Compose ベースです（2026-10-22 から）。`devcontainer.json` の `dockerComposeFile` が、`../docker-compose.yml`（api・api-prod・frontend）、`../docker-compose.pg.yml`（db）、
 `../docker-compose.pg-port.yml`（db をホストの `127.0.0.1:5433` に公開）、`.devcontainer/docker-compose.yml`（dev）を重ねて読む。**開くと起動するのは `dev` と `db`**（`runServices`。2026-12-29 から）。
@@ -32,7 +32,7 @@ feature は Dev Containers のビルドでだけ入る。
 **未確認:**
 - ホストで `docker compose up -d` を同じプロジェクト（`docunavi`）に対して実行しても衝突しないこと（ホストで `docker compose ls` も見る）。
 
-## 開発環境の Docker（開発コンテナからは使わない）
+## Docker（開発コンテナからは使わない）
 
 開発コンテナには、ホストの Docker ソケットも、Docker のプロキシも渡しません（ソケットを持つ＝ホストの root とほぼ同じため）。
 Docker の CLI（`docker-cli`・`docker-compose`）はイメージに残っていますが、接続先が無いので使えません（外すと、イメージの下の層が全部作り直しになるので、次に作り直すときに外す。`.devcontainer/Dockerfile` のコメント）。
@@ -82,7 +82,7 @@ Docker の許可の規則は、プロキシと一緒に外した（2026-12-29）
     --restrictions=resourcemanager.projects.delete --reason="agent guard" --origin=agent-guard
   ```
 
-## 開発環境の GitHub CLI（gh）
+## GitHub CLI（gh。読み取り専用）
 
 開発コンテナには `gh` が入ります（イメージのビルド時。`.devcontainer/Dockerfile`。`install-gh.sh` は残してあるが、`postCreateCommand` からは呼ばない）。CI の実行結果やログ、ルールセットなど、GitHub の参照に使います。
 エージェントには**読み取り専用**だけを持たせ、書き込み（PR の作成、設定の変更）はあなたが行います。
@@ -172,7 +172,7 @@ gh の設定（トークン）は、再ビルドしても残ります。名前�
 
 **公式 MCP（`infisical`。2026-11-07）:** `.devcontainer/infisical-mcp.sh`（`@infisical/mcp@0.0.25`）を、`register-infisical-mcp.sh` が user スコープに登録する（起動のたびに `postStartCommand` が呼ぶ。登録は `~/.claude` のボリュームに残る。2026-11-09 に local から変えた）。資格情報は登録に入れず、`~/.infisical/identity` から起動時に読む（Client Secret を発行し直しても、登録はそのまま）。使えるツールは `list-secrets` だけ（`infisical-mcp.sh` の `INFISICAL_ENABLED_TOOLS` で絞っている）で、値は `<masked>` になる。マシン ID は viewer なので、書き込みは権限でも断られる。**秘密の値は MCP で入れない**（値がエージェントの会話を通る）。値の登録は、利用者が端末で CLI を使う（`read -rs` で受け、一時ファイルを `infisical secrets set --file` に渡す）。
 
-### 開発環境のブラウザー確認（Playwright MCP）
+### Playwright MCP（画面の確認）
 
 開発コンテナには、エージェントが画面を開いて確認するための Playwright MCP が入ります。資料一覧や PDF の表示、チャットの出典、
 console と network のエラーを、スクリーンショット付きで確かめるために使います。アプリのコードや本番の環境には関係しません。
@@ -202,7 +202,7 @@ PDF は、開いてから描画が終わるまで数秒かかります（すぐ�
 - 再ビルドで確かめたのは、Chromium のキャッシュ（ボリューム）が残ること、MCP の登録が有効なことです。ライブラリーの導入は、以前は `postCreateCommand` の apt で、再ビルド直後にロックの競合で失敗したことがありました。
   今はライブラリーをイメージに入れたので、`postCreateCommand` に apt は残りません（ロックの競合も、試し直しの処理もありません）。移したあとの再ビルドで、Chromium の起動（`--version` と、ヘッドレスでの DOM の出力）と Playwright MCP での画面の操作を確かめました。
 
-## 開発環境の Infisical
+## Infisical（CLI とログイン）
 
 開発用の秘密情報の置き場（Infisical Cloud の Free プラン。2026-11-02 に追加）。本番（Cloud Run・Cloudflare の Worker）の秘密は対象外。サードパーティの Feature は使わない。
 

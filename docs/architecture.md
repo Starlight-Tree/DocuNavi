@@ -178,7 +178,7 @@ flowchart TB
   [development.md](development.md) の「ローカルの標準構成」）です。ほかに、開発コンテナの `.venv` での `uvicorn`（8000 番）と、ホストでの `docker compose up`（`docunavi-api`。DB につながず、モックモードで動く。ポートは公開せず、`docunavi-frontend`（next dev）のホストの 3010 番経由で使う。
   API を直接見るのは `docker-compose.api-port.yml` を重ねたときだけで、ホストの 8010 番）があります。開発コンテナには Docker が無いので、compose はホスト側で実行します。
   開発コンテナ自体も Compose ベースで（`.devcontainer/docker-compose.yml`）、開くと、開発用の DB（`db`。`docker-compose.pg.yml`）だけが一緒に起動します（2026-12-29 から。`api` `frontend` は起動しません。
-  [.devcontainer/README.md](../.devcontainer/README.md) の「開発コンテナの構成（Compose）」）。
+  [.devcontainer/README.md](../.devcontainer/README.md) の「構成と再ビルド（Compose）」）。
 - 検索（`chunks`）と会話履歴は、同じ Postgres（`DB_BACKEND=pg` と `DATABASE_URL`）です。本物の LLM では `DATABASE_URL` と `GEMINI_API_KEY` が必須で、
   無いとモックモード（キー未設定）か、起動の失敗になります（[search-design.md](search-design.md)）。
 - 秘密情報の置き場所は、実行時の環境変数だけです。値は文書にも画像にも書きません。

@@ -202,7 +202,7 @@ def test_the_deny_reason_does_not_echo_secrets_or_the_whole_command():
     assert len(err) < 600
 
 
-# --- gh（GitHub CLI）。読み取り専用の細粒度トークンを置く前提（README の「開発環境の GitHub CLI（gh）」）---
+# --- gh（GitHub CLI）。読み取り専用の細粒度トークンを置く前提（README の「GitHub CLI（gh。読み取り専用）」）---
 
 
 @pytest.mark.parametrize(

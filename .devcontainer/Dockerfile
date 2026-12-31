@@ -11,7 +11,7 @@
 # gcloud は入れない（2027-01-01）。GCP の操作はホストで行う（README の「GCP の操作（ホストで行う）」）。
 #
 # gh は、公式の apt リポジトリから入れる（鍵は signed-by で登録する）。
-# このイメージにログイン情報は含めない（ログインは README の「開発環境の GitHub CLI（gh）」の手順で、
+# このイメージにログイン情報は含めない（ログインは README の「GitHub CLI（gh。読み取り専用）」の手順で、
 # ユーザーが行う）。
 # ビルドに失敗したら、コンテナの作成も失敗する（postCreateCommand のときと違って、ツールが無いままでは起動しない）。
 # 戻し方は、この変更のコミットを git revert して、再ビルドする（ボリュームには触れないので、ログインは残る）。
@@ -34,7 +34,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 # 日常のツール: gh、Docker の CLI と Compose（docker compose のプラグイン）。
 # Docker は Debian 13 のパッケージで、ソケットもデーモンも含まない。
-# 2026-12-29 に読み取り専用のプロキシを外したので、接続先は無い（使えない。.devcontainer/README.md の「開発環境の Docker」）。
+# 2026-12-29 に読み取り専用のプロキシを外したので、接続先は無い（使えない。.devcontainer/README.md の「Docker（開発コンテナからは使わない）」）。
 # この層を変えると、下の層（Claude Code の約 340MB の取得を含む）が全部作り直しになるので、CLI を外すのは、次に下の層を作り直すときにする。
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \

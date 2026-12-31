@@ -4,7 +4,7 @@
 # ホストの `docker compose up`（ルートの docker-compose.yml だけ）には dev は含まれない。
 #
 # 相対パスは、最初のファイル（../docker-compose.yml）のあるリポジトリ直下が基準（このファイルの場所ではない）。
-# 経緯と確認の状況は .devcontainer/README.md の「開発コンテナの構成（Compose）」。
+# 経緯と確認の状況は .devcontainer/README.md の「構成と再ビルド（Compose）」。
 services:
   dev:
     build:
@@ -48,12 +48,12 @@ services:
       - ./.claude/handoff:/workspaces/docunavi/.claude/handoff
       # コンテナを再ビルドしても Claude Code の履歴・認証情報が消えないよう、~/.claude を名前付きボリュームに永続化する。
       # gh の設定（トークンを含む）も、読み取り専用の細粒度トークンだけを置く前提で、同じく永続化する
-      # （README の「開発環境の GitHub CLI（gh）」）。
+      # （README の「GitHub CLI（gh。読み取り専用）」）。
       - claude-config:/home/vscode/.claude
       - gh-config:/home/vscode/.gh-config
       # ~/.infisical は Infisical CLI の状態と、マシンアイデンティティの資格情報（ユーザーが置く。client secret は平文・権限 600。Viewer 固定）。
       # 再ビルドで消えないよう、名前付きボリュームに残す（ユーザーが決定、2026-11-02）。イメージ・Git には含めない。
-      # 消し方と再設定は .devcontainer/README.md の「開発環境の Infisical」。
+      # 消し方と再設定は .devcontainer/README.md の「Infisical（CLI とログイン）」。
       - infisical-config:/home/vscode/.infisical
       - playwright-browsers:/home/vscode/.cache/ms-playwright
       # Project Manager の projects.json（docunavi と jobnavi で共有。資格情報は入れない）。
