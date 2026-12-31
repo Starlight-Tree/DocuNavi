@@ -116,7 +116,7 @@ Infisical CLI がプロジェクトを選ぶ `.infisical.yaml` も Git 管理外
 
 ## push 前の確認とコマンドの癖（2026-11-17〜18 に CI を落とした経験から）
 
-- **Python:** 変えたファイル単位で `ruff format --check` と `ruff check` を実行する（省いて CI の format が落ちた）。コンテナの ruff は CI と版が違い、`ops/setup_agent_vault.py` を誤って違反と出すので、これは無視する。
+- **Python:** 変えたファイル単位で `ruff format --check` と `ruff check` を実行する（省いて CI の format が落ちた）。コンテナの ruff は CI と版が違う。
 - **Dockerfile やその行を固定するテスト**（`tests/test_migrate.py` など）を変えたら、push 前に全体のテストを実行する（実行せずに push して Backend tests が落ちた）。テストはコンテナで実行する（ホストの `.venv/bin/python` はコンテナのパスを指して動かない）。
 - **ワークフロー（`.github/workflows`）:** push 前に YAML をパースし（`ruby -ryaml -e 'YAML.load_file("…")'`）、actionlint を実行する（下の「依存の更新」の `requirements-lint.txt`、または `docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:latest`）。`: ` を含む値は引用符で囲む（省いて CI が 0 ジョブで失敗した）。
 - **`gcloud run jobs update --args`:** 区切り文字 `^@^` は、メールの `@` と衝突する。メールを含むなら `^#^` を使う。zsh では `$P` の単語分割が効かないので、配列 `"${P[@]}"` を使う。
