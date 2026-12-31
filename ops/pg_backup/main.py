@@ -27,9 +27,22 @@ from urllib.parse import parse_qs, unquote, urlsplit
 log = logging.getLogger("pg-backup")
 
 KEY_PREFIX = "pg/"
+LIST_TIMEOUT_SECONDS = 60
 DUMP_TIMEOUT_SECONDS = 480
 # 復元に要る表が、ダンプに入っているかの確認（無ければ、空のダンプを保存してしまった可能性）
 REQUIRED_TABLES = ("documents", "chunks", "user", "account")
+# 写さない表: アプリの表（持ち主は documents と同じ）でないもの＝AlloyDB の内部の表と、マイグレーションの記録。
+# つなぐユーザー docunavi_app はどちらも読めず、読めない表が 1 つでもあると pg_dump は全体を失敗にする。
+# 権限の漏れでアプリの表が読めないときは、ここに入らないので、黙って抜けずに失敗する
+SKIPPED_TABLES_SQL = """
+select format('%I.%I', n.nspname, c.relname)
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+ where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+   and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+   and (c.relowner <> (select relowner from pg_class where oid = 'public.documents'::regclass)
+        or c.oid = to_regclass('public.schema_migrations'))
+ order by 1
+"""
 EXIT_CONFIG, EXIT_DUMP, EXIT_VERIFY, EXIT_UPLOAD, EXIT_MONTHLY = 2, 3, 4, 5, 6
 # 月次の長期保持の置き場。通常のダンプのキー（pg/docunavi-…）と重ならないので、ライフサイクル規則を別にできる
 MONTHLY_PREFIX = "pg/monthly/"
@@ -100,24 +113,33 @@ def redact(text: str, secrets: list[str]) -> str:
     return text
 
 
-def run_dump(path: Path, env: dict[str, str], runner: Callable[..., Any] = subprocess.run) -> None:
-    secrets = [env.get("PGPASSWORD", ""), env.get("PGUSER", "")]
+def _run_client(cmd: list[str], env: dict[str, str], timeout: int, runner: Callable[..., Any]) -> str:
+    """psql・pg_dump を流して、標準出力を返す。"""
     try:
         result = runner(
-            ["pg_dump", "--format=custom", "--no-owner", "--no-privileges", "--file", str(path)],
+            cmd,
             env={"PATH": os.environ.get("PATH", ""), **env},
             capture_output=True,
             text=True,
-            timeout=DUMP_TIMEOUT_SECONDS,
+            timeout=timeout,
             check=False,
         )
     except subprocess.TimeoutExpired as e:
-        raise BackupError(EXIT_DUMP, "pg_dump timed out") from e
+        raise BackupError(EXIT_DUMP, f"{cmd[0]} timed out") from e
     if result.returncode != 0:
         # 失敗の理由が分からないと直せないので、先頭の数行だけ、秘密を伏せて出す
-        for line in redact(result.stderr or "", secrets).splitlines()[:5]:
-            log.error("pg_dump: %s", line[:200])
-        raise BackupError(EXIT_DUMP, f"pg_dump failed (exit {result.returncode})")
+        for line in redact(result.stderr or "", [env.get("PGPASSWORD", ""), env.get("PGUSER", "")]).splitlines()[:5]:
+            log.error("%s: %s", cmd[0], line[:200])
+        raise BackupError(EXIT_DUMP, f"{cmd[0]} failed (exit {result.returncode})")
+    return result.stdout or ""
+
+
+def run_dump(path: Path, env: dict[str, str], runner: Callable[..., Any] = subprocess.run) -> None:
+    listed = _run_client(["psql", "-XAtq", "-c", SKIPPED_TABLES_SQL], env, LIST_TIMEOUT_SECONDS, runner)
+    skipped = [f"--exclude-table={name}" for name in listed.splitlines() if name]
+    log.info("tables left out: %d", len(skipped))
+    dump = ["pg_dump", "--format=custom", "--no-owner", "--no-privileges", *skipped, "--file", str(path)]
+    _run_client(dump, env, DUMP_TIMEOUT_SECONDS, runner)
 
 
 def verify_dump(path: Path, runner: Callable[..., Any] = subprocess.run) -> int:

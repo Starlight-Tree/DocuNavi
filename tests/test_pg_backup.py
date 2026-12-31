@@ -55,12 +55,42 @@ def test_run_dump_passes_the_password_by_environment_only(tmp_path: Path) -> Non
 
     def runner(cmd, **kw):
         seen.update(cmd=cmd, env=kw["env"])
-        return SimpleNamespace(returncode=0, stderr="")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     backup.run_dump(tmp_path / "x.dump", backup.libpq_env(URL), runner)
     assert PASSWORD not in " ".join(seen["cmd"]) and "dbuser" not in " ".join(seen["cmd"])
     assert seen["env"]["PGPASSWORD"] == PASSWORD
     assert "--format=custom" in seen["cmd"] and "--no-owner" in seen["cmd"]
+
+
+def test_run_dump_leaves_out_the_tables_the_app_role_cannot_read(tmp_path: Path) -> None:
+    # docunavi_app は schema_migrations と AlloyDB の内部の表を読めない。1 つでも残すと、pg_dump は全体を失敗にする
+    calls: list[list[str]] = []
+
+    def runner(cmd, **kw):
+        calls.append(cmd)
+        stdout = 'public.schema_migrations\npublic."Internal"\n' if cmd[0] == "psql" else ""
+        return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+
+    backup.run_dump(tmp_path / "x.dump", backup.libpq_env(URL), runner)
+    listed, dump = calls
+    assert listed[0] == "psql" and "schema_migrations" in listed[-1]
+    assert [a for a in dump if a.startswith("--exclude-table")] == [
+        "--exclude-table=public.schema_migrations",
+        '--exclude-table=public."Internal"',
+    ]
+
+
+def test_run_dump_does_not_start_when_the_table_list_fails(tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    def runner(cmd, **kw):
+        calls.append(cmd[0])
+        return SimpleNamespace(returncode=2, stdout="", stderr="")
+
+    with pytest.raises(backup.BackupError) as e:
+        backup.run_dump(tmp_path / "x.dump", {}, runner)
+    assert e.value.code == backup.EXIT_DUMP and calls == ["psql"]
 
 
 def test_run_dump_failure_redacts_the_password_in_the_log(tmp_path: Path, caplog) -> None:

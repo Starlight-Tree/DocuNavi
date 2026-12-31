@@ -5,7 +5,7 @@
 | 項目 | 内容 |
 |---|---|
 | 保存先 | R2 バケット `docunavi-backups`（非公開、APAC）。キーは `pg/docunavi-YYYYMMDD-HHMMSS.dump`（UTC） |
-| 形式 | `pg_dump --format=custom --no-owner --no-privileges`。全表（`account` のトークンと `jwks` の秘密鍵を含む。バケットは非公開のまま） |
+| 形式 | `pg_dump --format=custom --no-owner --no-privileges`。アプリの全表（`account` のトークンと `jwks` の秘密鍵を含む。バケットは非公開のまま）。**入らないのは、マイグレーションの記録 `schema_migrations` と、AlloyDB の内部の表**（つなぐユーザー `docunavi_app` が読めない。1 つでも残すと `pg_dump` 全体が失敗する）。空の DB に戻すときは、先に `ops/alloydb/setup.sh` で表と記録を作り、データだけを戻す（`pg_restore --data-only`） |
 | 保持 | 通常のダンプ（`pg/docunavi-*`）は **14 日**。バケットのライフサイクル規則 `delete-after-14d`（プレフィックス `pg/docunavi-`。削除は期限後おおむね 24 時間以内。週 1 回なので 2〜3 世代が残る）。**月次の長期保持**: その月の最初のバックアップを、Job が R2 の中で `pg/monthly/docunavi-YYYYMM.dump`（UTC の月）に写す（サーバー側のコピー。DB には触れない）。規則 `delete-monthly-after-400d`（プレフィックス `pg/monthly/`）が **400 日**で消す。Job は消さない |
 | 実行 | Cloud Scheduler `docunavi-pg-backup-daily`（名前は毎日だった頃のまま。IAM を作り直さないため残す）、毎週日曜 00:00 JST（＝土曜 15:00 UTC。cron `0 0 * * 0`、タイムゾーン `Asia/Tokyo`。2026-11-10 に毎日 18:30 UTC〔03:30 JST〕から変更） |
 | 接続 | Secret Manager `alloydb-database-url`（版 **1** に固定）。Job の中の AlloyDB Auth Proxy（`127.0.0.1:5432`）を通す。**未確認:** 新しい DB での定期実行（最初は 2027-01-03） |
