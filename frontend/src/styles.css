@@ -1825,22 +1825,6 @@ textarea {
   gap: 0.25rem 0.75rem;
 }
 
-/* チャットの上の帯。メッセージの一覧だけがスクロールするので、置くだけで固定される */
-.chat-context-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1rem;
-  padding: 0.5rem var(--chat-pad);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-  font-size: 0.9rem;
-}
-
-.chat-context-back {
-  font-size: 0.9rem;
-}
-
 .chat-context-target {
   color: var(--text-muted);
 }
@@ -1966,7 +1950,6 @@ textarea {
 .scope-menu-note,
 .scope-menu-count,
 .scope-menu-hint,
-.scope-picker-hint,
 .scope-picker-failure {
   color: var(--text-muted);
   font-size: 0.78rem;

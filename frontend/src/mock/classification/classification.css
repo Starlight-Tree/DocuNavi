@@ -145,6 +145,27 @@
 
 /* ---- チャットの質問対象の帯 ---- */
 
+/* チャットの上の帯。メッセージの一覧だけがスクロールするので、置くだけで固定される */
+.chat-context-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem var(--chat-pad);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.9rem;
+}
+
+.chat-context-back {
+  font-size: 0.9rem;
+}
+
+.scope-picker-hint {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
 .cm-bar {
   position: relative;
   column-gap: 0.75rem;

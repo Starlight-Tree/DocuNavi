@@ -8,7 +8,7 @@ import { DeleteDialog, SettingsDialog } from './SimpleDialogs';
 import { Sidebar } from './Sidebar';
 import { UploadDialog } from './UploadDialog';
 import type { View } from './types';
-
+import './mock.css';
 
 /** ?view=documents で、資料画面から開ける（再読み込みしても、いまの画面に戻れる）。 */
 function readInitialView(): View {
