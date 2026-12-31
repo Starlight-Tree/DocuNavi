@@ -1,8 +1,54 @@
-# 開発コンテナの GitHub CLI とガード（GCP の操作はホスト）
+# 開発コンテナ（構成・道具・ガード）
 
-この開発コンテナ（Claude Code を動かす環境）に、トークンを置くときの手順と、それを守る層の説明です。
+開発コンテナ（Claude Code を動かす環境）の構成と、トークンを置くときの手順、それを守る層の説明です。
 アプリを動かすだけなら読む必要はありません。コマンドはリポジトリのルートで実行します。
-エージェントが守ることは [CLAUDE.md](../CLAUDE.md) にあります。
+エージェントが守ることは [CLAUDE.md](../CLAUDE.md) にあります。**禁止と承認の規則は CLAUDE.md に残してある**（止められたら回避しない・フックの「確認」は承認なしに進めない・ガードを外さない・読み取りだけ実行する・トークンを出さない、など）。ここは、その背景と手順の補足です。
+2026-11-18 に、ルートの [CLAUDE.md](../CLAUDE.md) の「gcloud」「MCP connection」「gh」の節から、手順と背景の説明をここへ移した。
+
+## 開発コンテナの構成（Compose）
+
+開発コンテナは Compose ベースです（2026-10-22 から）。`devcontainer.json` の `dockerComposeFile` が、`../docker-compose.yml`（api・api-prod・frontend）、`../docker-compose.pg.yml`（db）、
+`../docker-compose.pg-port.yml`（db をホストの `127.0.0.1:5433` に公開）、`.devcontainer/docker-compose.yml`（dev）を重ねて読む。**開くと起動するのは `dev` と `db`**（`runServices`。2026-12-29 から）。
+アプリ（Worker・API・画面）は、`dev` の中のプロセスとして `scripts/dev.sh` が起動する。`api` `frontend` は、使うときにホストの `docker compose` で起動する（[docs/development.md](../docs/development.md) の「Docker Compose での起動（補助）」）。
+
+**`api-prod`（profile `prod`、2026-10-26）** は本番相当の起動の確認用で、使うときはホストで名前を指定して起動する（手順は [docs/development.md](../docs/development.md) の「本番相当の起動の確認」）。
+
+| 項目 | 内容 |
+|---|---|
+| コンテナ | 開くと起動するのは `docunavi-devcontainer`（dev）と `docunavi-db`（db。dev は、db が healthy になってから起動する）。`docunavi-api`・`docunavi-frontend`・`docunavi-api-prod` は、ホストで起動したときだけ |
+| ネットワーク | 1 つ: `docunavi-frontend-net`（dev・db・frontend・api）。dev は、サービス名 `db`（5432）で DB に届く。開発コンテナを開発用の DB に届かせることは、2026-12-29 に利用者が承認した（それまでは、プロキシ用の `docunavi-dev` だけに繋ぎ、DB にも api にも直接は届かせなかった）。ホストで `api`・`frontend` を起動している間は、それらにも届く |
+| ポート | dev は `127.0.0.1:3000`（画面）、db は `127.0.0.1:5433`。ホストの Compose の frontend は `3010`、api は `docker-compose.api-port.yml` を重ねたときだけ `127.0.0.1:8010` |
+| 設定の置き場所 | dev の定義は `.devcontainer/docker-compose.yml`。`containerEnv` は `devcontainer.json` にも残し（場所を変えない）、同じ値を dev の `environment` にも置く。どちらが効いているかは分からないので、変えるときは両方。アプリの環境変数（DB の接続先・認証・LLM のキー）は、dev の `environment` に置かない（`scripts/dev.sh` が、起動するプロセスごとに渡す） |
+| ボリューム | dev は 5 つ。`.devcontainer/docker-compose.yml` の `volumes` で名前を指定した。`claude-code-config-<ID>`・`gh-config-<ID>`・`infisical-config-<ID>`・`playwright-browsers-<ID>` と、`devcontainer-shared-project-manager`（jobnavi と共有。external なので、無ければホストで 1 回 `docker volume create devcontainer-shared-project-manager` を実行してから起動する）。履歴・ログイン・トークンは、再ビルドしても残る（2026-10-22 に確認）。DB のデータは `docunavi_docunavi_pgdata`（`docker-compose.pg.yml`。消さない） |
+| プロジェクト名 | `docker-compose.yml` の `name: docunavi` で固定（ホストの `docker compose up` と同じコンテナ・ボリュームを使う）。開発コンテナ経由で作った `dev`・`db` のプロジェクト名も `docunavi`（2026-12-29 に、コンテナのラベルで確認） |
+| 閉じたとき | 2026-11-11 から `shutdownAction: none`。ウィンドウの切断（Host ⇄ 開発コンテナの切り替え・再読み込み・閉じる）で止まらない。止めるときは明示的に（docs/development.md「開発コンテナの停止と切り替え」）。以前の `stopCompose` は、切断の 10 秒後までに再接続が終わらないと `stop -t 0 dev` で止まった。画面 3000 は `ports: 127.0.0.1:3000:3000` で公開。サーバー（Worker・API・画面）は `postStartCommand` の `scripts/dev.sh autostart` が、Dev Containers 経由の起動のたびに起こす（動いていれば何もしない。`docker start` 単体では実行されない。結果は `/tmp/docunavi-dev-local/autostart.log`） |
+| api が失敗するとき | 実キーの `.env` だと、api は DB を持たないので起動の検査に失敗し、`unhealthy` のまま止まるはず（コード上の読み。実機では未確認。`uvicorn --reload` なので、コンテナは落ちず、再起動もされない）。モックモードで動かす（development.md の「ローカルの構成」）。開発コンテナ経由の起動だけ、`frontend` の待ちを `service_started` に緩めて、作成が止まらないようにした |
+
+**再ビルドは VS Code の「Dev Containers: Rebuild Container」で行う（2026-11-11）。** ホストの端末からは `devcontainer up --workspace-folder . --remove-existing-container`（Dev Containers の CLI。2026-12-29 に、これで作り直した）。
+ホストの `docker compose build dev` は、node・python の feature が入らないイメージ（`docunavi-dev:latest`）を作り、`npx`・`python3` が無くなって MCP（github・infisical・playwright）が起動しなくなる。
+feature は Dev Containers のビルドでだけ入る。
+作成が失敗したら、VS Code の「Open in recovery container」から、ログ（`docker compose up` のエラー）を見る。
+
+**未確認:**
+- ホストで `docker compose up -d` を同じプロジェクト（`docunavi`）に対して実行しても衝突しないこと（ホストで `docker compose ls` も見る）。
+
+## 開発環境の Docker（開発コンテナからは使わない）
+
+開発コンテナには、ホストの Docker ソケットも、Docker のプロキシも渡しません（ソケットを持つ＝ホストの root とほぼ同じため）。
+Docker の CLI（`docker-cli`・`docker-compose`）はイメージに残っていますが、接続先が無いので使えません（外すと、イメージの下の層が全部作り直しになるので、次に作り直すときに外す。`.devcontainer/Dockerfile` のコメント）。
+
+- コンテナの起動・停止・ログ・`docker compose` は、ホストで行います。
+- 開発コンテナの中のサーバー（Worker・API・画面）のログは、`/tmp/docunavi-dev-local/` の `worker.log`・`api.log`・`web.log`（状態は `scripts/dev.sh status`）。
+- 開発用の DB（`docunavi-db`）のログは、ホストで `docker logs docunavi-db`。中から DB を見るときは `psql -h db -U docunavi -d docunavi`（`psql` はイメージに入れてある）。
+
+2026-10-21 から 2026-12-29 までは、読み取り専用のソケットプロキシ（`docker ps` とログだけを通す）を置いていました。
+アプリを開発コンテナの中のプロセスにして、見る相手のコンテナがふだんは無くなったので、2026-12-29 に利用者の承認で外しました。
+外した物: プロキシのコンテナと定義、ネットワーク `docunavi-dev`、`initializeCommand`、`DOCKER_HOST`、ログを読むスクリプト、開発コンテナ側の拡張 Container Tools。
+
+### 権限設定（`.claude/settings.json`）
+
+Docker の許可の規則は、プロキシと一緒に外した（2026-12-29）。残してある拒否の規則は `docker inspect` `exec` `run` `rm` `rmi` `system` と、`docker compose config` `up` `down` `restart`。
+開発コンテナの中では、どれも相手がいない。規則を変えるときは、ユーザーの承認を得てから。
 
 ## GCP の操作（ホストで行う）
 
@@ -10,7 +56,7 @@
 
 - 以前は、コンテナの gcloud にあなたのアカウントでログインし、閲覧専用の `docunavi-viewer`（運用用プロジェクト `docunavi-ops`）になりすましていました。
   使われていたのは直近 30 日で 1 日だけで、頼っている自動の処理も無かったため、gcloud ごと外しました。コンテナの中に、あなたの権限で動くログインが残らなくなります。
-- コンテナから非公開の `docunavi-mcp` へは、つながりません（ID トークンを gcloud で作るため）。使うときは、ホストの Claude Code から [scripts/mcp-auth-header.sh](../scripts/mcp-auth-header.sh) でつなぎます（ホストでの動作は未確認）。
+- コンテナから非公開の `docunavi-mcp` へは、つながりません（ID トークンを gcloud で作るため。つなぎ方は、下の「app-docunavi（ホストからだけ）」）。
 - `scripts/dev.sh gemini-key-info` は、コンテナの中では「確認できませんでした」と出ます。[AI Studio](https://aistudio.google.com/apikey) で確かめます。
 - `.claude/hooks/guard-cloud-cli.py` と `.claude/settings.json` の gcloud の規則は残します。ホストでこのリポジトリを開いた Claude Code にも効くためです。
 
@@ -40,6 +86,7 @@
 
 開発コンテナには `gh` が入ります（イメージのビルド時。`.devcontainer/Dockerfile`。`install-gh.sh` は残してあるが、`postCreateCommand` からは呼ばない）。CI の実行結果やログ、ルールセットなど、GitHub の参照に使います。
 エージェントには**読み取り専用**だけを持たせ、書き込み（PR の作成、設定の変更）はあなたが行います。
+エージェントが使うのは `gh run list/view`、`gh pr view`、`gh ruleset view` などです。`gh api` は GET だけを使います（許可リストに無く、毎回確認が出ます。下の表の「権限ルール」）。
 
 | 層 | 内容 |
 |---|---|
@@ -48,7 +95,7 @@
 | 権限ルール | `.claude/settings.json`: 読み取り系の gh（`run` / `pr` / `issue` / `workflow` / `ruleset` / `release` / `repo view`）だけ許可し、gh の設定ディレクトリの読み取りを拒否します。**`gh api` は許可リストに入れていません**（毎回確認します。フックの見落としが、そのまま実行にならないようにするためです） |
 
 gh の設定（トークン）は、再ビルドしても残ります。名前付きボリュームを `~/.gh-config` にマウントし、
-`GH_CONFIG_DIR` で gh にそこを使わせています（`~/.config/gh` に直接マウントすると、`~/.config` が root 所有で作られ、
+`GH_CONFIG_DIR=~/.gh-config` で gh にそこを使わせています（`~/.config/gh` に直接マウントすると、`~/.config` が root 所有で作られ、
 他のツールが書けなくなるおそれがあるためです）。読み取り専用で期限付きのトークンだけを置く前提なので、残しています。
 コンテナにはキーリングが無く、トークンは平文のファイルとして保存されます。フックは境界ではありません（Claude Code の公式文書も、権限ルールを「境界ではない」と明記しています。`--dangerously-skip-permissions` は使わないでください。設定で無効にしています）。
 コマンド文字列の検査なので、実行時に決まる値に隠した操作（`read` で受けた値や、コマンドの出力をプログラム名にする書き方）、
@@ -59,7 +106,7 @@ gh の設定（トークン）は、再ビルドしても残ります。名前�
 
 - **コンテナの中では、`gh auth login`（ブラウザ・デバイスフロー）を実行しません。** `GH_CONFIG_DIR` は人間とエージェントで共有なので、
   あなたのアカウント権限（全リポジトリへの書き込み）のトークンが保存されると、エージェントの gh もそれを使えてしまい、
-  読み取り専用にした意味がなくなります。コンテナの中で行うログインは、下の手順 2 の `--with-token`（読み取り専用トークン）だけです。
+  読み取り専用にした意味がなくなります。コンテナの中で行うログインは、下の手順 2 の `--with-token`（読み取り専用トークン）だけです。エージェントも、コンテナの中でのあなた自身のログインを勧めません。
 - **書き込み（PR の作成・マージ、設定やルールセットの変更）は、ホスト側（Mac）の gh かブラウザで行います。** コンテナの gh は
   読み取り専用トークンなので、実行しても権限不足で失敗します。エージェントは、書き込みのコマンドを提示するだけです。
 
@@ -86,7 +133,7 @@ gh の設定（トークン）は、再ビルドしても残ります。名前�
    gh ruleset list                                 # Administration を付けた場合（読めなければ、ブラウザで確認）
    ```
 
-期限（90 日）が切れると 401 になります。新しいトークンを作って（または再生成して）、手順 2 をやり直してください。
+期限（90 日）が切れると 401 になります。新しいトークンを作って（または再生成して）、手順 2 をやり直してください。エージェントは、401 が返ったら期限切れの可能性が高いので、あなたに更新を頼みます。
 忘れないよう、期限の日をカレンダーに入れておくと確実です。
 やめるときは、`gh auth logout` でトークンを消せます（再ビルドでは消えません）。
 
@@ -101,34 +148,31 @@ gh の設定（トークン）は、再ビルドしても残ります。名前�
 | エージェントに PR の作成まで任せたい | 書き込み専用の短期トークンを、読み取り用とは別に持つ。実行は人間の承認を残す |
 | 90 日の更新も負担になった | GitHub App 化を検討する |
 
-## エージェント運用の補足（gh・MCP）
+## MCP
 
-2026-11-18 に、ルートの [CLAUDE.md](../CLAUDE.md) の「gcloud」「MCP connection」「gh」の節から、手順と背景の説明をここへ移した（本文は変えていない）。
-**禁止と承認の規則は CLAUDE.md に残してある**（止められたら回避しない・フックの「確認」は承認なしに進めない・ガードを外さない・読み取りだけ実行する・トークンを出さない、など）。ここは、その背景と手順の補足。
+### GitHub MCP（Actions の起動と監視。ヘルパーが失敗したときの診断もここ）
 
-### gh（読み取り専用のトークン + ガード）の補足
-
-- 開発コンテナの gh には、**このリポジトリだけの読み取り専用トークン**（`Actions` と `Metadata`）を置く。再ビルドしても残る（`GH_CONFIG_DIR=~/.gh-config`。「開発環境の GitHub CLI（gh）」）。
-- 使うのは `gh run list/view`、`gh pr view`、`gh ruleset view` など。`gh api` は許可リストに無く、毎回確認が出る（GET だけ使う）。
-  コンテナの中でのユーザー自身の gh ログインは勧めない（`GH_CONFIG_DIR` を共有するため、フル権限のトークンがエージェントから読めてしまう）。
-- 401 が返ったら期限切れの可能性が高いので、ユーザーに更新を頼む。
-
-### GitHub MCP（`github`。Actions の起動と監視だけ）の補足
-
-- user スコープ。トークンは GitHub App（`docunavi-agent-actions`）の installation トークン（このリポジトリだけ、`Actions: write` `Metadata: read`、1 時間）で、
+- 登録名は `github`（Actions の起動と監視だけ）。user スコープ。トークンは GitHub App（`docunavi-agent-actions`）の installation トークン（このリポジトリだけ、`Actions: write` `Metadata: read`、1 時間）で、
   `headersHelper`（`scripts/github-mcp-header.sh`）が、Infisical（`docunavi-github`）の秘密鍵から作る。App の作成は `scripts/github-app-setup.py`（ホストで 1 回）。機能は `actions` だけに絞る。
 - エージェントが使うのは `actions_run_trigger`（`run_workflow`、`deploy.yml` を `main` で）と、`actions_list` `actions_get` `get_job_logs`（監視）。
   `rerun` `cancel` は、言葉で頼まれたときだけ（「y」だけでは足りない）。ヘルパーはエージェントが実行せず、トークンを表示・保存しない。
 - Environment「production」の必須レビュアーは外してある（許可するブランチは `main` だけ。経緯は `docs/deploy.md`）。`deploy.yml` の起動の承認は、会話の約束だけで、技術的な関門ではない（承認の規則は CLAUDE.md の「Git」の「CI」）。
+- **MCP のヘルパーが失敗したときの診断（2026-11-11）:** GitHub MCP の `headersHelper`（`scripts/github-mcp-header.sh`）が失敗すると、Claude Code は「Incompatible auth server: does not support dynamic client registration」と出す。OAuth の問題ではなく、ヘッダーが渡らなかった結果。原因は、ヘルパーの標準エラーの先頭の「[原因: …]」で区別される（root で実行された / Infisical のユーザーログインが無い / ヘルパー自体の失敗）。`--diagnose` を付けると、トークンを作らずに、実行ユーザー・Infisical のログイン・秘密の取得だけを確かめる（標準出力は「OK」の 1 行で、秘密は出ない）。必ず vscode ユーザーで実行する（root の HOME にはログインが無い）:
+  `docker exec -u vscode -e HOME=/home/vscode docunavi-devcontainer env GITHUB_MCP_PROJECT_ID=<ID> bash /workspaces/docunavi/scripts/github-mcp-header.sh --diagnose`
+  ログインが無いときは、コンテナの端末（vscode ユーザー）で `infisical login`（ブラウザーでの承認が要る）。root の `docker exec` で `claude` を実行してはいけない。原因（2026-11-11 に設定のコピーで再現）: コンテナの環境変数 `CLAUDE_CONFIG_DIR=/home/vscode/.claude` は root にも効くので、root の `claude mcp list` は vscode と同じ設定を使い、`.claude.json` と `.credentials.json` を書き直して所有者を `root:root`（600）にする。vscode ユーザーが読めなくなり、MCP の登録が消えたように見える。修復は、ホストで `docker exec -u root docunavi-devcontainer chown -R vscode:vscode /home/vscode/.claude`。確認は設定のコピーに対して行う（`CLAUDE_CONFIG_DIR` を一時ディレクトリにする）。再発防止として、`/usr/local/bin/claude` を、root の実行を断るラッパー（`.devcontainer/claude-root-guard.sh`。本物は `/usr/local/libexec/claude-real`）にした（2026-11-11）。いまの開発コンテナに入っている（2026-12-26 に、`/usr/local/bin/claude` がこのラッパーと同じ中身であることを確認。イメージは 2026-12-10 に作り直したもの）。ラッパーの動作（root は exit 1、vscode は本物に渡す）は、コピーで確認しただけ。**未確認:** いまのコンテナで root の実行が断られること、VS Code 拡張での動作。
 
-### MCP の接続（app-docunavi）の補足
+### app-docunavi（ホストからだけ）
 
-- 開発コンテナからはつながらない（gcloud が無いため。2027-01-01 から）。ホストから非公開の `docunavi-mcp` へは、`headersHelper`（`scripts/mcp-auth-header.sh`）で直接つなぐ。ローカルプロキシは使わない。診断と経緯は [docs/mcp-tool-design.md](../docs/mcp-tool-design.md)。
+- 開発コンテナからはつながらない（gcloud が無いため。2027-01-01 から）。使うときは、ホストの Claude Code から、非公開の `docunavi-mcp` へ `headersHelper`（[`scripts/mcp-auth-header.sh`](../scripts/mcp-auth-header.sh)）で直接つなぐ（ホストでの動作は未確認）。ローカルプロキシは使わない。診断と経緯は [docs/mcp-tool-design.md](../docs/mcp-tool-design.md)。
 - ヘルパーは Claude Code が実行する。ガードのフックも確認も通らず、ユーザー自身の権限で動く（標準出力が ID トークンになるので、エージェントは実行しない）。
 - 画面の Authenticate を押すと、ヘッダー無しの OAuth 探索になり、403 で失敗する。
 - 旧プロキシ `scripts/mcp-proxy.sh` を実行するときは、実行前に `git diff 399f592 -- scripts/mcp-proxy.sh` が空であることを確かめる。自動再起動ループは足さない。
 
-## 開発環境のブラウザー確認（Playwright MCP）
+### Infisical の MCP（`list-secrets` だけ）
+
+**公式 MCP（`infisical`。2026-11-07）:** `.devcontainer/infisical-mcp.sh`（`@infisical/mcp@0.0.25`）を、`register-infisical-mcp.sh` が user スコープに登録する（起動のたびに `postStartCommand` が呼ぶ。登録は `~/.claude` のボリュームに残る。2026-11-09 に local から変えた）。資格情報は登録に入れず、`~/.infisical/identity` から起動時に読む（Client Secret を発行し直しても、登録はそのまま）。使えるツールは `list-secrets` だけ（`infisical-mcp.sh` の `INFISICAL_ENABLED_TOOLS` で絞っている）で、値は `<masked>` になる。マシン ID は viewer なので、書き込みは権限でも断られる。**秘密の値は MCP で入れない**（値がエージェントの会話を通る）。値の登録は、利用者が端末で CLI を使う（`read -rs` で受け、一時ファイルを `infisical secrets set --file` に渡す）。
+
+### 開発環境のブラウザー確認（Playwright MCP）
 
 開発コンテナには、エージェントが画面を開いて確認するための Playwright MCP が入ります。資料一覧や PDF の表示、チャットの出典、
 console と network のエラーを、スクリーンショット付きで確かめるために使います。アプリのコードや本番の環境には関係しません。
@@ -158,9 +202,9 @@ PDF は、開いてから描画が終わるまで数秒かかります（すぐ�
 - 再ビルドで確かめたのは、Chromium のキャッシュ（ボリューム）が残ること、MCP の登録が有効なことです。ライブラリーの導入は、以前は `postCreateCommand` の apt で、再ビルド直後にロックの競合で失敗したことがありました。
   今はライブラリーをイメージに入れたので、`postCreateCommand` に apt は残りません（ロックの競合も、試し直しの処理もありません）。移したあとの再ビルドで、Chromium の起動（`--version` と、ヘッドレスでの DOM の出力）と Playwright MCP での画面の操作を確かめました。
 
-## 開発環境の Infisical（2026-11-02 に追加）
+## 開発環境の Infisical
 
-開発用の秘密情報の置き場（Infisical Cloud の Free プラン）。本番（Cloud Run・Cloudflare の Worker）の秘密は対象外。サードパーティの Feature は使わない。
+開発用の秘密情報の置き場（Infisical Cloud の Free プラン。2026-11-02 に追加）。本番（Cloud Run・Cloudflare の Worker）の秘密は対象外。サードパーティの Feature は使わない。
 
 - **CLI:** `Dockerfile`（公式の .deb v0.44.11。公式の `checksums.txt` の SHA-256 を照合。arm64 だけ）。`cli-tools` が PATH にあるかを見る。テレメトリーと更新確認は止めてある（`INFISICAL_DISABLE_*`）。
 - **運用は CLI のみ**（ユーザーが決定、2026-11-02）。VS Code 拡張（`Infisical.infisical-vscode`）は使わない。`devcontainer.json` の `extensions` にも入れない。
@@ -173,54 +217,6 @@ PDF は、開いてから描画が終わるまで数秒かかります（すぐ�
   1. `infisical --version`（0.44.11）と `dpkg -V infisical`（出力なし）。
   2. `stat -c '%a %U' ~/.infisical`（700 vscode）。`ls -A ~/.infisical`（初回は空）。
   3. `ls ~/.vscode-server/extensions | grep -ci infisical`（0。拡張は入れない）。
-- **公式 MCP（`infisical`。2026-11-07）:** `.devcontainer/infisical-mcp.sh`（`@infisical/mcp@0.0.25`）を、`register-infisical-mcp.sh` が user スコープに登録する（起動のたびに `postStartCommand` が呼ぶ。登録は `~/.claude` のボリュームに残る。2026-11-09 に local から変えた）。資格情報は登録に入れず、`~/.infisical/identity` から起動時に読む（Client Secret を発行し直しても、登録はそのまま）。使えるツールは `list-secrets` だけ（`infisical-mcp.sh` の `INFISICAL_ENABLED_TOOLS` で絞っている）で、値は `<masked>` になる。マシン ID は viewer なので、書き込みは権限でも断られる。**秘密の値は MCP で入れない**（値がエージェントの会話を通る）。値の登録は、利用者が端末で CLI を使う（`read -rs` で受け、一時ファイルを `infisical secrets set --file` に渡す）。
-- **MCP のヘルパーが失敗したときの診断（2026-11-11）:** GitHub MCP の `headersHelper`（`scripts/github-mcp-header.sh`）が失敗すると、Claude Code は「Incompatible auth server: does not support dynamic client registration」と出す。OAuth の問題ではなく、ヘッダーが渡らなかった結果。原因は、ヘルパーの標準エラーの先頭の「[原因: …]」で区別される（root で実行された / Infisical のユーザーログインが無い / ヘルパー自体の失敗）。`--diagnose` を付けると、トークンを作らずに、実行ユーザー・Infisical のログイン・秘密の取得だけを確かめる（標準出力は「OK」の 1 行で、秘密は出ない）。必ず vscode ユーザーで実行する（root の HOME にはログインが無い）:
-  `docker exec -u vscode -e HOME=/home/vscode docunavi-devcontainer env GITHUB_MCP_PROJECT_ID=<ID> bash /workspaces/docunavi/scripts/github-mcp-header.sh --diagnose`
-  ログインが無いときは、コンテナの端末（vscode ユーザー）で `infisical login`（ブラウザーでの承認が要る）。root の `docker exec` で `claude` を実行してはいけない。原因（2026-11-11 に設定のコピーで再現）: コンテナの環境変数 `CLAUDE_CONFIG_DIR=/home/vscode/.claude` は root にも効くので、root の `claude mcp list` は vscode と同じ設定を使い、`.claude.json` と `.credentials.json` を書き直して所有者を `root:root`（600）にする。vscode ユーザーが読めなくなり、MCP の登録が消えたように見える。修復は、ホストで `docker exec -u root docunavi-devcontainer chown -R vscode:vscode /home/vscode/.claude`。確認は設定のコピーに対して行う（`CLAUDE_CONFIG_DIR` を一時ディレクトリにする）。再発防止として、`/usr/local/bin/claude` を、root の実行を断るラッパー（`.devcontainer/claude-root-guard.sh`。本物は `/usr/local/libexec/claude-real`）にした（2026-11-11）。いまの開発コンテナに入っている（2026-12-26 に、`/usr/local/bin/claude` がこのラッパーと同じ中身であることを確認。イメージは 2026-12-10 に作り直したもの）。ラッパーの動作（root は exit 1、vscode は本物に渡す）は、コピーで確認しただけ。**未確認:** いまのコンテナで root の実行が断られること、VS Code 拡張での動作。
+- **MCP:** 公式 MCP は上の「Infisical の MCP（`list-secrets` だけ）」、ヘルパーが失敗したときの診断は上の「GitHub MCP」。
 - **消し方:** `docker volume rm infisical-config-<id>`（ホスト）、または `rm -rf ~/.infisical/*`（コンテナ）。資格情報の失効は、Infisical の画面（Machine Identities）で行う（手順は未確認）。
 - **注意:** Free プランにはシークレットの版管理も監査ログも無い。CLI での更新・削除は戻せないので、原本は別の場所にも残す。
-
-## 開発環境の Docker（開発コンテナからは使わない）
-
-開発コンテナには、ホストの Docker ソケットも、Docker のプロキシも渡しません（ソケットを持つ＝ホストの root とほぼ同じため）。
-Docker の CLI（`docker-cli`・`docker-compose`）はイメージに残っていますが、接続先が無いので使えません（外すと、イメージの下の層が全部作り直しになるので、次に作り直すときに外す。`.devcontainer/Dockerfile` のコメント）。
-
-- コンテナの起動・停止・ログ・`docker compose` は、ホストで行います。
-- 開発コンテナの中のサーバー（Worker・API・画面）のログは、`/tmp/docunavi-dev-local/` の `worker.log`・`api.log`・`web.log`（状態は `scripts/dev.sh status`）。
-- 開発用の DB（`docunavi-db`）のログは、ホストで `docker logs docunavi-db`。中から DB を見るときは `psql -h db -U docunavi -d docunavi`（`psql` はイメージに入れてある）。
-
-2026-10-21 から 2026-12-29 までは、読み取り専用のソケットプロキシ（`docker ps` とログだけを通す）を置いていました。
-アプリを開発コンテナの中のプロセスにして、見る相手のコンテナがふだんは無くなったので、2026-12-29 に利用者の承認で外しました。
-外した物: プロキシのコンテナと定義、ネットワーク `docunavi-dev`、`initializeCommand`、`DOCKER_HOST`、ログを読むスクリプト、開発コンテナ側の拡張 Container Tools。
-
-### 開発コンテナの構成（Compose）
-
-開発コンテナは Compose ベースです（2026-10-22 から）。`devcontainer.json` の `dockerComposeFile` が、`../docker-compose.yml`（api・api-prod・frontend）、`../docker-compose.pg.yml`（db）、
-`../docker-compose.pg-port.yml`（db をホストの `127.0.0.1:5433` に公開）、`.devcontainer/docker-compose.yml`（dev）を重ねて読む。**開くと起動するのは `dev` と `db`**（`runServices`。2026-12-29 から）。
-アプリ（Worker・API・画面）は、`dev` の中のプロセスとして `scripts/dev.sh` が起動する。`api` `frontend` は、使うときにホストの `docker compose` で起動する（[docs/development.md](../docs/development.md) の「Docker Compose での起動（補助）」）。
-
-**`api-prod`（profile `prod`、2026-10-26）** は本番相当の起動の確認用で、使うときはホストで名前を指定して起動する（手順は [docs/development.md](../docs/development.md) の「本番相当の起動の確認」）。
-
-| 項目 | 内容 |
-|---|---|
-| コンテナ | 開くと起動するのは `docunavi-devcontainer`（dev）と `docunavi-db`（db。dev は、db が healthy になってから起動する）。`docunavi-api`・`docunavi-frontend`・`docunavi-api-prod` は、ホストで起動したときだけ |
-| ネットワーク | 1 つ: `docunavi-frontend-net`（dev・db・frontend・api）。dev は、サービス名 `db`（5432）で DB に届く。開発コンテナを開発用の DB に届かせることは、2026-12-29 に利用者が承認した（それまでは、プロキシ用の `docunavi-dev` だけに繋ぎ、DB にも api にも直接は届かせなかった）。ホストで `api`・`frontend` を起動している間は、それらにも届く |
-| ポート | dev は `127.0.0.1:3000`（画面）、db は `127.0.0.1:5433`。ホストの Compose の frontend は `3010`、api は `docker-compose.api-port.yml` を重ねたときだけ `127.0.0.1:8010` |
-| 設定の置き場所 | dev の定義は `.devcontainer/docker-compose.yml`。`containerEnv` は `devcontainer.json` にも残し（場所を変えない）、同じ値を dev の `environment` にも置く。どちらが効いているかは分からないので、変えるときは両方。アプリの環境変数（DB の接続先・認証・LLM のキー）は、dev の `environment` に置かない（`scripts/dev.sh` が、起動するプロセスごとに渡す） |
-| ボリューム | dev は 5 つ。`.devcontainer/docker-compose.yml` の `volumes` で名前を指定した。`claude-code-config-<ID>`・`gh-config-<ID>`・`infisical-config-<ID>`・`playwright-browsers-<ID>` と、`devcontainer-shared-project-manager`（jobnavi と共有。external なので、無ければホストで 1 回 `docker volume create devcontainer-shared-project-manager` を実行してから起動する）。履歴・ログイン・トークンは、再ビルドしても残る（2026-10-22 に確認）。DB のデータは `docunavi_docunavi_pgdata`（`docker-compose.pg.yml`。消さない） |
-| プロジェクト名 | `docker-compose.yml` の `name: docunavi` で固定（ホストの `docker compose up` と同じコンテナ・ボリュームを使う）。開発コンテナ経由で作った `dev`・`db` のプロジェクト名も `docunavi`（2026-12-29 に、コンテナのラベルで確認） |
-| 閉じたとき | 2026-11-11 から `shutdownAction: none`。ウィンドウの切断（Host ⇄ 開発コンテナの切り替え・再読み込み・閉じる）で止まらない。止めるときは明示的に（docs/development.md「開発コンテナの停止と切り替え」）。以前の `stopCompose` は、切断の 10 秒後までに再接続が終わらないと `stop -t 0 dev` で止まった。画面 3000 は `ports: 127.0.0.1:3000:3000` で公開。サーバー（Worker・API・画面）は `postStartCommand` の `scripts/dev.sh autostart` が、Dev Containers 経由の起動のたびに起こす（動いていれば何もしない。`docker start` 単体では実行されない。結果は `/tmp/docunavi-dev-local/autostart.log`） |
-| api が失敗するとき | 実キーの `.env` だと、api は DB を持たないので起動の検査に失敗し、`unhealthy` のまま止まるはず（コード上の読み。実機では未確認。`uvicorn --reload` なので、コンテナは落ちず、再起動もされない）。モックモードで動かす（development.md の「ローカルの構成」）。開発コンテナ経由の起動だけ、`frontend` の待ちを `service_started` に緩めて、作成が止まらないようにした |
-
-**再ビルドは VS Code の「Dev Containers: Rebuild Container」で行う（2026-11-11）。** ホストの端末からは `devcontainer up --workspace-folder . --remove-existing-container`（Dev Containers の CLI。2026-12-29 に、これで作り直した）。
-ホストの `docker compose build dev` は、node・python の feature が入らないイメージ（`docunavi-dev:latest`）を作り、`npx`・`python3` が無くなって MCP（github・infisical・playwright）が起動しなくなる。
-feature は Dev Containers のビルドでだけ入る。
-作成が失敗したら、VS Code の「Open in recovery container」から、ログ（`docker compose up` のエラー）を見る。
-
-**未確認:**
-- ホストで `docker compose up -d` を同じプロジェクト（`docunavi`）に対して実行しても衝突しないこと（ホストで `docker compose ls` も見る）。
-
-### 権限設定（`.claude/settings.json`）
-
-Docker の許可の規則は、プロキシと一緒に外した（2026-12-29）。残してある拒否の規則は `docker inspect` `exec` `run` `rm` `rmi` `system` と、`docker compose config` `up` `down` `restart`。
-開発コンテナの中では、どれも相手がいない。規則を変えるときは、ユーザーの承認を得てから。

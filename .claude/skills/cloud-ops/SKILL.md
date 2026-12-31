@@ -5,7 +5,7 @@ description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Goog
 
 # gcloud・gh・MCP・認証情報（詳細）
 
-ルートの [CLAUDE.md](../../../CLAUDE.md) の「gcloud, gh, and MCP guards」が、禁止事項と承認の条件の正本。ガードの層と手順の背景は [.devcontainer/README.md](../../../.devcontainer/README.md)（「エージェント運用の補足」）。
+ルートの [CLAUDE.md](../../../CLAUDE.md) の「gcloud, gh, and MCP guards」が、禁止事項と承認の条件の正本。ガードの層と手順の背景は [.devcontainer/README.md](../../../.devcontainer/README.md)（「開発環境の GitHub CLI（gh）」と「MCP」）。
 フックは `.claude/hooks/guard-cloud-cli.py`（gcloud・gh）と `guard-deploy-cli.py`（wrangler・infisical・prisma の書き込み系。確認に回す。テストは `tests/test_guard_deploy_cli.py`）。誤操作や、取り込んだ文書に埋め込まれた指示による破壊的な操作を防ぐためのもの。
 
 ## gcloud（ホストだけ + ガード）
@@ -29,7 +29,7 @@ description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Goog
 ## GitHub MCP（`github`。Actions の起動と監視だけ）
 
 - 使うのは `actions_run_trigger`（`run_workflow`、`deploy.yml` を `main` で）と、`actions_list` `actions_get` `get_job_logs`（監視）。
-- `rerun` `cancel` は、言葉で頼まれたときだけ（「y」だけでは足りない）。ヘルパー（`scripts/github-mcp-header.sh`）は実行せず、トークンを表示・保存しない。トークンの仕組み（GitHub App の installation トークン）は README の「エージェント運用の補足」。
+- `rerun` `cancel` は、言葉で頼まれたときだけ（「y」だけでは足りない）。ヘルパー（`scripts/github-mcp-header.sh`）は実行せず、トークンを表示・保存しない。トークンの仕組み（GitHub App の installation トークン）は README の「MCP」の「GitHub MCP」。
 - **`deploy.yml` の起動は、そのたびに、対象のコミットと `workers/` `frontend/` の変更の有無を示して、利用者の明示の承認を得てから行う。前の承認は次に及ばない。**
   Environment「production」の必須レビュアーは外してある（経緯は `docs/deploy.md`）。この承認は会話の約束に加え、`mcp__github__actions_run_trigger` を `.claude/settings.json` の `ask` に入れて、起動のたびに確認が出るようにしてある（2026-11-19。ただし GitHub 側に必須レビュアーは無い）。
 
@@ -40,7 +40,7 @@ description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Goog
 - ヘルパーは Claude Code が実行する。ガードのフックも確認も通らず、ユーザー自身の権限で動く。**私は実行しない**（標準出力が ID トークンになる）。
 - スクリプトの変更は、事前にユーザーの承認を得る。「ID トークンを JSON で返す」以外をさせない。トークンは標準エラー・ログ・ファイル・コミットにも出さない。
 - 画面の Authenticate は押さない（ヘッダー無しの OAuth 探索になり、403 で失敗する）。
-- 旧プロキシ `scripts/mcp-proxy.sh` は、ユーザーが明示的に指示したときだけ実行する。実行前に `git diff 399f592 -- scripts/mcp-proxy.sh` が空であることを確かめ、自動再起動ループは足さない（背景は README の「エージェント運用の補足」）。
+- 旧プロキシ `scripts/mcp-proxy.sh` は、ユーザーが明示的に指示したときだけ実行する。実行前に `git diff 399f592 -- scripts/mcp-proxy.sh` が空であることを確かめ、自動再起動ループは足さない（背景は README の「MCP」の「app-docunavi（ホストからだけ）」）。
 
 ## ローカルの認証情報（Infisical・Google の Secret）
 
