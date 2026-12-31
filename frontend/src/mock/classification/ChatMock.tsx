@@ -90,7 +90,11 @@ export function TargetBar({ scope, fixed, disabled, onSelect, onBack }: TargetBa
 
   useEffect(() => {
     if (!open) return;
-    menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"]:not([disabled]), [role="menuitemradio"]:not([disabled])')?.focus();
+    // 選ばれている項目へ。無ければ、最初の選べる項目へ（「,」でつなぐと、文書順で先頭の項目になる）
+    (
+      menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"]:not([disabled])') ??
+      menuRef.current?.querySelector<HTMLElement>('[role="menuitemradio"]:not([disabled])')
+    )?.focus();
     const onPointer = (event: MouseEvent) => {
       const node = event.target as Node;
       if (!menuRef.current?.contains(node) && !buttonRef.current?.contains(node)) setOpen(false);

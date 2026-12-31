@@ -122,6 +122,17 @@ describe('チャットの質問対象', () => {
     expect(screen.getByRole('button', { name: /質問対象.*ザーハード（3件）/ })).toBeInTheDocument();
   });
 
+  it('メニューを開くと、選ばれている項目にフォーカスが行く（2 番目以降でも）', async () => {
+    const user = setup();
+    render(<ClassificationMock />);
+    await user.click(screen.getByRole('link', { name: 'チャット' }));
+    await user.click(screen.getByRole('button', { name: /質問対象/ }));
+    expect(screen.getByRole('menuitemradio', { name: /すべての資料/ })).toHaveFocus();
+    await user.click(screen.getByRole('menuitemradio', { name: /みなとコーヒー/ }));
+    await user.click(screen.getByRole('button', { name: /質問対象/ }));
+    expect(screen.getByRole('menuitemradio', { name: /みなとコーヒー/ })).toHaveFocus();
+  });
+
   it('資料画面の「この対象について質問」は、対象を質問対象にしてチャットへ移る', async () => {
     const user = setup();
     render(<ClassificationMock />);
