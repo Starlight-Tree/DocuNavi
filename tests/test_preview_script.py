@@ -18,6 +18,8 @@ def test_deploy_never_moves_traffic_or_touches_settings():
     deploy = next(line for line in result.stdout.splitlines() if "gcloud run deploy" in line)
     assert "--no-traffic" in deploy and "--tag preview-x" in deploy
     assert "docunavi:dc969b9" in deploy
+    # Auth Proxy のコンテナもあるので、イメージを替える相手（app）を名指しする。サービス全体の指定は --container より前に置く
+    assert deploy.index("--no-traffic") < deploy.index("--container app") < deploy.index("--image")
     # 付けると有料キーの Secret など、いまの設定が消える
     assert "--set-env-vars" not in deploy and "--set-secrets" not in deploy
 

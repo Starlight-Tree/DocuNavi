@@ -33,6 +33,8 @@ def test_deploys_without_taking_traffic() -> None:
     assert "gcloud run deploy" in script
     assert "--no-traffic" in script
     assert "--tag" in script
+    # Auth Proxy のコンテナもあるので、イメージを替える相手（app）を名指しする。サービス全体の指定は --container より前に置く
+    assert script.index("--no-traffic") < script.index("--container app") < script.index("--image")
 
 
 def test_never_changes_traffic_or_service_settings() -> None:
