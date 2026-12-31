@@ -44,7 +44,9 @@ curl -fsS --noproxy '*' --retry 30 --retry-delay 1 --retry-all-errors -o /dev/nu
 PGPASSWORD="$(g secrets versions access latest --secret=alloydb-postgres-password)"
 MIGRATOR_PASSWORD="$(password_for alloydb-migrator-url)"
 APP_PASSWORD="$(password_for alloydb-database-url)"
-export PGPASSWORD MIGRATOR_PASSWORD APP_PASSWORD
+READONLY_PASSWORD="$(password_for alloydb-readonly-url)"
+export PGPASSWORD MIGRATOR_PASSWORD APP_PASSWORD READONLY_PASSWORD
 ops/alloydb/apply.sh "$proxy"
 save_url alloydb-migrator-url docunavi_migrator "$MIGRATOR_PASSWORD"
 save_url alloydb-database-url docunavi_app "$APP_PASSWORD"
+save_url alloydb-readonly-url docunavi_readonly "$READONLY_PASSWORD"

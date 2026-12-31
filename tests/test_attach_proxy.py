@@ -86,6 +86,14 @@ def test_adds_the_proxy_and_switches_only_the_database_url(config) -> None:
     assert proxy["startupProbe"]["tcpSocket"] == {"port": 5432}  # 起動の順番は、この確認が無いと守られない
 
 
+def test_the_search_mcp_gets_the_read_only_user() -> None:
+    # 検索の MCP は読むだけ。読み書きできるユーザーの接続文字列を渡さない（docs/mcp-tool-design.md）
+    config = copy.deepcopy(SERVICE)
+    config["metadata"]["name"] = "docunavi-mcp"
+    app, _ = containers(attach_proxy.attach(config, tag="alloydb"))
+    assert app["env"][-1]["valueFrom"] == {"secretKeyRef": {"key": "1", "name": "alloydb-readonly-url"}}
+
+
 def test_service_keeps_all_traffic_on_the_current_revision() -> None:
     out = attach_proxy.attach(SERVICE, tag="alloydb")
     new = out["spec"]["template"]["metadata"]["name"]

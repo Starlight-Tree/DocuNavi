@@ -368,6 +368,23 @@ def test_grant_app_role_names_only_tables_the_migration_user_owns() -> None:
     assert "c.relowner = (select oid from pg_roles where rolname = current_user)" in text
 
 
+def test_grant_readonly_role_grants_select_on_the_search_tables_and_nothing_else() -> None:
+    class Conn:
+        def __init__(self) -> None:
+            self.statements: list[object] = []
+
+        def execute(self, q, params=None):
+            self.statements.append(q)
+
+    conn = Conn()
+    migrate.grant_readonly_role(conn, 'ro"; DROP TABLE x; --')
+    role = '"ro""; DROP TABLE x; --"'  # 識別子として引用される
+    assert [s.as_string(None) for s in conn.statements] == [
+        f'GRANT SELECT ON TABLE public."chunks" TO {role}',
+        f'GRANT SELECT ON TABLE public."documents" TO {role}',
+    ]
+
+
 def test_dockerfile_copies_only_the_migration_materials() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY --chmod=0755 db/migrate.py ./db/migrate.py" in dockerfile

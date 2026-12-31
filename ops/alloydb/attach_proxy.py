@@ -1,6 +1,7 @@
 """Cloud Run のサービス・Job の設定に、AlloyDB Auth Proxy のコンテナを足す（docs/decisions/0018）。
 
 いまの設定を読み、DATABASE_URL の Secret を新しい DB のものに差し替え、Auth Proxy を足した設定を標準出力へ書く。
+検索の MCP（docunavi-mcp）は読むだけなので、読み取り専用のユーザーの Secret にする。
 Cloud Run には触れない。反映は、出力を見てから `gcloud run services replace` / `jobs replace` で行う。
 
   gcloud run services describe docunavi --format=json … | python3 -I ops/alloydb/attach_proxy.py --tag alloydb > new.json
@@ -34,6 +35,9 @@ PROXY = {
     "startupProbe": {"tcpSocket": {"port": 5432}, "periodSeconds": 2, "timeoutSeconds": 1, "failureThreshold": 15},
 }
 DATABASE_SECRET = {"key": "1", "name": "alloydb-database-url"}
+# 読むだけのサービスには、読み書きできるユーザーの接続文字列を渡さない（docs/mcp-tool-design.md）
+READONLY_SECRET = {"key": "1", "name": "alloydb-readonly-url"}
+READONLY_SERVICES = frozenset({"docunavi-mcp"})
 DEPENDENCIES = "run.googleapis.com/container-dependencies"
 # サーバーが付ける注釈。置き換えには渡さない
 SERVER_ANNOTATIONS = re.compile(
@@ -46,11 +50,11 @@ class AttachError(Exception):
     """想定と違う設定。環境変数の値は入れない。"""
 
 
-def _switch_database(env: list[dict[str, Any]]) -> None:
+def _switch_database(env: list[dict[str, Any]], secret: dict[str, str]) -> None:
     urls = [e for e in env if e["name"] == "DATABASE_URL"]
     if len(urls) != 1 or "secretKeyRef" not in urls[0].get("valueFrom", {}):
         raise AttachError("DATABASE_URL must come from exactly one Secret")
-    urls[0]["valueFrom"] = {"secretKeyRef": dict(DATABASE_SECRET)}
+    urls[0]["valueFrom"] = {"secretKeyRef": dict(secret)}
 
 
 def _keep_traffic(config: dict[str, Any], tag: str) -> None:
@@ -86,7 +90,7 @@ def attach(config: dict[str, Any], *, tag: str, image: str | None = None) -> dic
     app["name"] = "app"
     if image:
         app["image"] = image
-    _switch_database(app.get("env", []))
+    _switch_database(app.get("env", []), READONLY_SECRET if source["name"] in READONLY_SERVICES else DATABASE_SECRET)
     spec["containers"].append(copy.deepcopy(PROXY))
     template["metadata"].setdefault("annotations", {})[DEPENDENCIES] = json.dumps({"app": ["proxy"]})
     if out["kind"] == "Service":

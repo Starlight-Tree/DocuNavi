@@ -15,6 +15,8 @@ Targets (MIGRATE_TARGET):
                     member of cloudsqlsuperuser (so create the migration user with SQL, not `gcloud sql users create`), and the
                     `vector` extension already exists (create it once as postgres; this user cannot).
                     Optional MIGRATE_APP_ROLE: after --apply, grant that role DML on the tables (and default privileges).
+                    Optional MIGRATE_READONLY_ROLE: after --apply, grant that role SELECT on the tables the search reads
+                    (READONLY_TABLES), and nothing else.
   alloydb           same as cloudsql (same variables, same checks). The superuser role it refuses is alloydbsuperuser; the
                     server CA comes from the AlloyDB API (generateClientCertificate -> caCert), and TLS is verify-ca (the
                     host is a private PSC IP, so the host name is not verified).
@@ -52,6 +54,9 @@ CLOUDSQL_ALLOWED_QUERY = {"sslmode", "sslrootcert"}
 CLOUDSQL_TLS_MODES = {"verify-ca", "verify-full"}
 # alloydb target: the AlloyDB Auth Proxy listens here (sidecar, or a container started for one run)
 AUTH_PROXY_HOST = "127.0.0.1"
+# What the read-only role may read: the tables the document search queries (app/search/vector.py, app/pg.py).
+# The search MCP server (ops/mcp_search) connects as this role.
+READONLY_TABLES = ("chunks", "documents")
 # libpq reads these when the URL leaves a field out; the cloudsql target requires everything explicit.
 FORBIDDEN_PG_ENV = (
     "PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGUSER", "PGSERVICE", "PGSERVICEFILE", "PGSSLMODE",
@@ -204,6 +209,15 @@ def grant_app_role(conn: psycopg.Connection, role: str) -> None:
     conn.execute(sql.SQL("REVOKE ALL ON TABLE schema_migrations FROM {r}").format(r=r))
 
 
+def grant_readonly_role(conn: psycopg.Connection, role: str) -> None:
+    """SELECT on READONLY_TABLES for a role that only searches. Idempotent. No default privileges: a later table stays
+    unreadable until it is named in READONLY_TABLES. CONNECT and schema USAGE come from ops/alloydb/create-db.sql."""
+    for name in READONLY_TABLES:
+        conn.execute(
+            sql.SQL("GRANT SELECT ON TABLE public.{n} TO {r}").format(n=sql.Identifier(name), r=sql.Identifier(role))
+        )
+
+
 def files() -> list[tuple[str, str, str]]:
     out = []
     for p in sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.sql")):
@@ -250,11 +264,17 @@ def main() -> None:
             conn.execute("insert into schema_migrations (version, checksum) values (%s, %s)", (version, checksum))
         print("applied", version)
     conn.autocommit = True
-    app_role = os.environ.get("MIGRATE_APP_ROLE", "") if os.environ.get("MIGRATE_TARGET") in SQL_TARGETS else ""
+    on_sql_target = os.environ.get("MIGRATE_TARGET") in SQL_TARGETS
+    app_role = os.environ.get("MIGRATE_APP_ROLE", "") if on_sql_target else ""
     if app_role:
         with conn.transaction():
             grant_app_role(conn, app_role)
         print("granted DML to the app role")
+    readonly_role = os.environ.get("MIGRATE_READONLY_ROLE", "") if on_sql_target else ""
+    if readonly_role:
+        with conn.transaction():
+            grant_readonly_role(conn, readonly_role)
+        print("granted SELECT to the read-only role")
     print("DONE")
 
 
