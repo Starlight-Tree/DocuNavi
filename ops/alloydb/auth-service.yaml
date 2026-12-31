@@ -6,7 +6,6 @@ apiVersion: serving.knative.dev/v1
 kind: Service
 metadata:
   name: docunavi-auth
-  namespace: '114733761361'
   annotations:
     run.googleapis.com/ingress: all
 spec:

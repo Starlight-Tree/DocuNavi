@@ -75,7 +75,7 @@ def attach(config: dict[str, Any], *, tag: str, image: str | None = None) -> dic
     out = {
         "apiVersion": config["apiVersion"],
         "kind": config["kind"],
-        "metadata": {"name": source["name"], "namespace": source["namespace"], "annotations": annotations},
+        "metadata": {"name": source["name"], "annotations": annotations},
         "spec": copy.deepcopy(config["spec"]),
     }
     template = out["spec"]["template"]
