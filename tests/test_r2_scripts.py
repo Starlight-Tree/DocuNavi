@@ -218,6 +218,14 @@ def test_setup_issues_only_the_intended_commands(sandbox) -> None:
     )  # 値は入れない（発行 Job が入れる）
 
 
+def test_setup_handles_each_secret_once(sandbox) -> None:
+    secrets = ["cloudflare-issuer-token", "r2-app-read", "r2-ingest-rw"]
+    result = run(sandbox, SETUP, *SETUP_ARGS, "-y", stub=True)
+    assert result.returncode == 0, result.stderr
+    assert f"{' '.join(secrets)}（無ければ作成。値は入れない）" in result.stdout  # 実行の前の確認の表示
+    assert [line.split()[2] for line in calls(sandbox) if "secrets create" in line] == secrets
+
+
 def test_verify_changes_nothing_and_only_impersonates_for_the_negative_tests(sandbox) -> None:
     result = run(sandbox, SETUP, *SETUP_ARGS, "--verify", stub=True)
     log = calls(sandbox)

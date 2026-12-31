@@ -89,7 +89,7 @@ sa_name="r2-key-issuer"
 sa="${sa_name}@${project}.iam.gserviceaccount.com"
 parent_secret="cloudflare-issuer-token"   # 親トークン（発行専用）。値は store-cloudflare-parent-token.sh で入れる
 out_secrets=(r2-app-read r2-ingest-rw)    # 発行したキー（キー ID と Secret Access Key の JSON）。版の追加で更新する。r2-ingest-rw は、r2-issue-ingest-rw を実行するまで空
-all_secrets=("$parent_secret" "${out_secrets[@]}" r2-ingest-rw)
+all_secrets=("$parent_secret" "${out_secrets[@]}")
 modes=(issue-app-read issue-ingest-rw rotate-app-read rotate-if-due-app-read revoke-stale check revoke-all)
 # 閲覧専用の ID に実行を許す Job。revoke-all（全部取り消す）と issue-ingest-rw（書き込める鍵を作る）は、本人だけが実行できるようにする
 viewer_modes=(issue-app-read rotate-app-read rotate-if-due-app-read revoke-stale check)
