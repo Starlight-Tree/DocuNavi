@@ -4,7 +4,7 @@
 
 [English](README.md) | 日本語
 
-資料（PDF）を根拠に答える RAG チャットボットです（FastAPI、LangGraph、Gemini、Postgres + pgvector、Cloudflare Workers 上の Next.js）。回答の下の「N 件のソース」から、根拠の資料が開きます。
+資料（PDF）を根拠に答える RAG チャットボットです（FastAPI、LangGraph、Gemini、Postgres + pgvector、Cloud Run 上の Next.js）。回答の下の「N 件のソース」から、根拠の資料が開きます。
 題材の資料（`storage/pdf/`）は架空のものです。
 
 | 出典つきのチャット | 資料の一覧と絞り込み |
@@ -29,7 +29,7 @@
 
 ## クイックスタート
 
-取り込んだ資料を Postgres（pgvector）で検索し、Gemini で回答します。環境変数 `DB_BACKEND=pg`、`DATABASE_URL`、`GEMINI_API_KEY` を読みます。設定の詳細は [docs/development.md](docs/development.md)、[docs/configuration.md](docs/configuration.md)。
+取り込んだ資料を Postgres（pgvector）で検索し、Gemini で回答します。環境変数 `DB_BACKEND=pg`、`DATABASE_URL`、`GEMINI_API_KEY` を読みます。キーを設定しないと、モック（固定の返答。資料の検索なし）で起動します。設定の詳細は [docs/development.md](docs/development.md)、[docs/configuration.md](docs/configuration.md)。
 
 ```bash
 # API（http://localhost:8000）

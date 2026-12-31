@@ -10,6 +10,8 @@
 
 ## 実行
 
+下のコマンドは、menu のほかは、記録として残している実測（`baseline_bm25_zahard.json` など。下の「更新のしかた」）と同じ場所に保存します。試すだけのときは、`--out` で別の場所を指します。
+
 ```bash
 .venv/bin/python -m scripts.eval_retrieval --mode bm25 --k 5 --corpus storage/pdf/zahard --questions evals/questions.yaml   # ザーハード（PDF）。evals/results/baseline_bm25_zahard.json
 .venv/bin/python -m scripts.eval_retrieval --mode bm25 --k 2 --corpus storage/pdf/zahard --questions evals/questions.yaml --out evals/results/baseline_bm25_zahard_k2.json

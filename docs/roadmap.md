@@ -3,7 +3,7 @@
 順序と状態だけを置く（2026-11-18 に圧縮。設計・測定は各文書、完了の経緯は Git の履歴）。決定は [decisions/](decisions/README.md)。
 目的は、DB を使うアプリへ育てることと、Cloudflare・R2・Cloud Run などを実際に動かして学ぶこと。日付つきの数字は、その日付のまま。
 
-## 現状（2026-12-26）
+## 現状（2026-12-31。確かめた日は各行）
 
 - **構成:** 画面は Cloud Run `docunavi-web`、認証は Cloud Run `docunavi-auth`（Better Auth）、API は Cloud Run の FastAPI、DB は AlloyDB Express `docunavi-express`（東京・pgvector）、PDF 原本は R2。[architecture.md](architecture.md)。
 - **本番の版:** 各サービスのリビジョン・設定・画面で確かめたことは [deploy.md](deploy.md) の「本番のいま」。
@@ -14,7 +14,7 @@
 - **本番 DB の件数**（2026-11-09、読み取り、等級 A）: `documents` 80、`chunks` 2,313（すべて埋め込み済み）、`user` 2 行（人数ではない）。
 - **取り込み:** 突き合わせ `docunavi-ingest-sync` は週 1 回（日曜 00:00 JST）で、2026-12-06・12-13・12-20 に成功。Queue の `docunavi-ingest-queue` の Scheduler は一時停止のまま（2026-12-26 の読み取り、等級 A。[r2-ingest-design.md](r2-ingest-design.md)）。「続けて聞く」の質問の自動生成は配備済みで有効（[architecture.md](architecture.md)。Job 経由の実行は未確認）。
 - **履歴の削除:** 週 1 回（日曜 03:00 JST、7 日、`--apply`）。2026-12-06・12-13・12-20 の定期実行が成功し、削除した会話は 25 件・0 件・0 件（2026-12-26 の読み取り、等級 A）。会話が実際に消えることを確かめた。[deploy.md](deploy.md) の「D. 会話履歴の削除」。
-- **バックアップ:** 週 1 回（日曜 00:00 JST）、R2 へ。2026-12-06・12-13・12-20 に成功（2026-12-26 の読み取り、等級 A）。手順・規則・復元は [pg-backup.md](pg-backup.md)。失敗の通知（アラート 2 本）は作成済みで有効、月次の保持のライフサイクル規則も入れ替え済み（2026-11-20、ホストの報告）。**未確認:** Prisma への復元（検証は別の pgvector まで）、期限削除、通知の到達。実行されなかった週は通知できないので、毎週月曜に最新のキーの日付を見る。
+- **バックアップ:** 週 1 回（日曜 00:00 JST）、R2 へ。2026-12-06・12-13・12-20 に成功（2026-12-26 の読み取り、等級 A）。手順・規則・復元は [pg-backup.md](pg-backup.md)。失敗の通知（アラート 2 本）は作成済みで有効、月次の保持のライフサイクル規則も入れ替え済み（2026-11-20、ホストの報告）。**未確認:** 本番（AlloyDB Express）への復元（検証は別の pgvector まで）、期限削除、通知の到達。実行されなかった週は通知できないので、毎週月曜に最新のキーの日付を見る。
 - **配備の経路:** `deploy/<タグ名>` の push で Cloud Build（承認必須）が 0% で配備し、100% への切り替えと戻しは `scripts/preview.sh`（利用者）。Worker は手動の `deploy.yml`。[deploy.md](deploy.md)。**未確認:** GitHub のタグ保護（未設定）。
 - **`TEST_LOGIN_TOKEN`:** 使うときだけ入れて、終わったら削除する（2026-12-26 に利用者が決定。`scripts/prod_check.sh` の動きと同じ。[testing.md](testing.md)）。本番にいま設定されているかは未確認。
 - **監視設定:** ログベース指標 4 つ（`chat_requests_total` `chat_failures_total` `chat_total_ms` `chat_smalltalk_total`）とアラート 2 本を 2026-11-09 に作成（利用者の報告。[deploy.md](deploy.md) の「保留中の運用の準備」6）。**未確認:** 通知の到達、指標の値が増えること。
@@ -33,7 +33,7 @@
 ## 条件待ち・受動確認
 
 - **条件待ち:** 利用者向けの SaaS 管理の要件（⑤）。署名付き URL は作らない方針（認証ヘッダー付きで取る）。
-- **判断待ち（未着手。2026-11-20 に利用者の指示で記録）:** 利用者が自分の API キーを持ち込める機能（BYOK）と、接続ごとの利用状況の画面。**今は着手しない。** 回答の生成がサーバー側なので、利用者のキーを API が受け取る・預かる設計になる。接続ごとの記録は、Prisma Free の操作数の予算（[decisions/0012](decisions/0012-accept-prisma-free-limit-and-cut-operations.md)）を使う。始める前に [target-architecture.md](target-architecture.md) を読み、利用者に確認する。
+- **判断待ち（未着手。2026-11-20 に利用者の指示で記録）:** 利用者が自分の API キーを持ち込める機能（BYOK）と、接続ごとの利用状況の画面。**今は着手しない。** 回答の生成がサーバー側なので、利用者のキーを API が受け取る・預かる設計になる。始める前に [target-architecture.md](target-architecture.md) を読み、利用者に確認する。
 - **受動確認（起きたときにログで見る）:** 新しい PDF の取り込みの書き込み、Better Auth のトークン期限切れ後の更新、有料キーへの切り替えと 60 秒の保持・別モデルへの切り替え（ログ `app.agents.resilience`）。
 
 ## 段階の状態（2026-10-13 の計画の番号のまま）

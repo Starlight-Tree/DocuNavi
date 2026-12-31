@@ -24,11 +24,13 @@
 
 | サービスアカウント | 付ける権限 |
 |---|---|
-| `docunavi-backup`（Job） | `secretmanager.secretAccessor` を Secret `database-url` と `r2-backup-rw` だけに |
+| `docunavi-backup`（Job） | `secretmanager.secretAccessor` を Secret `alloydb-database-url`（2026-12-31 から。それまでは `database-url`）と `r2-backup-rw` だけに。DB へは Job の中の AlloyDB Auth Proxy でつなぐので、`roles/alloydb.client` も要る（[decisions/0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)。この SA に付いていることは、読み取りでは未確認） |
 | `docunavi-backup-scheduler` | `run.invoker` を Job `docunavi-pg-backup` だけに |
 | `r2-key-issuer`（既存） | `secretmanager.secretAccessor` と `secretVersionAdder` を Secret `r2-backup-rw` だけに |
 
 ## 配備（ユーザーがホストで実行。書き込み系の gcloud）
+
+この手順は、2026-11 に作ったときのもの（初回の実行は 2026-11-08。そのときの DB の Secret は `database-url`）。2026-12-31 に、接続を `alloydb-database-url` と AlloyDB Auth Proxy に替えた。下のコマンドは、Secret の名前だけを今の物に直してある。この形で最初から作り直したことはない。
 
 ```bash
 as_me() { env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT "$@"; }
@@ -48,7 +50,7 @@ for m in secretAccessor secretVersionAdder; do
 done
 as_me gcloud secrets add-iam-policy-binding r2-backup-rw --project $P \
   --member serviceAccount:docunavi-backup@$P.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor
-as_me gcloud secrets add-iam-policy-binding database-url --project $P \
+as_me gcloud secrets add-iam-policy-binding alloydb-database-url --project $P \
   --member serviceAccount:docunavi-backup@$P.iam.gserviceaccount.com --role roles/secretmanager.secretAccessor
 
 # 3. イメージ（発行用は新しいモードを含むので作り直す。既存の Job は古いイメージのまま）
@@ -68,7 +70,8 @@ as_me gcloud run jobs create docunavi-pg-backup --project $P --region $R \
   --image $REPO/pg-backup:$TAG --service-account docunavi-backup@$P.iam.gserviceaccount.com \
   --max-retries 1 --task-timeout 600 --cpu 1 --memory 512Mi \
   --set-env-vars CLOUDFLARE_ACCOUNT_ID=<CLOUDFLARE_ACCOUNT_ID>,R2_BUCKET=docunavi-backups \
-  --set-secrets DATABASE_URL=database-url:1,R2_CREDENTIALS_JSON=r2-backup-rw:latest
+  --set-secrets DATABASE_URL=alloydb-database-url:1,R2_CREDENTIALS_JSON=r2-backup-rw:latest
+# 5 のあと、Job に AlloyDB Auth Proxy を足す（やり方は ops/alloydb/attach_proxy.py の冒頭。足さないと、DB につながらない）
 
 # 6. 1 回だけ手で実行して確かめてから、スケジュールを作る
 as_me gcloud run jobs execute docunavi-pg-backup --project $P --region $R --wait
@@ -145,9 +148,9 @@ as_me gcloud run jobs update docunavi-pg-backup --project $P --region $R --image
    `./scripts/pg_restore_drill.sh <ダンプ> --expect documents=80,chunks=2313 --shred`
 3. 終了コード 0 なら成功。1 は検査の失敗（必要な表〔`documents` `chunks` `user` `account`〕が無い・空、`embedding` の入っていない `chunks`、`--expect` と不一致）、2 は使い方・前提の不足。
 
-ダンプには Prisma 固有の拡張 `prisma_postgres`（とそのコメント）の項目が 2 つ入っており、ローカルの Postgres には無いので、そのまま戻すと失敗する。スクリプトは、それを一覧から外して `pg_restore` し、`pg_restore` の終了コードと標準エラーの行数も出す（出力は表の名前と件数、成否だけ）。
+Prisma Postgres から取ったダンプ（2026-12-31 の切り替えより前）には、Prisma 固有の拡張 `prisma_postgres`（とそのコメント）の項目が 2 つ入っており、ローカルの Postgres には無いので、そのまま戻すと失敗する。スクリプトは、それを一覧から外して `pg_restore` し、`pg_restore` の終了コードと標準エラーの行数も出す（出力は表の名前と件数、成否だけ）。
 手で戻すときも同じ形にする（`vector` 拡張の入った Postgres が要る）: `pg_restore -l <ファイル> | grep -v -i prisma_postgres > list` → `pg_restore --no-owner -L list --dbname <接続先> <ファイル>`。`--exit-on-error` は付けない（付けると、この拡張の項目で止まり、表が作られない）。
-Prisma への戻し（本番 DB への復元）は、このスクリプトの範囲外で、未検証。
+本番（AlloyDB Express）への戻しは、このスクリプトの範囲外で、未検証（順序は冒頭の表の「形式」）。AlloyDB Express から取ったダンプを、このスクリプトで戻す訓練もしていない。
 
 スクリプト自体の確認（2026-11-10、証拠等級 A）: 擬似のダンプ（4 表。`embedding` の欠けた行ありと無し）で、成功・`--shred`・件数の不一致・必要な表の欠落が、期待どおりの結果と終了コードになった。**本物のバックアップでの訓練は未実施。**
 

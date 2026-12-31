@@ -2,6 +2,7 @@
 
 **下の「案」のコマンドは、実行する前に書いたもの。** 2026-11-04 に GPU ジョブを 3 回流していて（結果は下の「重みの並列読み込み」）、重みの場所は、案の `/models/…` ではなく `/data/models/qwen3.6-35b-a3b` だった。次に流すときも、承認を得てから、ユーザーがホストで実行する（リソース作成・有料実行・IAM は承認が要る）。
 既存の本番（`docunavi-app` の Cloud Run・DB・権限）には触れない。別のプロジェクトを使う案（下の `$PROJECT`）。
+GPU ジョブ用のプロジェクト `docunavi-synth-261104` は、2027-01-01 に削除した。重みと結果の写しは `gs://docunavi-app-synth-backup`（[docs/access-separation.md](../../../docs/access-separation.md)）。次に流すときは、プロジェクトとボリュームを作り直す。
 
 確認できたこと（[GPU の文書（jobs）](https://docs.cloud.google.com/run/docs/configuring/jobs/gpu)）: Cloud Run Jobs は GPU を使え、1 インスタンスに GPU は 1 枚。
 RTX PRO 6000（96GB。20 CPU・80GiB 以上）は asia-southeast1・asia-south2・europe-west4・us-central1、L4（24GB。4 CPU・16GiB 以上）は
@@ -72,7 +73,7 @@ gcloud run jobs executions describe <execution> --project $PROJECT --region asia
 
 ## 測定の手順（承認後）
 
-1. `bench-prepare --sample-per-target 4`（bible が 12 本の今は 48 件。4 本だったとき〔2026-11-04〕は 16 件）。実行の `--max-requests` は、この件数以上にする（超えると、何も生成せずに止まる）。
+1. `bench-prepare --sample-per-target 4`（bible が 12 本の今は 48 件。4 本だったとき〔2026-11-04〕は 16 件）。実行の `--max-requests` は、この件数以上にする（依頼の件数が `--max-requests` を超えると、何も生成せずに止まる）。
 2. 同時数 4 → 8 → 16 の順に、同じ依頼を別々の実行で流す（モデルの読み込みは実行ごとに 1 回）。1 つずつ結果を見て、メモリ不足・エラーが出たら、次へ進む前に止まる。
 3. `bench-ingest` ×3 → `bench-report`。推奨の同時数を決める。
 4. 推奨の同時数で、各対象 2 件（bible が 4 本だったときは 8 件）の `prepare` → 実行 → `ingest` → `report`。合格 PDF あたりの費用と、起動込みの所要時間を実測し、80 件・1,000 件の見積もりを補正する。

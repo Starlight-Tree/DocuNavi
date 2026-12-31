@@ -31,11 +31,11 @@
 ```mermaid
 flowchart LR
     browser["ブラウザー"]
-    web["Cloudflare Worker<br/>docunavi（Next.js）"]
+    web["Cloud Run: docunavi-web<br/>Next.js"]
     relay["Cloud Run: docunavi-sse-relay<br/>Go（main.go）<br/>POST /chat/stream だけ"]
     api["Cloud Run: docunavi<br/>FastAPI + LangGraph（h2c, hypercorn）"]
-    pg[("Prisma Postgres<br/>+ pgvector")]
-    authsb["Worker docunavi-api<br/>Better Auth（JWKS）"]
+    pg[("AlloyDB Express<br/>+ pgvector")]
+    authsb["Cloud Run: docunavi-auth<br/>Better Auth（JWKS）"]
     r2[("Cloudflare R2<br/>PDF の原本")]
     gemini["Gemini API<br/>回答・埋め込み"]
     q["Cloudflare Queue<br/>docunavi-ingest"]
@@ -79,7 +79,7 @@ flowchart LR
 
 ## 2. 役割ごとの分解
 
-「外部」は外へ出る通信、「DB」は触る表、「Secret」は実行時に要る秘密。テスト件数は `def test_` の数（同じ語を含むファイルの合計。おおよその目安）。中継は 2026-12-26、認証・履歴の保守・突き合わせ・Queue・MCP は 2026-11-20 に数え直した。「約」の行は 2026-10-25 の数のまま。
+「外部」は外へ出る通信、「DB」は触る表、「Secret」は実行時に要る秘密。テスト件数は `def test_` の数（同じ語を含むファイルの合計。おおよその目安）。中継は 2026-12-26、認証・履歴の保守・突き合わせ・Queue・MCP は 2026-11-20 に数え直した。「約」の行は 2026-10-25 の数のまま。DB の Secret の名前（6〜13）と 17 の配備は、2026-12-31 の移行（[decisions/0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）のあとの形（2027-01-01 に、[deploy.md](deploy.md) の「C. データベースの接続」と照らした）。16（MCP）の Secret は、移行のあとを確かめていない。
 
 | # | 役割 | 実装 | 外部 | DB | Secret | テスト | 配備 |
 |---|---|---|---|---|---|---|---|
@@ -88,18 +88,18 @@ flowchart LR
 | 3 | 回答の生成（グラフ） | `app/agents/graph.py`、`llm.py`、`prompts.py`（2026-12-11 に `graph.py` から分けた）、`resilience.py`（ヘッジ・フォールバック・有料キー切り替え）、`tools.py` | Gemini（langchain-google-genai） | チェックポイント | Gemini キー（無料・有料） | `test_llm*` 約 130、`test_key_switch` 27 ほか | 同上 |
 | 4 | ガードレール | `app/agents/guardrails.py`（ルールベース。ストリーミング用の `StreamingOutputGuard` を含む） | なし | なし | なし | 約 30 | 同上 |
 | 5 | 認証 | `app/auth.py`（JWKS の取得・キャッシュ、ES256/RS256 の検証、`sub` から履歴のキー） | Better Auth の JWKS | なし | なし（公開鍵） | 40 | 同上 |
-| 6 | 会話履歴・会話の一覧 | `app/history.py`、`app/api/threads.py`（LangGraph の Postgres チェックポインタ） | なし | `checkpoints` 系（LangGraph が作る表） | `database-url` | 約 60 | 同上 |
-| 7 | 履歴の保守 CLI | `app/history_admin.py`（削除は SQL だけ。題名の補完 `--backfill-titles` はチェックポイントを復号する。`app/pg_saver.py` などを通して LangGraph を読み込む） | なし | `checkpoints` 系 | `database-url` | 9 | Cloud Run Job `docunavi-history-cleanup` |
-| 8 | 資料の検索 | `app/search/`（`vector.py` が、質問の埋め込み → pgvector。構成は [search-design.md](search-design.md)） | Gemini（埋め込み） | `chunks` | Gemini キー、`database-url` | 約 30 | Cloud Run `docunavi` |
-| 9 | 資料の一覧・原本 | `app/api/documents.py`、`app/pdf_originals.py`、`app/r2_store.py` | R2（S3 互換。boto3） | `documents` `chunks` | `database-url`、`r2-app-read` | 約 17 + R2 約 100 | Cloud Run `docunavi` |
+| 6 | 会話履歴・会話の一覧 | `app/history.py`、`app/api/threads.py`（LangGraph の Postgres チェックポインタ） | なし | `checkpoints` 系（LangGraph が作る表） | `alloydb-database-url` | 約 60 | 同上 |
+| 7 | 履歴の保守 CLI | `app/history_admin.py`（削除は SQL だけ。題名の補完 `--backfill-titles` はチェックポイントを復号する。`app/pg_saver.py` などを通して LangGraph を読み込む） | なし | `checkpoints` 系 | `alloydb-database-url` | 9 | Cloud Run Job `docunavi-history-cleanup` |
+| 8 | 資料の検索 | `app/search/`（`vector.py` が、質問の埋め込み → pgvector。構成は [search-design.md](search-design.md)） | Gemini（埋め込み） | `chunks` | Gemini キー、`alloydb-database-url` | 約 30 | Cloud Run `docunavi` |
+| 9 | 資料の一覧・原本 | `app/api/documents.py`、`app/pdf_originals.py`、`app/r2_store.py` | R2（S3 互換。boto3） | `documents` `chunks` | `alloydb-database-url`、`r2-app-read` | 約 17 + R2 約 100 | Cloud Run `docunavi` |
 | 10 | 条文の関係図（実験） | `app/api/graph.py`、`app/relations/` | R2 / 原本 PDF | `documents` | 同上 | 約 40 | Cloud Run `docunavi` |
-| 11 | PDF の取り込み | `app/ingestion/pdf_parser.py`（pypdf）、`chunker.py`、`service.py`、`repository.py` | なし | `documents` `chunks` | `database-url` | 約 130 | Job（下の 13） |
-| 12 | 埋め込みの生成と保存 | `app/ingestion/embedding.py`、`embed.py` | Gemini（埋め込み、課金あり） | `chunks` | Gemini キー、`database-url` | 約 30 | Job |
-| 13 | 取り込みの制御（定期の突き合わせ） | `app/ingestion/sync.py`（資料群を巡り、取り込み → 埋め込みの順に呼ぶ。終了コードの判断） | R2 | 11・12 経由 | `database-url` `gemini-api-key` `r2-app-read` | 19 | Cloud Run Job `docunavi-ingest-sync` |
+| 11 | PDF の取り込み | `app/ingestion/pdf_parser.py`（pypdf）、`chunker.py`、`service.py`、`repository.py` | なし | `documents` `chunks` | `alloydb-database-url` | 約 130 | Job（下の 13） |
+| 12 | 埋め込みの生成と保存 | `app/ingestion/embedding.py`、`embed.py` | Gemini（埋め込み、課金あり） | `chunks` | Gemini キー、`alloydb-database-url` | 約 30 | Job |
+| 13 | 取り込みの制御（定期の突き合わせ） | `app/ingestion/sync.py`（資料群を巡り、取り込み → 埋め込みの順に呼ぶ。終了コードの判断） | R2 | 11・12 経由 | `alloydb-database-url` `gemini-api-key` `r2-app-read` | 19 | Cloud Run Job `docunavi-ingest-sync` |
 | 14 | 取り込みの制御（Queue） | `app/ingestion/queue_worker.py`（Queue から pull、メッセージの検査、ack/retry の判断） | Cloudflare Queues の REST、R2 | 11・12 経由 | 上の 3 つ + `ingest-queue-token` | 39 関数（展開後 70 件） | Cloud Run Job `docunavi-ingest-queue`（2026-10-26 に配備。Scheduler は一時停止） |
 | 15 | 運用の Job | `ops/r2_key_issuer`、`ops/r2_wire`、`ops/budget_guard` | Cloudflare / Cloud Run / Billing の API | なし | 各々 | `test_r2_key_issuer` `test_r2_wire` `test_budget_guard` | Cloud Run Job、Cloud Run functions |
 | 16 | 検索の MCP サーバー | `ops/mcp_search/main.py`（`app.search.vector` を使う） | Gemini | `chunks`（読み取り専用ロール） | `database-url-readonly` `gemini-api-key` | 13 | Cloud Run `docunavi-mcp`（非公開） |
-| 17 | 画面 | `frontend/`（Next.js） | API | なし | 公開用の値のみ | 単体 + E2E | Cloudflare Worker |
+| 17 | 画面 | `frontend/`（Next.js） | API | なし | 公開用の値のみ | 単体 + E2E | Cloud Run `docunavi-web` |
 
 Job のイメージの履歴（いまの値は [deploy.md](deploy.md) の「本番のいま」）:
 

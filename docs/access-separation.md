@@ -1,7 +1,7 @@
 # 権限と資格情報の分離
 
 プロジェクト（DocuNavi と、別の個人プロジェクト JobNavi（旧称: 星庭ジョブ））ごとに、資格情報と権限を分ける方針と、DocuNavi 側の現状です。
-**状態（2026-11-15。Infisical の `docunavi-local` の行は 2026-11-18、画像生成のプロジェクトの行は 2026-12-19 に更新）:** 読み取りで確認した対応関係（GCP は IAM と一覧、Infisical は開発コンテナのマシン ID から見える範囲）。確認していない項目は「未確認」と書きます。
+**状態（2026-11-15。Infisical の `docunavi-local` の行は 2026-11-18、画像生成のプロジェクトの行は 2026-12-19、`docunavi-app`・`docunavi-ops`・`docunavi-synth-261104`・`app-docunavi` の行は 2027-01-01 に更新）:** 読み取りで確認した対応関係（GCP は IAM と一覧、Infisical は開発コンテナのマシン ID から見える範囲）。確認していない項目は「未確認」と書きます。
 星庭ジョブ側の実装と作成の手順は、星庭ジョブのリポジトリの `docs/access-separation.md` にあります。
 
 ## 方針
@@ -24,7 +24,7 @@
 
 | プロジェクト | 主なサービスアカウント | 備考 |
 |---|---|---|
-| `docunavi-app` | 実行用 `docunavi-run`、ビルド用 `docunavi-build`、`docunavi-mcp`、`docunavi-ingester`、`docunavi-backup`、`docunavi-admin-run`、`budget-guard`、各スケジューラー、`r2-*` | キーを持つサービスアカウントは、確認した 4 つ（`docunavi-viewer`〔2027-01-01 に廃止〕・`docunavi-run`・`hero-image-job`・`docunavi-build`）では 0 個。Secret は `database-url`・`gemini-api-key*`・`ingest-queue-token`・`r2-*`・`cloudflare-issuer-token` |
+| `docunavi-app` | 実行用 `docunavi-run`、ビルド用 `docunavi-build`、`docunavi-mcp`、`docunavi-ingester`、`docunavi-backup`、`docunavi-admin-run`、認証用 `docunavi-auth`（2026-12-31 の移行で足した）、`budget-guard`、各スケジューラー、`r2-*` | キーを持つサービスアカウントは、確認した 4 つ（`docunavi-viewer`〔2027-01-01 に廃止〕・`docunavi-run`・`hero-image-job`・`docunavi-build`）では 0 個。Secret は `alloydb-database-url`・`alloydb-migrator-url`・`alloydb-postgres-password`・`auth-secret`・`auth-google-client-*`（2026-12-31 の移行で足した。`docunavi-auth` とこれらの名前は `ops/alloydb/` の設定とスクリプトから読んだもので、IAM と一覧では未確認）・`database-url`（古い DB の接続文字列。まだ消していない）・`gemini-api-key*`・`ingest-queue-token`・`r2-*`・`cloudflare-issuer-token` |
 | `docunavi-ops` | 閲覧専用 `docunavi-viewer` | 2027-01-01 に削除した（開発コンテナから gcloud を外し、GCP の操作はホストで行うため。`gcloud projects undelete` で戻せるのは 2027-01-30 ごろまで） |
 | `genai-shared-2026` | `hero-image-job`（`aiplatform.user` と、Secret `r2-docunavi-hero-write-temp` の読み取り） | AI の共有（表示名 Gemini Paid）。画像生成のジョブは、2026-12-19 に `imagen-app-2026` から移した（`budget-guard-disarm` は移さず、`imagen-app-2026` と一緒に同じ日に削除した）。Secret は `r2-docunavi-hero-*`。台帳は JobNavi の `docs/image-gen-resources.md` |
 | `docunavi-synth-261104` | `synth-runner` | 2027-01-01 に削除した（`gcloud projects undelete` で戻せるのは 2027-01-30 ごろまで）。重みと結果の写しは `gs://docunavi-app-synth-backup` |
@@ -69,7 +69,6 @@
 - `wataru-sandbox` の、削除済みサービスアカウントへの権限が残っている。
 - 画像生成の基盤（2026-12-19 から `genai-shared-2026`。それまでは `imagen-app-2026`）の台帳が、星庭ジョブのリポジトリにある（DocuNavi 用の試作）。台帳の置き場所を決める。
 - 共有ボリュームに残っている星庭ジョブの履歴のコピー（`-workspaces-hoshiniwa-job` と `-workspaces-hoshiniwajob`）。星庭ジョブの開発コンテナで履歴が見えることを確かめたあとで削除する。
-- `.devcontainer/README.md` の、Infisical の MCP の記述が古い（実際の起動スクリプトは `list-secrets` だけに絞っている）。
 
 ## 未確認
 

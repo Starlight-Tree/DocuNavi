@@ -116,7 +116,7 @@
 </tr>
 <tr><td>取り込み</td><td>R2 の PDF をチャンク化・埋め込みして DB へ</td><td>同期は週 1 回（日曜 00:00 JST。2026-11-10〜11 に毎時から変更、<a href="decisions/0012-accept-prisma-free-limit-and-cut-operations.md">ADR 0012</a>）。R2 通知の Job を起こす Scheduler は一時停止。Job の状態は <a href="deploy.md">deploy.md</a> の「本番のいま」</td><td><a href="roadmap.md">計画</a></td></tr>
 <tr><td>履歴の掃除</td><td>古い会話履歴の削除 Job</td><td>週 1 回（日曜 03:00 JST）、7 日動きのない会話を消す。実際に消えた実績がある（<a href="deploy.md">deploy.md</a> の D）</td><td><a href="roadmap.md">計画</a></td></tr>
-<tr><td>バックアップ</td><td><code>pg_dump</code> を R2 へ週 1 回</td><td>別の pgvector への復元は確認済み（2026-11-08、18 表の件数が一致）。Prisma への復元は未確認</td><td><a href="pg-backup.md">バックアップ</a></td></tr>
+<tr><td>バックアップ</td><td><code>pg_dump</code> を R2 へ週 1 回</td><td>別の pgvector への復元は確認済み（2026-11-08、18 表の件数が一致）。本番（AlloyDB Express）への復元は未確認</td><td><a href="pg-backup.md">バックアップ</a></td></tr>
 <tr><td>MCP 検索</td><td>Claude Code から資料を検索</td><td>運用者専用（全グループ）</td><td><a href="mcp-tool-design.md">MCP 設計</a></td></tr>
 </table>
 

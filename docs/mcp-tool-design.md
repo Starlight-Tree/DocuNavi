@@ -6,7 +6,7 @@
 
 **状態:**
 
-- **動いているもの:** リビジョン `docunavi-mcp-00004-qif` が 100%（2026-11-09 に配備。2026-11-20 に gcloud の読み取りで確認、証拠等級 A。[decisions/0011](decisions/0011-db-connection-pool-limits.md) の追記）。DB は `DATABASE_URL` で Prisma Postgres に直接つなぎ（2026-11-08 から。Secret の名前は未確認）、接続プールの上限は 1（`DATABASE_POOL_MAX_SIZE=1`）。
+- **動いているもの:** 2026-12-31 から、DB は AlloyDB Express で、同じインスタンスの中の AlloyDB Auth Proxy を通してつなぐ（[decisions/0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)、証拠等級 A）。切り替えのあとのリビジョン名は、ここに記録していない。その前は、リビジョン `docunavi-mcp-00004-qif` が 100% で（2026-11-09 に配備。2026-11-20 に gcloud の読み取りで確認、証拠等級 A。[decisions/0011](decisions/0011-db-connection-pool-limits.md) の追記）、DB は `DATABASE_URL` で Prisma Postgres に直接つないでいた（2026-11-08 から。Secret の名前は未確認）。接続プールの上限は 1（`DATABASE_POOL_MAX_SIZE=1`）。
 - **つなぎ方:** Claude Code の接続名は `app-docunavi`（2026-11-09 までに `docunavi-search` から変えた。[access-separation.md](access-separation.md) の「MCP」の表）。`headersHelper`（`scripts/mcp-auth-header.sh`）で、プロキシなしで直接つなぐ。**開発コンテナからはつながらない**（2027-01-01 に、ヘルパーが使う gcloud をコンテナから外した。使うときはホストから。ホストでの動作は未確認）。
 - **確かめたのは、接続と 1 回の検索まで**（2026-10-21 に Claude Code の会話の中から。2026-11-09 の配備のあとは、検索 1 回で 200）。
 
@@ -53,6 +53,7 @@ Claude Code ──(Streamable HTTP + IAM 認証)──▶ Cloud Run の docunavi
 ### 登録
 
 local スコープの `{"type":"http","url":"<Cloud Run の URL>/mcp","headersHelper":"/workspaces/docunavi/scripts/mcp-auth-header.sh"}`（`claude mcp add-json`。URL は秘密ではないが、文書には書かない）。登録と権限ルールの変更は、ユーザーの承認が要る。
+上の `headersHelper` は、開発コンテナの中のパス。ホストで登録するときは、ホストのリポジトリの絶対パスにする（ホストでの動作は未確認）。
 
 - ヘルパーは `gcloud auth print-identity-token` の結果を `{"Authorization":"Bearer …"}` で標準出力に返すだけ。公式の文書（code.claude.com/docs/en/mcp）では、接続・再接続のたびに実行され（10 秒で打ち切り）、キャッシュされない。401/403 では再実行して 1 回やり直す。
 - ヘルパーが使う ID は、ログイン済みのユーザー本人（`gcloud auth list` で 1 アカウントだけ）。なりすましの環境変数 `CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT` が残っていても、ヘルパーは `env -u` で外す。

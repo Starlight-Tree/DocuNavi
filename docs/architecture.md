@@ -55,7 +55,7 @@ flowchart LR
 | `storage/pdf/<名前>/` | PDF の資料（取り込みの元。検索は Postgres を読む。ディレクトリ名は整理用。Git に入れているのは zahard・cafe・guides。`synthetic-test/` は Git 管理外〔`.gitignore`〕のローカル用の合成資料） |
 | `scripts/` | 開発と検査（`dev.sh`・`verify.sh`・`check_docs.py` など）、配備と本番の確認（`preview.sh`・`release.sh`・`prod_*.sh` など）、権限と Job の準備（`setup-*.sh`）、評価の道具（`eval_*.py` など）。`bm25_baseline.py` は、以前アプリが使った BM25（評価の基準線。アプリは使わない） |
 | `tests/` | pytest（モックモード固定） |
-| `ops/` | 運用・補助のサービス。`read-api/`（Go の読み取り API。未配備。状態は [ops/read-api/README.md](../ops/read-api/README.md)）、`sse-relay/`（Go の SSE 中継）と `sse-fake-upstream/`（その負荷試験用の疑似の上流）、`mcp_search/`（MCP の検索。読み取り専用）と `mcp_probe/`（MCP のつなぎ方の検証用）、`budget_guard/`（予算が上限に届いたら課金を止める）と `budget_guard_disarm/`（その承認トークンの発行）、`r2_key_issuer/`（R2 のキーの発行・取り消し Job）と `r2_wire/`（R2 参照への切り替え Job）、`pg_backup/`（本番 Postgres の `pg_dump` を R2 へ保存する Job。[pg-backup.md](pg-backup.md)）と `monitoring/`（ログベース指標のアラートの定義）、`artifact-registry/`（イメージのクリーンアップポリシー）、`django-saas/`（Django の学習用の試作。製品には入っていない） |
+| `ops/` | 運用・補助のサービス。`read-api/`（Go の読み取り API。未配備。状態は [ops/read-api/README.md](../ops/read-api/README.md)）、`sse-relay/`（Go の SSE 中継）と `sse-fake-upstream/`（その負荷試験用の疑似の上流）、`mcp_search/`（MCP の検索。読み取り専用）と `mcp_probe/`（MCP のつなぎ方の検証用）、`budget_guard/`（予算が上限に届いたら課金を止める）と `budget_guard_disarm/`（その承認トークンの発行）、`r2_key_issuer/`（R2 のキーの発行・取り消し Job）と `r2_wire/`（R2 参照への切り替え Job）、`alloydb/`（本番の DB にユーザーと表を作る道具、切り替えのときにデータを写した道具、Cloud Run に AlloyDB Auth Proxy を足す道具、認証サービス `docunavi-auth` の設定。[ADR 0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）、`pg_backup/`（本番 Postgres の `pg_dump` を R2 へ保存する Job。[pg-backup.md](pg-backup.md)）と `monitoring/`（ログベース指標のアラートの定義）、`artifact-registry/`（イメージのクリーンアップポリシー）、`django-saas/`（Django の学習用の試作。製品には入っていない） |
 | `docs/` `.claude/` | 文書（`docs/CLAUDE.md` に正本の表。決定の記録は `docs/decisions/`）と、Claude Code 用の規約（`CLAUDE.md` は領域ごと、`.claude/rules/` は領域別の規則、`.claude/skills/` は手順） |
 
 会話履歴は `thread_id` ごとに保持します。DB を設定しない（`DATABASE_URL` が空）ときはプロセス内メモリ（`MemorySaver`）で、再起動で消え、複数ワーカー間では
@@ -191,8 +191,8 @@ flowchart TB
 2026-11-08 から、認証は Better Auth（2026-12-31 から Cloud Run の `docunavi-auth`。`/api/auth/*`、Google ログイン、15 分の JWT、JWKS）です。それ以前の認証の流れは Git の履歴にあります。
 
 `AUTH_MODE=required` のときの流れです（仕様は [configuration.md](configuration.md) の「ログイン（認証）」）。ブラウザーが Better Auth でログインして
-アクセストークン（JWT）を受け取り、API にはそのトークンだけを送ります。バックエンドは、Better Auth が公開する鍵（`{AUTH_BASE_URL}/api/auth/jwks`）で署名を検証します。
-`/api/auth/*` は、画面（`docunavi-web`）が認証サービスへ中継するので、Cookie は画面と同じオリジンに置かれます。PDF も、画面の `/api/documents/{id}/file` が、その Cookie から取った JWT で Cloud Run の API を呼んで中継します（PDF を取る側（以前は iframe、2026-11-19 から PDF.js）は Authorization を送れないため。保存名を資料名にできる。[ADR 0013](decisions/0013-pdf-via-same-origin-relay.md)）。画面は PDF を PDF.js（`pdfjs-dist`）で描き、日本語の CMap などは同じオリジンの `/pdfjs/` から読みます（[ADR 0014](decisions/0014-pdfjs-viewer.md)）。どちらも本番に配備済みです（画面の Worker の `deploy.yml` の実行が成功。2026-12-26 に読み取りで確認、A。版は [deploy.md](deploy.md) の「本番のいま」）。本番の画面で PDF が動くことは、`6184c12` の前の版で確かめました（2026-12-25 の作業の記録）。**未確認:** 本番での Cookie・保存名・`#page=N` の動作。
+アクセストークン（JWT）を受け取り、API にはそのトークンだけを送ります。バックエンドは、Better Auth が公開する鍵（`{AUTH_BASE_URL}/api/auth/jwks`）で署名を検証します（本番は、`AUTH_JWKS_URL` で認証サービス `docunavi-auth` を直接指す）。
+`/api/auth/*` は、画面（`docunavi-web`）が認証サービスへ中継するので、Cookie は画面と同じオリジンに置かれます。PDF も、画面の `/api/documents/{id}/file` が、その Cookie から取った JWT で Cloud Run の API を呼んで中継します（PDF を取る側（以前は iframe、2026-11-19 から PDF.js）は Authorization を送れないため。保存名を資料名にできる。[ADR 0013](decisions/0013-pdf-via-same-origin-relay.md)）。画面は PDF を PDF.js（`pdfjs-dist`）で描き、日本語の CMap などは同じオリジンの `/pdfjs/` から読みます（[ADR 0014](decisions/0014-pdfjs-viewer.md)）。どちらも本番で動いています（2026-12-31 に、今の URL で PDF の表示を確かめた。[deploy.md](deploy.md) の「本番のいま」）。**未確認:** 本番での Cookie・保存名・`#page=N` の動作。
 
 ```mermaid
 sequenceDiagram
@@ -214,13 +214,13 @@ sequenceDiagram
 - **信頼の境界。** バックエンドが信じるのは、検証に通ったトークンの `sub` だけです。クライアントが送る `thread_id` や、画面の状態は信じません。
 - **秘密と公開の区別。** 画面に渡すのは認証の有効化フラグと認証のオリジンだけです（公開してよい値）。Gemini のキーと DB の接続文字列は、バックエンドの環境変数にだけあります。
 - **401 のとき。** 画面は、トークンの更新を 1 回試し、だめならログインを促す固定の文を出します。ログイン前の画面（`?tab=documents` など）は、ログイン後に元へ戻ります。
-- **確認の状況。** Better Auth での確認は、2026-11-08 の本番の移行時のもので、この文書では独立に確かめていません。2026-12-25 の作業の記録でも、本番の画面でログインが動きました（`6184c12` の前の版。[deploy.md](deploy.md) の「本番のいま」）。
+- **確認の状況。** Better Auth での確認は、2026-11-08 の本番の移行時のもので、この文書では独立に確かめていません。2026-12-31 に、今の URL で Google ログインが動きました（[deploy.md](deploy.md) の「本番のいま」）。
 
 ## 画面はどう配信されるか
 
 画面（`frontend/`、Next.js の standalone）は Cloud Run の `docunavi-web` が配信します（2026-12-31 に Cloudflare の Worker から移した。[ADR 0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)）。FastAPI は画面を配信せず、API だけを持ちます（2026-10-24 に、Vite の画面の配信を外した）。
 画面と API は別オリジンなので、API は `CORS_ORIGINS` に画面のオリジンを持ちます。
-Cloud Run の `/` は 404 です。ローカルの開発では、Next.js の開発サーバーが `next.config.ts` の rewrites で API を同じオリジンに見せます。構成の決定は [target-architecture.md](target-architecture.md) です。
+API（Cloud Run の `docunavi`）の `/` は 404 です。ローカルの開発では、Next.js の開発サーバーが `next.config.ts` の rewrites で API を同じオリジンに見せます。構成の決定は [target-architecture.md](target-architecture.md) です。
 本番の画面と認証は、`main` へのプッシュでは変わりません。イメージを作って配備する手順は [deploy.md](deploy.md) の「画面を配備する」で、配備のたびに利用者の承認を得ます。
 
 ## ガードレールはどう働くか

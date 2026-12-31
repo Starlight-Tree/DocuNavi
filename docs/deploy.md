@@ -144,7 +144,7 @@ IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/cloud-run-source-deploy/${SERVICE}
    **`--set-env-vars` と `--set-secrets` を付けない**（付けると、既存の Secret の参照が置き換わって消える。イメージだけを変える）。`--no-traffic` は、`LATEST` へ向いていたトラフィックを具体的なリビジョンに固定してから新しいリビジョンを作るので、以後の `LATEST` はトラフィックを受けません。
 4. **0% とタグ付き URL を確かめる（読み取り）:** 手順 1 の `describe` で、新しいリビジョンが `tag: <TAG>` と `url: https://<TAG>---…` を持ち、`percent` が付いていない（0%）こと、`PROD_REV` が `percent: 100` のままであることを見ます。続けて、タグ付き URL の `/health`（`mode` が `gemini`、`history` が `pg`）。
    サービスが公開（`allUsers`）なので、タグ付き URL も認証なしで届きます（2026-10-21 に確認）。新しいリビジョンの環境変数の名前と Secret の参照が本番と同じことも、`gcloud run revisions describe <リビジョン> --format=json` から名前と `valueFrom` の有無だけを取り出して確かめます（値は出さない）。
-5. **画面で確かめる（あなた）:** Cloud Run のタグ付き URL は API の確認用です。ログイン込みの画面の確認は Worker 側で行います（タグ付き URL でのログインの戻りは、確かめていません）。SSE は、回答が逐次表示されること、回答の途中で停止してもサーバーが続きを取り残さないこと（ログに 499 相当の INFO。ERROR にならない）、90 秒（`--timeout`）を超える質問で `error` チャンクの固定メッセージになり画面が固まらないことを見ます。
+5. **画面で確かめる（あなた）:** Cloud Run のタグ付き URL は API の確認用です。ログイン込みの画面の確認は、画面（`docunavi-web`）で行います（タグ付き URL でのログインの戻りは、確かめていません）。SSE は、回答が逐次表示されること、回答の途中で停止してもサーバーが続きを取り残さないこと（ログに 499 相当の INFO。ERROR にならない）、90 秒（`--timeout`）を超える質問で `error` チャンクの固定メッセージになり画面が固まらないことを見ます。
 6. **本番へ移す（承認してから。あなた）:** `as_me gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --to-tags "$TAG=100"`。移したあと、`describe` と本番の `/health` を読みます。100% は、そのタグのリビジョンに固定され、`LATEST` は受けません。
    次に配備するときは、先に `describe` で `status.traffic` を読みます（通常の `--no-traffic` なしの `gcloud run deploy` が 100% を新しいリビジョンへ移すかは、未確認）。環境変数だけを足す変更も、`services update … --no-traffic --tag <タグ>` で 0% の確認用リビジョンを作ってから、同じ手順で移せます。
 7. **ロールバック（あなた）:** 手順 1 で控えたリビジョンへ戻します（数秒。設定は消えない）: `as_me gcloud run services update-traffic "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --to-revisions="<PROD_REV>=100"`。
@@ -167,6 +167,7 @@ as_me gcloud run deploy docunavi-web --project docunavi-app --region asia-northe
 ```
 
 - 前の版へ戻すときは、「公開する・戻す」の `update-traffic` を `docunavi-web` に対して流します。
+- 認証（`docunavi-auth`）は、`cloudbuild-auth.yaml` でイメージを作り、`ops/alloydb/auth-service.yaml` の `IMAGE` を替えて `gcloud run services replace` で反映します（`auth-service.yaml` の冒頭のコメント）。
 - **画面の URL を変えるときは、4 か所をそろえます:** 認証の `BETTER_AUTH_URL`、API の `AUTH_BASE_URL` と `CORS_ORIGINS`、中継の `CORS_ORIGINS`、Google の OAuth クライアントの承認済みリダイレクト URI（`<画面の URL>/api/auth/callback/google`。Console でしか変えられない）。
 
 ## 公開する・戻す
@@ -480,7 +481,7 @@ as_me gcloud billing budgets create --billing-account=<請求先アカウント 
 ```
 
 デプロイのコマンドの `--set-env-vars` に足す: `AUTH_MODE=required,AUTH_BASE_URL=<画面（`docunavi-web`）のオリジン>,AUTH_AUDIENCE=docunavi,CORS_ORIGINS=<同じオリジン>`（どちらも公開してよい値）。
-画面のログインは、画面側（Worker のビルドで `NEXT_PUBLIC_AUTH_ENABLED=1`）で有効にします。Cloud Run のイメージに画面の設定は入りません。画面にログイン設定が無いと、`AUTH_MODE=required` では質問できません（`/chat/stream` が 401）。トークンの期限切れ後の更新は未確認です。
+画面のログインは、画面側（`frontend/Dockerfile` のビルドで `NEXT_PUBLIC_AUTH_ENABLED=1`）で有効にします。API のイメージに画面の設定は入りません。画面にログイン設定が無いと、`AUTH_MODE=required` では質問できません（`/chat/stream` が 401）。トークンの期限切れ後の更新は未確認です。
 
 ### F. イメージのビルド（`cloudbuild.yaml`）
 

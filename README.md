@@ -4,7 +4,7 @@
 
 English | [日本語](README.ja.md)
 
-DocuNavi is a RAG chatbot that answers questions from PDF documents and cites its sources (FastAPI, LangGraph, Gemini, Postgres + pgvector, Next.js on Cloudflare Workers).
+DocuNavi is a RAG chatbot that answers questions from PDF documents and cites its sources (FastAPI, LangGraph, Gemini, Postgres + pgvector, Next.js on Cloud Run).
 The sample documents (`storage/pdf/`) are fictional.
 
 | Chat with cited sources | Document list and filters |
@@ -29,7 +29,7 @@ The sample documents (`storage/pdf/`) are fictional.
 
 ## Quick start
 
-The app searches the ingested documents in Postgres (pgvector) and answers with Gemini. It reads `DB_BACKEND=pg`, `DATABASE_URL` and `GEMINI_API_KEY` from the environment. Setup details: [docs/development.md](docs/development.md), [docs/configuration.md](docs/configuration.md).
+The app searches the ingested documents in Postgres (pgvector) and answers with Gemini. It reads `DB_BACKEND=pg`, `DATABASE_URL` and `GEMINI_API_KEY` from the environment. Without a key, the app starts in mock mode (fixed replies, no document search). Setup details: [docs/development.md](docs/development.md), [docs/configuration.md](docs/configuration.md).
 
 ```bash
 # API (http://localhost:8000)

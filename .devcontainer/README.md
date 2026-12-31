@@ -141,7 +141,7 @@ console と network のエラーを、スクリーンショット付きで確か
 | 成功の判定 | 最後に Chromium を実際に起動して（`chrome --version`）確かめます。ライブラリーの取りこぼしも、ここで分かります。だめなら理由を stderr に出して終了コード 1 で終わり、作成のログに「Playwright の導入に失敗しました」と出ます（あとの確認と導入は続きます）。直したら `bash .devcontainer/install-playwright.sh` を再実行します |
 | スクリーンショット | `.playwright-mcp/` に出ます（保存先は、ツールの制限でリポジトリ内に限られます）。`.gitignore` の `.playwright-mcp/` で除外しているので、Git には出ません。確認が済んだら削除し、コミットしません |
 
-使うときは、モックを起動してから（`GEMINI_API_KEY=your_api_key_here uvicorn app.main:app`）、エージェントに画面の確認を頼みます。
+使うときは、画面（3000 番）を起動してから（`scripts/dev.sh start`。実 API を呼ばせないときは `--llm mock`。いまのモードは `scripts/dev.sh status`）、エージェントに画面の確認を頼みます。
 PDF は、開いてから描画が終わるまで数秒かかります（すぐに撮ると空白になります）。
 
 **注意すること**
@@ -149,7 +149,7 @@ PDF は、開いてから描画が終わるまで数秒かかります（すぐ�
 - **alpha の依存です。** `@playwright/mcp@0.0.83` は `playwright 1.64.0-alpha-1790635538000` に固定された依存を持ち、MCP の版を上げるときは、
   `install-playwright.sh` の `PLAYWRIGHT_VERSION` も、MCP が依存する版に合わせて変えます（合わないと Chromium のリビジョンが違い、起動できません）。
   安定版の playwright に依存する MCP は 0.0.30 までで、Claude Code のスキーマ検証と合わず動きませんでした。
-- **ローカル専用です。外部サイトは開きません**（運用で守ります）。`--allowed-origins http://localhost:8000` を付けると、PDF が空白になります。
+- **ローカル専用です。外部サイトは開きません**（運用で守ります）。`--allowed-origins http://localhost:8000`（2026-10-18 に試した値。そのころは、画面も 8000 番だった）を付けると、PDF が空白になります。
   Chromium 内蔵の PDF ビューアーが読む `chrome://` と `chrome-extension://` まで止まるためです（console は `ERR_BLOCKED_BY_CLIENT`）。
   そもそも `--allowed-origins` はセキュリティの境界ではない（MCP の説明にあります。リダイレクトには効きません）ので、外しています。
   画面や PDF の内容は、エージェントにとって信頼できない入力です。厳しくしたいときは、PDF を内蔵ビューアーで開かず、画像にして確かめる方法を検討します。

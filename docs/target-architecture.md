@@ -40,10 +40,10 @@ Go の SSE 中継、Django、gRPC、組織・権限・課金は、いまの製�
 |---|---|---|---|
 | Cloud Run の FastAPI | 実装済み | 本番で稼働 | - |
 | Cloudflare R2（原本） | 実装済み | 本番で稼働 | - |
-| Next.js（Worker `docunavi`） | 実装済み（2026-11-08 から） | 本番で稼働。Cloud Run は 2026-10-25 に API のみのリビジョンを promote した（FastAPI は画面を配信しない） | 状態は roadmap の①（完了、2026-10-25）。配信は [architecture.md](architecture.md) の「画面はどう配信されるか」 |
-| Cloudflare Worker + プロキシ（`api.` の前段） | **廃止**（2026-11-09、利用者の決定。[decisions/0009](decisions/0009-drop-custom-domain-and-worker-front.md)） | 廃止前の測定: SSE の通過は測定済み（A、プローブ。下記） | 独自ドメインを使わないので置かない。画面の Worker `docunavi` と、認証の Worker `docunavi-api` は別物で、残る |
+| Next.js（Cloud Run `docunavi-web`。2026-12-31 に Worker `docunavi` から移した） | 実装済み（2026-11-08 から） | 本番で稼働。Cloud Run は 2026-10-25 に API のみのリビジョンを promote した（FastAPI は画面を配信しない） | 状態は roadmap の①（完了、2026-10-25）。配信は [architecture.md](architecture.md) の「画面はどう配信されるか」 |
+| Cloudflare Worker + プロキシ（`api.` の前段） | **廃止**（2026-11-09、利用者の決定。[decisions/0009](decisions/0009-drop-custom-domain-and-worker-front.md)） | 廃止前の測定: SSE の通過は測定済み（A、プローブ。下記） | 独自ドメインを使わないので置かない。画面の Worker `docunavi` と、認証の Worker `docunavi-api` は別物（どちらも 2026-12-31 に Cloud Run へ移した。Worker は、まだ消していない。[decisions/0018](decisions/0018-alloydb-express-and-auth-on-cloud-run.md)） |
 | Cloud Run の `--use-http2` + h2c 対応サーバー（hypercorn） | 実装済み（2026-10-25） | 切断の伝わりをプローブで測定（A）。本番（`docunavi-00016-ces`）で、ブラウザーの停止ボタンによる取り消しを確認済み（A。roadmap の②） | 適用済み。旧リビジョン（HTTP/1.1）へ戻すと取り消しは効かなくなる |
-| Hono | 実装済み（本番は 2026-12-25 の `6184c12` の配備で確認） | 認証の Worker `docunavi-api` の `workers/api/src/index.ts` が使う（Hono 4.13.28。`workers/api/package.json`。2026-12-26 にコードで確認） | - |
+| Hono | 実装済み（本番の認証は 2026-12-31 から Cloud Run `docunavi-auth`。その前の Worker は、2026-12-25 の `6184c12` の配備で確認） | 認証（`workers/api/`）が使う。本番の入口 `src/node.ts` も、ローカルの `wrangler dev` の入口 `src/index.ts` も Hono（4.13.28。`workers/api/package.json`。2027-01-01 にコードで確認） | - |
 | Go の SSE 中継 | 実装済み（2026-10-25） | 開発コンテナ内の疑似 SSE 測定（A）を経て、Cloud Run（`docunavi-sse-relay`、h2c）へ配備。`/chat/stream` を中継（[decisions/0005](decisions/0005-go-sse-relay-without-prod-limit.md)） | 画面の `NEXT_PUBLIC_STREAM_BASE_URL` 経由で稼働中 |
 | Go の読み取り API | 決定（未配備。コードは実装済み） | 目的は速度（[decisions/0017](decisions/0017-go-read-api-for-speed.md)。2026-11-25 に採用）。実装とローカルの検証は済み（2026-11-26 の記録。[ops/read-api/README.md](../ops/read-api/README.md)） | 画面が直接呼ぶ。チャットと解析は Python のまま。配備と本番の DB への書き込みは、それぞれ承認を得てから |
 | 認証の BFF（画面の Worker） | 候補（提案中） | 動機は XSS 対策（[decisions/0016](decisions/0016-auth-bff-in-web-worker.md)。2026-11-21 の提案。コード・設定は未着手） | 利用者の判断待ち |
