@@ -9,8 +9,3 @@ import type { CollectionInfo } from '../api/collections';
 export function collectionLabel(collection: string, catalog?: ReadonlyArray<CollectionInfo>): string {
   return catalog?.find((c) => c.name === collection)?.label ?? collection;
 }
-
-/** 資料がまだ検索の対象になっていないグループ（準備中）。選べるが、見つかる資料は無い。 */
-export function isPreparing(collection: CollectionInfo): boolean {
-  return collection.readyCount === 0;
-}

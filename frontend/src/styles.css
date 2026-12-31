@@ -997,22 +997,6 @@ textarea {
   overflow: hidden;
 }
 
-.documents-title {
-  margin: 1rem 0 0.25rem;
-  font-size: 1.3rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.document-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 1rem;
-  margin: 0 0 0.75rem;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
 .btn-small {
   padding: 0.25rem 0.6rem;
   font-size: 0.8rem;
@@ -1823,20 +1807,6 @@ textarea {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.75rem;
-}
-
-.chat-context-target {
-  color: var(--text-muted);
-}
-
-.chat-context-chip {
-  margin-right: 0.25rem;
-  padding: 0.1rem 0.7rem;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  background: var(--surface-muted);
-  color: var(--text);
-  font-weight: 600;
 }
 
 /* 回答対象のチップ（入力欄の中）。いま何を回答に使うかと、変更のメニューを、ここ 1 か所に置く。メニューは上に開く */

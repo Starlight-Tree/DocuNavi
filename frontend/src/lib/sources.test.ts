@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPages, isVerifiedSpan, locateSpan, parseSourceRefs, parseSources, referenceCards, referenceItems, sourceLabel, withPages } from './sources';
+import { formatPages, parseSourceRefs, parseSources, referenceCards, referenceItems, sourceLabel, withPages } from './sources';
 import type { SourceDoc } from './sources';
 
 describe('parseSources', () => {
@@ -284,7 +284,7 @@ describe('referenceItems', () => {
   });
 });
 
-describe('引用のための出典（資料の ID・番号つきの見出し・語句の位置）', () => {
+describe('引用のための出典（資料の ID・番号つきの見出し）', () => {
   it('番号つきの見出しも、旧形式の見出しも読む', () => {
     expect(parseSources('[1] a.pdf\n本文A\n\n[2] 資料 b.txt\n本文B\n\n[c.pdf]\n本文C')).toEqual([
       { name: 'a.pdf', text: '本文A' },
@@ -312,18 +312,5 @@ describe('引用のための出典（資料の ID・番号つきの見出し・�
       ],
     );
     expect(docs.map((doc) => doc.documentId)).toEqual([7, undefined]);
-  });
-
-  it('locateSpan は、改行・空白が違っても、語句がある範囲を本文の位置で返す。無ければ null', () => {
-    const content = '第2条 寮は 3 棟で\n構成する。';
-    const range = locateSpan(content, '3棟で構成');
-    expect(range && content.slice(range[0], range[1])).toBe('3 棟で\n構成');
-    expect(locateSpan(content, '4棟')).toBeNull();
-    expect(locateSpan(content, '条')).toBeNull(); // 短すぎる
-  });
-
-  it('isVerifiedSpan は、空白を除いて出典の本文に含まれるかを見る', () => {
-    expect(isVerifiedSpan('2月28日', '申込みは 2 月 28 日までに行う。')).toBe(true);
-    expect(isVerifiedSpan('三月', '申込みは 2 月 28 日までに行う。')).toBe(false);
   });
 });

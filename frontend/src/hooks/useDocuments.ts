@@ -57,12 +57,12 @@ export function useOpenSource(): (
   excerpt: string,
   knownPage?: number,
   opener?: Element | null,
-  options?: { documentId?: number; span?: string | null },
+  options?: { documentId?: number },
 ) => Promise<OpenSourceResult> {
   const fetcher = useAuthedJsonFetch();
   const { navigate } = useUrlState();
   return useCallback(
-    async (source: string, excerpt: string, knownPage?: number, opener?: Element | null, options?: { documentId?: number; span?: string | null }) => {
+    async (source: string, excerpt: string, knownPage?: number, opener?: Element | null, options?: { documentId?: number }) => {
       try {
         const list = await fetchDocuments(fetcher);
         // サーバーが資料の ID を送ってきたら、ID で探す（同じ名前の資料があっても取り違えない）。無ければ、名前で探す
@@ -76,7 +76,7 @@ export function useOpenSource(): (
         } catch {
           // 根拠の箇所が分からなくても、資料は開く
         }
-        signalPanelOpen(opener ?? null, true, chunk === null ? document.id : null, chunk === null ? null : (options?.span ?? null));
+        signalPanelOpen(opener ?? null, true, chunk === null ? document.id : null);
         navigate({ doc: document.id, view: 'pdf', page: knownPage ?? null, chunk, item: null });
         return 'opened';
       } catch {

@@ -5,8 +5,7 @@ import type { DocumentSummary } from '../api/documents';
 import { GRAPH_SOURCE } from '../api/graph';
 import { useAuth } from '../auth/AuthContext';
 import { useDocumentChunks } from '../hooks/useDocuments';
-import { takePendingFocus, usePanelCiteSeq, usePanelCitationMiss, usePanelOpenSeq, usePanelSpan } from '../lib/panelSignal';
-import { locateSpan } from '../lib/sources';
+import { takePendingFocus, usePanelCiteSeq, usePanelCitationMiss, usePanelOpenSeq } from '../lib/panelSignal';
 import type { DetailView } from '../lib/urlState';
 import { DocumentName, displayName, pageLabel, pdfDownloadName } from './documentDisplay';
 import { CloseIcon, CollapseIcon, ExpandIcon, FileIcon, GraphIcon, TextIcon } from './icons';
@@ -45,7 +44,6 @@ export function DocumentPanel({ document, view, page, chunk, expanded, onToggleE
   const ref = useRef<HTMLElement>(null);
   const openSeq = usePanelOpenSeq();
   const cite = usePanelCiteSeq();
-  const span = usePanelSpan();
   const citationMiss = usePanelCitationMiss() === document.id && chunk === null;
 
   const originalPdf = state.status === 'ready' && state.data.originalPdf;
@@ -72,8 +70,7 @@ export function DocumentPanel({ document, view, page, chunk, expanded, onToggleE
   const textReady = state.status === 'ready' && seen.has('text');
   useEffect(() => {
     if (chunk === null || mode !== 'text' || !textReady) return;
-    // 根拠の語句があれば、その位置へ。無ければ、根拠のチャンクへ
-    const target = ref.current?.querySelector<HTMLElement>('mark.span-mark') ?? ref.current?.querySelector<HTMLElement>('[data-focus="true"]');
+    const target = ref.current?.querySelector<HTMLElement>('[data-focus="true"]');
     target?.scrollIntoView?.({ block: 'center' });
   }, [chunk, cite, mode, textReady]);
 
@@ -162,7 +159,6 @@ export function DocumentPanel({ document, view, page, chunk, expanded, onToggleE
                 saveName={pdfDownloadName(document)}
                 page={page}
                 cite={cite}
-                span={span}
                 passage={chunk === null ? null : (state.data.chunks.find((item) => item.chunkIndex === chunk)?.content ?? null)}
               />
             </div>
@@ -185,7 +181,7 @@ export function DocumentPanel({ document, view, page, chunk, expanded, onToggleE
                         {pageLabel(item) && <span>{pageLabel(item)}</span>}
                         <span className="chunk-heading">{item.heading ?? '（見出しなし）'}</span>
                       </div>
-                      <pre className="chunk-text">{focused ? <FocusedText content={item.content} span={span} /> : item.content}</pre>
+                      <pre className="chunk-text">{focused ? <mark>{item.content}</mark> : item.content}</pre>
                     </li>
                   );
                 })}
@@ -195,24 +191,5 @@ export function DocumentPanel({ document, view, page, chunk, expanded, onToggleE
         </>
       )}
     </aside>
-  );
-}
-
-/**
- * 根拠のチャンクの本文。根拠の語句（引用先の本文にそのまま含まれると確かめたもの）が、このチャンクの本文にあれば、その範囲だけを強調する。
- * 見つからなければ、チャンク全体を強調する（語句を推測で当てない）。
- */
-function FocusedText({ content, span }: { content: string; span: string | null }) {
-  const range = span === null ? null : locateSpan(content, span);
-  if (range === null) return <mark>{content}</mark>;
-  const [start, end] = range;
-  return (
-    <mark>
-      {content.slice(0, start)}
-      <mark className="span-mark" data-testid="span-mark">
-        {content.slice(start, end)}
-      </mark>
-      {content.slice(end)}
-    </mark>
   );
 }

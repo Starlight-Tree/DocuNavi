@@ -19,18 +19,16 @@ interface PdfViewerProps {
   saveName: string;
   /** 最初に開くページ（出典が持つページ。1 始まり）。無ければ先頭。 */
   page: number | null;
-  /** 出典を押すたびに増える合図。変わったら、出典のページへ戻り、根拠の語句へ移る。 */
+  /** 出典を押すたびに増える合図。変わったら、出典のページへ戻り、根拠の箇所へ移る。 */
   cite: number;
-  /** 根拠の語句（出典の本文にそのまま含まれると確かめたもの）。あれば、先にこれを強調する。 */
-  span: string | null;
-  /** 根拠のチャンクの本文。語句が無い・見つからないとき、この本文の全体を強調する。どちらも無ければ、ページを開くだけ。 */
+  /** 根拠のチャンクの本文。この本文の全体を強調する。無ければ、ページを開くだけ。 */
   passage: string | null;
 }
 
 /**
  * PDF の表示（PDF.js）。全ページを縦に並べて連続でスクロールする。各ページは、絵（canvas）と透明な文字（選択できる）を重ねて描く。
  * 描くのは、見えているページとその前後だけ（それより遠いページは、枠だけ残して絵を捨てる）。操作は、下に浮かぶ小さなバー（ページ送り・ページ番号・拡大縮小・保存）。
- * 出典から開いたときは、その出典のページへ移り、根拠（語句、無ければチャンクの本文の全体）を黄色で強調する（ページの文字の中で 1 か所に決まったときだけ。
+ * 出典から開いたときは、その出典のページへ移り、根拠（チャンクの本文の全体）を黄色で強調する（ページの文字の中で 1 か所に決まったときだけ。
  * 決まらなければ、強調せず、その旨を示す）。
  * 内蔵のビューアと違って、検索・印刷は無い。保存は元の PDF をそのまま保存する。
  */
@@ -49,7 +47,7 @@ interface Size {
 
 const boxOf = (el: HTMLDivElement | null): PageBox => ({ top: el?.offsetTop ?? 0, height: el?.offsetHeight ?? 0 });
 
-function PdfPages({ doc, title, url, saveName, page, cite, span, passage }: PdfViewerProps & { doc: PdfDoc }) {
+function PdfPages({ doc, title, url, saveName, page, cite, passage }: PdfViewerProps & { doc: PdfDoc }) {
   const total = doc.numPages;
   // 「幅に合わせる」を 1 とした倍率。パネルの幅が変わっても、1 なら幅に合わせ続ける
   const [zoom, setZoom] = useState(1);
@@ -192,15 +190,15 @@ function PdfPages({ doc, title, url, saveName, page, cite, span, passage }: PdfV
 
   const onFailed = useCallback(() => setFailed(true), []);
 
-  // 根拠の強調。出典のページ（`page`）の絵が描かれているときだけ（ページが無い出典は、ページを推測しないので強調もしない）。語句、無ければチャンクの本文の全体
+  // 根拠の強調。出典のページ（`page`）の絵が描かれているときだけ（ページが無い出典は、ページを推測しないので強調もしない）。チャンクの本文の全体
   // 出典を押した直後は、強調の先頭が見える位置までスクロールする
   useEffect(() => {
-    if (cited === null || citedPage === null || (span === null && passage === null)) {
+    if (cited === null || citedPage === null || passage === null) {
       setMiss(false);
       return;
     }
     const { texts, divs } = cited;
-    const parts = (span === null ? null : locatePdfSpan(texts, span)) ?? (passage === null ? null : locatePdfSpan(texts, passage));
+    const parts = locatePdfSpan(texts, passage);
     const highlight = parts === null ? null : applyPdfHighlight(divs, texts, parts);
     const mark = highlight?.marks[0];
     setMiss(mark === undefined);
@@ -213,7 +211,7 @@ function PdfPages({ doc, title, url, saveName, page, cite, span, passage }: PdfV
       stage.scrollTop += markBox.top - stageBox.top - stage.clientHeight / 4;
     }
     return () => highlight?.clear();
-  }, [cited, citedPage, span, passage, cite]);
+  }, [cited, citedPage, passage, cite]);
 
   // スクロールしたら、見ているページと、描くページの範囲を求め直す（飛ぶのは、上の効果だけ。ここでは飛ばない）
   const onScroll = () => {

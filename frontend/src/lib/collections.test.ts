@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionInfo } from '../api/collections';
-import { collectionLabel, isPreparing } from './collections';
+import { collectionLabel } from './collections';
 
 const catalog: CollectionInfo[] = [
   { name: 'zahard', label: '設定資料', description: '', sortOrder: 10, registered: true, documentCount: 3, readyCount: 3 },
@@ -21,12 +21,5 @@ describe('collectionLabel', () => {
   it('prototype のキー（toString など）を表示名として引かない', () => {
     expect(collectionLabel('toString', catalog)).toBe('toString');
     expect(collectionLabel('constructor')).toBe('constructor');
-  });
-});
-
-describe('isPreparing', () => {
-  it('検索できる資料が 0 件のグループは、準備中', () => {
-    expect(isPreparing(catalog[0] as CollectionInfo)).toBe(false);
-    expect(isPreparing(catalog[1] as CollectionInfo)).toBe(true);
   });
 });

@@ -10,13 +10,13 @@ import { MSG_PDF_CITE_MISS, PdfViewer } from './PdfViewer';
 
 // jsdom には canvas・Worker・レイアウトが無いので、PDF.js との境界（api/pdfjs.ts）と、ページの位置・大きさは差し替えてある（test/fakePdf.ts。
 // ページは縦に並び、枠の高さと間隔から位置を返す）。ここで確かめるのは、ツールバーの操作・ページへの移動・スクロールに伴うページ番号と描く範囲・
-// 根拠の語句の強調・失敗の表示。実際の描画とスクロールの感触は、実ブラウザーで確かめる。
+// 根拠の強調・失敗の表示。実際の描画とスクロールの感触は、実ブラウザーで確かめる。
 
 const URL_PATH = '/api/documents/7/file?name=guide.pdf';
 
 function view(props: Partial<Parameters<typeof PdfViewer>[0]> = {}) {
   return (
-    <PdfViewer title="お手入れガイド" url={URL_PATH} saveName="お手入れガイド.pdf" page={null} cite={0} span={null} passage={null} {...props} />
+    <PdfViewer title="お手入れガイド" url={URL_PATH} saveName="お手入れガイド.pdf" page={null} cite={0} passage={null} {...props} />
   );
 }
 
@@ -272,11 +272,12 @@ describe('PdfViewer: 拡大・縮小・保存', () => {
   });
 });
 
-describe('PdfViewer: 根拠の語句の強調', () => {
-  const SPAN = '洗濯時に付着した糸くずやゴミを捕捉する「糸くずフィルター」';
+describe('PdfViewer: 根拠の強調', () => {
+  // 項目の途中から始まり、次の項目の途中で終わる本文
+  const PART = '洗濯時に付着した糸くずやゴミを捕捉する「糸くずフィルター」';
 
-  it('出典のページで、根拠の語句だけを強調する。項目をまたぐ語句は、各項目の該当部分', async () => {
-    render(view({ page: 2, cite: 1, span: SPAN }));
+  it('出典のページで、根拠の本文だけを強調する。項目をまたぐ本文は、各項目の該当部分', async () => {
+    render(view({ page: 2, cite: 1, passage: PART }));
 
     await waitFor(() => expect(marks().length).toBeGreaterThan(0));
     expect(marks().map((m) => m.textContent)).toEqual(['洗濯時に付着した糸くずやゴミを捕捉する', '「糸くずフィルター」']);
@@ -286,7 +287,7 @@ describe('PdfViewer: 根拠の語句の強調', () => {
   it('出典のページの絵が描かれている間は強調が残り、遠くへ離れて絵を捨てると消える。戻ると、また付く（スクロールは、出典へ勝手に飛ばない）', async () => {
     fakePdf.pages = [['1 ページ目'], ['AW-820 には、洗濯時に付着した糸くずやゴミを捕捉する', '「糸くずフィルター」と、乾燥時に発生する繊維くずを除去する'], ...manyPages(9).slice(2), ['最後のページ']];
     const user = userEvent.setup();
-    render(view({ page: 2, cite: 1, span: SPAN }));
+    render(view({ page: 2, cite: 1, passage: PART }));
     await atPdfPage(2, 10);
     await waitFor(() => expect(marks()).toHaveLength(2));
 
@@ -304,7 +305,7 @@ describe('PdfViewer: 根拠の語句の強調', () => {
 
   it('拡大・縮小で描き直しても、強調は付く（複製せず、1 回分だけ）', async () => {
     const user = userEvent.setup();
-    render(view({ page: 2, cite: 1, span: SPAN }));
+    render(view({ page: 2, cite: 1, passage: PART }));
     await waitFor(() => expect(marks()).toHaveLength(2));
     const before = fakePdf.renders.length;
 
@@ -315,7 +316,7 @@ describe('PdfViewer: 根拠の語句の強調', () => {
   });
 
   it('出典を開いた直後だけ、強調の先頭が見える位置へスクロールする。その後の手動のスクロールを戻さない', async () => {
-    render(view({ page: 2, cite: 1, span: SPAN }));
+    render(view({ page: 2, cite: 1, passage: PART }));
     await waitFor(() => expect(marks()).toHaveLength(2));
     // jsdom の位置は 0 なので、強調の位置は「表示の上から 1/4」の分だけ手前（0 未満にはならない）。飛んだあとの位置が、ページの先頭か 0
     expect(pdfStage().scrollTop).toBeLessThanOrEqual(jumpTop(2));
@@ -330,25 +331,11 @@ describe('PdfViewer: 根拠の語句の強調', () => {
     // 2 ページ目の 3 つの項目のうち、前の 2 つにまたがる本文
     const PASSAGE = 'AW-820 には、洗濯時に付着した糸くずやゴミを捕捉する\n「糸くずフィルター」と、乾燥時に発生する繊維くずを除去する';
 
-    it('語句が無いときは、本文の全体（項目ごと）を強調する。範囲の外の項目は強調しない', async () => {
+    it('本文の全体（項目ごと）を強調する。範囲の外の項目は強調しない', async () => {
       render(view({ page: 2, cite: 1, passage: PASSAGE }));
 
       await waitFor(() => expect(marks()).toHaveLength(2));
       expect(marks().map((m) => m.textContent)).toEqual(['AW-820 には、洗濯時に付着した糸くずやゴミを捕捉する', '「糸くずフィルター」と、乾燥時に発生する繊維くずを除去する']);
-      expect(screen.queryByText(MSG_PDF_CITE_MISS)).not.toBeInTheDocument();
-    });
-
-    it('語句が見つかるときは、本文全体ではなく、語句だけを強調する', async () => {
-      render(view({ page: 2, cite: 1, span: '「糸くずフィルター」', passage: PASSAGE }));
-
-      await waitFor(() => expect(marks()).toHaveLength(1));
-      expect(marks()[0]).toHaveTextContent('「糸くずフィルター」');
-    });
-
-    it('語句が見つからないときは、本文の全体に退く', async () => {
-      render(view({ page: 2, cite: 1, span: '存在しない語句の引用です', passage: PASSAGE }));
-
-      await waitFor(() => expect(marks()).toHaveLength(2));
       expect(screen.queryByText(MSG_PDF_CITE_MISS)).not.toBeInTheDocument();
     });
 
@@ -369,16 +356,16 @@ describe('PdfViewer: 根拠の語句の強調', () => {
     });
   });
 
-  it('ページの文字の中に語句が見つからないときは、強調せず、その旨を示す。ページは開いたまま', async () => {
-    render(view({ page: 2, cite: 1, span: '存在しない語句の引用です' }));
+  it('ページの文字の中に本文が見つからないときは、強調せず、その旨を示す。ページは開いたまま', async () => {
+    render(view({ page: 2, cite: 1, passage: '存在しない語句の引用です' }));
 
     expect(await screen.findByText(MSG_PDF_CITE_MISS)).toBeInTheDocument();
     expect(marks()).toHaveLength(0);
     await atPdfPage(2);
   });
 
-  it('語句が無い（出典以外で開いた）ときは、ページだけ開き、何も強調せず、何も示さない', async () => {
-    render(view({ page: 2, cite: 1, span: null }));
+  it('本文が無い（出典以外で開いた）ときは、ページだけ開き、何も強調せず、何も示さない', async () => {
+    render(view({ page: 2, cite: 1, passage: null }));
 
     await atPdfPage(2);
     await waitFor(() => expect(renderedPages()).toContain(2));
@@ -386,17 +373,8 @@ describe('PdfViewer: 根拠の語句の強調', () => {
     expect(screen.queryByText(MSG_PDF_CITE_MISS)).not.toBeInTheDocument();
   });
 
-  it('出典がページを持たないときは、語句があっても強調しない（ページを推測しない）', async () => {
-    render(view({ page: null, cite: 1, span: SPAN }));
-
-    await atPdfPage(1);
-    await waitFor(() => expect(renderedPages()).toContain(2));
-    expect(marks()).toHaveLength(0);
-    expect(screen.queryByText(MSG_PDF_CITE_MISS)).not.toBeInTheDocument();
-  });
-
   it('総数を超えるページの出典は、ページを推測せず、強調しない', async () => {
-    render(view({ page: 99, cite: 1, span: SPAN }));
+    render(view({ page: 99, cite: 1, passage: PART }));
 
     await atPdfPage(3);
     await waitFor(() => expect(hasCanvas(3)).toBe(true));

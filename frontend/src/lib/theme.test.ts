@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { THEME_INIT_SCRIPT, THEME_KEY, chooseTheme, storedTheme, systemTheme } from './theme';
+import { THEME_INIT_SCRIPT, THEME_KEY, chooseTheme, storedTheme } from './theme';
 
 function stubSystem(dark: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: dark && query === '(prefers-color-scheme: dark)', media: query }));
@@ -17,9 +17,6 @@ describe('テーマ', () => {
   it('選んでいなければ OS に従う（保存も data-theme も無い）', () => {
     stubSystem(true);
     expect(storedTheme()).toBeNull();
-    expect(systemTheme()).toBe('dark');
-    stubSystem(false);
-    expect(systemTheme()).toBe('light');
   });
 
   it('選ぶと、適用して保存し、OS より優先する', () => {

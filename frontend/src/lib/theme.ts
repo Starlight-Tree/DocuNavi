@@ -22,11 +22,6 @@ export function storedTheme(): Theme | null {
   }
 }
 
-/** OS の設定。`matchMedia` が無い環境では light。 */
-export function systemTheme(): Theme {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
 /** 選んだテーマを、画面に適用して保存する。保存できなくても、このページでは適用する。 */
 export function chooseTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;

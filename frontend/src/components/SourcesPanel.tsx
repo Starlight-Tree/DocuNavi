@@ -27,7 +27,7 @@ function excerptText(text: string): string {
  * 回答の根拠にした資料の「N 件のソース」ボタン。回答の下の操作の行（コピーの隣）に置く。押すと一覧（資料名 + ページ + 根拠の抜粋）のポップオーバーが開き、
  * 一覧は、回答の欄の右端に揃えた縦長のパネルで開く（上下はボタンの高さの近く）。項目を押すと、右のパネルで該当箇所を開く（一覧は閉じる）。外を押す・Esc で閉じる。
  * 回答の文末の引用番号（本文の上付きの番号。`AssistantAnswer`）は、ここのカードの番号と同じ（出典の並びの n 番目）。
- * 文との対応は、LLM が付けた番号を信用せず、存在する番号だけを使う（`lib/citations.ts`）。カードは回答全体の根拠の一覧で、番号の有無にかかわらず出す。
+ * カードは回答全体の根拠の一覧で、番号の有無にかかわらず出す。
  * 出典の見出しが無い context（未検索・該当なしの定型文）では何も出さない。
  */
 export function SourcesPanel({ sources, reference }: SourcesPanelProps) {
@@ -157,7 +157,7 @@ export function SourcesPanel({ sources, reference }: SourcesPanelProps) {
                       disabled={opening !== null}
                       onClick={() => {
                         // ポップオーバーを閉じても、資料のパネルを閉じたときの戻り先を失わないよう、ボタンを渡す
-                        void open(index, null, triggerRef.current);
+                        void open(index, triggerRef.current);
                         setIsOpen(false);
                       }}
                     >

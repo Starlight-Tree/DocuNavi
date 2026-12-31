@@ -8,11 +8,6 @@ export function statusName(status: string): string {
   return STATUS_LABELS[status] ?? status;
 }
 
-export function statusLabel(document: DocumentSummary): string {
-  const label = statusName(document.status);
-  return document.failureReason ? `${label}（${document.failureReason}）` : label;
-}
-
 const DATE_FORMAT = new Intl.DateTimeFormat('ja-JP', {
   timeZone: 'Asia/Tokyo',
   year: 'numeric',
