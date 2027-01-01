@@ -117,7 +117,7 @@ def test_unrelated_question_has_no_source_citation(client, searching_llm):
     assert res.status_code == 200
     body = res.json()
     # 資料が引かれず、出典も付かない
-    assert "[ザーハード" not in body["context"]
+    assert _sources(body["context"]) == []
     assert "出典" not in body["reply"]
     assert body["reply"].strip()
 
@@ -161,7 +161,7 @@ def test_context_is_replaced_every_turn(client, searching_llm):
     # 該当なしの 2 ターン目: 前ターンの検索結果が残らない
     second = _chat(client, _NOT_FOUND_QUESTION, thread_id).json()
     assert second["thread_id"] == thread_id
-    assert "[ザーハード" not in second["context"]
+    assert _sources(second["context"]) == []
     assert second["context"] != first["context"]
     assert _state_values(thread_id)["context"] == second["context"]
 

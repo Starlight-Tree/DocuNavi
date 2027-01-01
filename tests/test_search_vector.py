@@ -228,14 +228,15 @@ def test_a_second_hit_far_below_the_first_is_marked_weak_but_still_goes_to_the_m
     pool.rows = [
         aoba_row(0.80),
         {**aoba_row(0.69), "content": "別の箇所"},
-        {**aoba_row(0.75), "content": "近い箇所"},
+        {**aoba_row(0.74), "content": "近い箇所"},
     ]  # Vectorize の点で並べ直される
 
     message = call_tool("糸くずフィルターの掃除")
 
-    # 点の高い順に top_k（2）件。0.80 と 0.75（差 0.05 ちょうど）はどちらも弱くない
-    assert [s["weak"] for s in message.artifact] == [False, False]
+    # 点の高い順に top_k（2）件。0.74 は 1 位との差が 0.06 なので弱いが、LLM には渡す
+    assert [s["weak"] for s in message.artifact] == [False, True]
     assert message.content.count("] aoba_aw820_manual.pdf\n") == 2
+    assert "近い箇所" in message.content
 
 
 def test_the_gap_is_measured_from_the_first_hit_and_a_close_second_is_not_weak():
@@ -245,6 +246,8 @@ def test_the_gap_is_measured_from_the_first_hit_and_a_close_second_is_not_weak()
     assert WEAK_GAP == 0.05
     close = _sources([Hit("a.pdf", "A", similarity=0.80), Hit("b.pdf", "B", similarity=0.78)])
     assert [s["weak"] for s in close] == [False, False]
+    at_the_gap = _sources([Hit("a.pdf", "A", similarity=0.80), Hit("b.pdf", "B", similarity=0.75)])
+    assert [s["weak"] for s in at_the_gap] == [False, False]
     far = _sources([Hit("a.pdf", "A", similarity=0.80), Hit("b.pdf", "B", similarity=0.70)])
     assert [s["weak"] for s in far] == [False, True]
     # 類似度が無い（偽の検索など）ときは、絞らない。1 件目は、いつも弱くない
