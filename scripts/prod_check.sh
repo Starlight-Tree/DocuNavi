@@ -34,12 +34,9 @@ PROJECT_ID="${PROJECT_ID:-docunavi-app}"
 REGION="${REGION:-asia-northeast1}"
 AUTH_SERVICE="${AUTH_SERVICE:-docunavi-auth}"
 AUTH_TAG=test-login
-# Auth Proxy のイメージと接続先は、ops/alloydb/attach_proxy.py と同じ（tests/test_prod_check_script.py が確かめる）
-DB_PROXY=docunavi-prod-check-proxy
-DB_PROXY_IMAGE=gcr.io/alloydb-connectors/alloydb-auth-proxy:1.18.0
-DB_INSTANCE=projects/docunavi-app/locations/asia-northeast1/clusters/docunavi-express/instances/docunavi-express-primary
 EMAIL="${MEMBERSHIP_CHECK_EMAIL:-e2e-test@docunavi.invalid}"
 DRY_RUN="${PREVIEW_DRY_RUN:-}"
+. "$(dirname "$0")/prod_db.sh"
 
 die() {
   echo "エラー: $*" >&2
@@ -270,14 +267,12 @@ trap 'exit 130' INT TERM HUP
 open_db() {
   proxy_started=true
   if [[ -n "$DRY_RUN" ]]; then
-    w docker run -d --name "$DB_PROXY" --network "container:$DEVCONTAINER" -e ALLOYDB_PROXY_TOKEN "$DB_PROXY_IMAGE" "$DB_INSTANCE" --public-ip --health-check
+    echo "+ （$DEVCONTAINER のネットワークで）AlloyDB Auth Proxy（${DB_PROXY}）を動かす"
   else
     docker rm -f "$DB_PROXY" >/dev/null 2>&1 || true
-    ALLOYDB_PROXY_TOKEN="$(gcloud auth print-access-token)" docker run -d --name "$DB_PROXY" --network "container:$DEVCONTAINER" \
-      -e ALLOYDB_PROXY_TOKEN "$DB_PROXY_IMAGE" "$DB_INSTANCE" --public-ip --health-check >/dev/null
-    cx "curl -fsS --noproxy '*' --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:9090/startup 2>/dev/null" \
-      || die "AlloyDB Auth Proxy が準備完了になりません"
-    db_url="$(gcloud secrets versions access latest --secret=alloydb-database-url --project "$PROJECT_ID")" || die "本番の DB の接続文字列を読めません"
+    start_db_proxy
+    wait_db_proxy || die "AlloyDB Auth Proxy が準備完了になりません"
+    db_url="$(read_db_url alloydb-database-url)" || die "本番の DB の接続文字列を読めません"
   fi
 }
 

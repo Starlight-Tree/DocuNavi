@@ -228,6 +228,6 @@ def test_a_leftover_revision_stops_the_check_until_it_is_cleaned_up(tmp_path):
 
 
 def test_the_database_proxy_is_the_same_as_the_one_in_production():
-    text = SCRIPT.read_text(encoding="utf-8")
+    text = SCRIPT.with_name("prod_db.sh").read_text(encoding="utf-8")
     assert f"DB_PROXY_IMAGE={attach_proxy.PROXY['image']}\n" in text
     assert f"DB_INSTANCE={attach_proxy.INSTANCE}\n" in text
