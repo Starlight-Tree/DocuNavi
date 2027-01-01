@@ -1,9 +1,10 @@
 """本番の /chat を、テスト専用ユーザーで 1 回だけ叩く（自動テスト用。Better Auth のメール + パスワード → JWT → /chat）。
 
-前提: Worker `docunavi-api` で、自動テスト用ログインが有効（Secret `TEST_LOGIN_TOKEN` が設定されている間だけ。既定は無効）。
+前提: 認証サービス `docunavi-auth` の確認用のリビジョンで、自動テスト用ログインが有効（scripts/prod_check.sh が作って消す。利用者が使うリビジョンでは無効）。
 手順は docs/testing.md の「本番の /chat の自動テスト」。秘密は環境変数で渡す（Infisical の `infisical sm run` など）。値は表示しない。
 
     TEST_LOGIN_EMAIL / TEST_LOGIN_PASSWORD / TEST_LOGIN_TOKEN   必須（パスワードは 24 文字以上）
+    AUTH_LOGIN_ORIGIN 必須。確認用のリビジョンの URL（ログインと JWT の取得にだけ使う）
     AUTH_WEB_ORIGIN   既定 https://docunavi-web-xe42miq4da-an.a.run.app（Better Auth の公開オリジン）
     API_URL           既定 https://docunavi-xe42miq4da-an.a.run.app（Cloud Run の docunavi）
 
@@ -167,9 +168,10 @@ def main() -> int:
     args = parser.parse_args()
 
     email, password, gate = _env("TEST_LOGIN_EMAIL"), _env("TEST_LOGIN_PASSWORD"), _env("TEST_LOGIN_TOKEN")
+    login = _env("AUTH_LOGIN_ORIGIN").rstrip("/")
     web = os.environ.get("AUTH_WEB_ORIGIN", DEFAULT_WEB).rstrip("/")
     api = os.environ.get("API_URL", DEFAULT_API).rstrip("/")
-    if not (web.startswith("https://") and api.startswith("https://")):
+    if not all(url.startswith("https://") for url in (login, web, api)):
         sys.exit("本番へは https だけです。")
 
     jar = http.cookiejar.CookieJar()
@@ -177,21 +179,21 @@ def main() -> int:
     headers = {"content-type": "application/json", "origin": web, "x-test-login-token": gate}
     creds = {"email": email, "password": password}
 
-    status, _ = _request(opener, f"{web}/api/auth/sign-in/email", body=creds, headers=headers)
+    status, _ = _request(opener, f"{login}/api/auth/sign-in/email", body=creds, headers=headers)
     if status == 401 and args.create:
         status, _ = _request(
-            opener, f"{web}/api/auth/sign-up/email", body={**creds, "name": "e2e-test"}, headers=headers
+            opener, f"{login}/api/auth/sign-up/email", body={**creds, "name": "e2e-test"}, headers=headers
         )
         print(f"sign-up: {status}")
-        status, _ = _request(opener, f"{web}/api/auth/sign-in/email", body=creds, headers=headers)
+        status, _ = _request(opener, f"{login}/api/auth/sign-in/email", body=creds, headers=headers)
     print(f"sign-in: {status}")
     if status != 200:
         print(
-            "サインインできません（403 = 無効かトークン違い、400 = テスト用ログインが無効、401 = ユーザー無し/パスワード違い）。"
+            "サインインできません（403 = トークンかメールの違い、400 = テスト用ログインが無効、401 = ユーザー無し/パスワード違い）。"
         )
         return 1
 
-    status, raw = _request(opener, f"{web}/api/auth/token", headers={"origin": web})
+    status, raw = _request(opener, f"{login}/api/auth/token", headers={"origin": web})
     token = json.loads(raw).get("token", "") if status == 200 else ""
     if not token:
         print(f"JWT を取得できません: {status}")

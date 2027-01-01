@@ -53,3 +53,6 @@ spec:
             periodSeconds: 2
             timeoutSeconds: 1
             failureThreshold: 15
+  # scripts/prod_check.sh（--no-traffic）のあとは、通信が今のリビジョンに固定される。配備したら、新しいリビジョンへ 100% 流す
+  traffic:
+    - {latestRevision: true, percent: 100}

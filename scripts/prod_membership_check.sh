@@ -1,26 +1,22 @@
 #!/usr/bin/env bash
 # 本番の利用資格（MEMBERSHIP_MODE=enforce）の自動確認。テスト専用ユーザーで、断られることと通ることを 1 回ずつ確かめる。
-# 開発コンテナの中で実行する（infisical と .venv が要る）。Google ログインは使わない（その経路は、本人が画面で確かめる）。
+# scripts/prod_check.sh --chat が、開発コンテナの中で実行する（直接は実行しない）。Google ログインは使わない（その経路は、本人が画面で確かめる）。
 #
-#   bash scripts/prod_membership_check.sh              # ① 資格なしで /chat が 403 → ② 一時的に資格を付ける → ③ /chat が 200 → ④ 資格を外す
-#   bash scripts/prod_membership_check.sh --deny-only  # ①だけ（本番の LLM を呼ばない。課金なし）
+# ① 資格なしで /chat が 403 → ② 一時的に資格を付ける → ③ /chat が 200 → ④ 資格を外す
 #
-# 前提: 本番の Worker で TEST_LOGIN_TOKEN が有効（docs/testing.md「本番の /chat の自動テスト」。無効だとサインインできず、①で止まる）。
+# 環境変数（prod_check.sh が渡す）: AUTH_LOGIN_ORIGIN（テスト用ログインが有効な、確認用のリビジョンの URL）、DATABASE_URL（本番の DB。AlloyDB Auth Proxy 越し）。
 # 書き込み: 本番 DB の app_members に、テストユーザーの行を一時的に 1 行足して、必ず（途中で失敗しても）外す。access_audit に 2 行残る。
 # ③は本番の LLM と埋め込みを 1 回呼ぶ（課金）。出力に、メール・ID・トークンは出ない。
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
 [ -f .dev-local/infisical-ids.env ] && . .dev-local/infisical-ids.env
-: "${INFISICAL_PROJECT_ID_PROD:?.dev-local/infisical-ids.env に INFISICAL_PROJECT_ID_PROD がありません}"
 : "${INFISICAL_PROJECT_ID_DEV:?.dev-local/infisical-ids.env に INFISICAL_PROJECT_ID_DEV がありません}"
+: "${AUTH_LOGIN_ORIGIN:?scripts/prod_check.sh --chat から実行してください}" "${DATABASE_URL:?scripts/prod_check.sh --chat から実行してください}"
 EMAIL="${MEMBERSHIP_CHECK_EMAIL:-e2e-test@docunavi.invalid}"
-DENY_ONLY=0
-[ "${1:-}" = "--deny-only" ] && DENY_ONLY=1
 
-admin() { # member <サブコマンド…>。DB_BACKEND=pg が要る
-  DB_BACKEND=pg infisical run --silent --projectId "$INFISICAL_PROJECT_ID_PROD" --env prod -- \
-    .venv/bin/python -m app.access_admin member "$@" 2>&1 | grep -v ' INF '
+admin() { # member <サブコマンド…>
+  DB_BACKEND=pg .venv/bin/python -m app.access_admin member "$@" 2>&1
 }
 smoke() {
   infisical sm run --silent --projectId "$INFISICAL_PROJECT_ID_DEV" --env=dev -- \
@@ -46,7 +42,7 @@ echo "[①] 資格なし → /chat は 403 のはず"
 out=$(smoke); echo "$out"
 echo "$out" | grep -q '^/chat: 403' && echo "OK: 403" || { echo "NG: 403 ではありません"; fail=1; }
 
-if [ "$DENY_ONLY" = 0 ] && [ "$fail" = 0 ]; then
+if [ "$fail" = 0 ]; then
   echo "[②] 一時的に資格を付ける"
   admin add --email "$EMAIL" --note membership-check --apply && added=1 || { echo "NG: 資格を付けられません"; fail=1; }
   if [ "$added" = 1 ]; then

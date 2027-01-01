@@ -33,6 +33,6 @@ def test_script_never_moves_traffic_without_the_confirmation_and_delegates_the_c
     text = SCRIPT.read_text(encoding="utf-8")
     # 切り替え（preview.sh promote）は、確認のあとにだけ置く
     assert text.index('confirm "切り替えてよいですか?"') < text.index('preview.sh" promote')
-    # 資格確認（テスト用ログインの有効化と削除）は prod_check.sh に任せる。ここで Worker の Secret を書かない
+    # 資格確認（テスト用ログインの有効化と片付け）は prod_check.sh に任せる。ここで認証サービスの設定を書かない
     assert 'prod_check.sh" --chat -y' in text
-    assert "secret put" not in text
+    assert "update-secrets" not in text

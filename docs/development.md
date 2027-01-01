@@ -99,12 +99,12 @@
 | 変数 | プロジェクト | 使う場所 |
 |---|---|---|
 | `INFISICAL_PROJECT_ID_LOCAL` | `docunavi-local` | `scripts/dev.sh` |
-| `INFISICAL_PROJECT_ID_DEV` | 開発用（Secret の原本） | `workers/api/test-login.sh`、`scripts/prod_check.sh`、`scripts/prod_membership_check.sh`、`infisical sm run --projectId …` のコマンド例 |
-| `INFISICAL_PROJECT_ID_PROD` | `docunavi-prod` | `scripts/prod_run.sh`、`scripts/prod_check.sh`、`scripts/prod_membership_check.sh` |
+| `INFISICAL_PROJECT_ID_DEV` | 開発用（Secret の原本） | `scripts/prod_check.sh`、`scripts/prod_membership_check.sh`、`infisical sm run --projectId …` のコマンド例 |
+| `INFISICAL_PROJECT_ID_PROD` | `docunavi-prod` | `scripts/prod_run.sh` |
 
 値は、Git 管理外の `.dev-local/infisical-ids.env`（権限 600。`INFISICAL_PROJECT_ID_LOCAL=…` の形で 3 行）に書きます。読み方は、スクリプトで違います。
 
-- `scripts/dev.sh`・`workers/api/test-login.sh`: 環境変数が空のときだけ、このファイルを読む。どちらも無ければ、案内を出して止まる。
+- `scripts/dev.sh`: 環境変数が空のときだけ、このファイルを読む。どちらも無ければ、案内を出して止まる。
 - `scripts/prod_run.sh`・`scripts/prod_check.sh`・`scripts/prod_membership_check.sh`: いつもこのファイルを読む（環境変数より、ファイルの値が優先）。
 
 Infisical CLI がプロジェクトを選ぶ `.infisical.yaml` も Git 管理外です。`.infisical.yaml.example` をコピーして `<PROJECT_ID>` を直すか、`infisical init` で作ります。

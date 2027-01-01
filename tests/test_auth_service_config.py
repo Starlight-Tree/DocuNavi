@@ -37,6 +37,11 @@ def test_issuer_is_the_public_web_url_and_test_login_stays_off():
     assert not [n for n in ENV if n.startswith("TEST_LOGIN")]
 
 
+def test_a_deploy_sends_all_traffic_to_the_new_revision():
+    # 本番の確認（scripts/prod_check.sh）のあとは、通信が今のリビジョンに固定されている
+    assert CONFIG["spec"]["traffic"] == [{"latestRevision": True, "percent": 100}]
+
+
 def test_has_no_namespace_so_gcloud_needs_no_extra_api():
     assert "namespace" not in CONFIG["metadata"]
 

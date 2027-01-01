@@ -9,6 +9,7 @@
 //   例外を投げると、終了コード 1（NG の報告は、シナリオが log して `process.exitCode = 2` にする）。
 //
 // 環境変数: TEST_LOGIN_EMAIL / TEST_LOGIN_PASSWORD / TEST_LOGIN_TOKEN（必須。Infisical から渡す）、SCENARIO（必須）、
+//   AUTH_LOGIN_ORIGIN（必須。テスト用ログインが有効な、確認用のリビジョンの URL。prod_check.sh が渡す）、
 //   SHOT_NAME（画像の名前。シナリオの args.shot になる）、SHOT_DIR（既定 /workspaces/docunavi/.playwright-mcp）、WEB（既定: 本番の画面の URL）、
 //   VIEWPORT（既定 1280x800）、THEME（light | dark。既定 light）、SCENARIO_ARGS（JSON）、QUESTION（シナリオが使う質問）
 const fs = require('fs');
@@ -21,7 +22,7 @@ const SCENARIO = process.env.SCENARIO || '';
 const THEME = process.env.THEME === 'dark' ? 'dark' : 'light';
 const vp = /^(\d{3,4})x(\d{3,4})$/.exec(process.env.VIEWPORT || '1280x800');
 
-for (const k of ['TEST_LOGIN_EMAIL', 'TEST_LOGIN_PASSWORD', 'TEST_LOGIN_TOKEN']) {
+for (const k of ['TEST_LOGIN_EMAIL', 'TEST_LOGIN_PASSWORD', 'TEST_LOGIN_TOKEN', 'AUTH_LOGIN_ORIGIN']) {
   if (!process.env[k]) {
     console.error(`${k} が未設定です（値は表示しません）。`);
     process.exit(1);
@@ -67,23 +68,21 @@ if (process.env.SHOT_NAME) {
       timezoneId: 'Asia/Tokyo',
     });
 
-    // サインイン（400 = テスト用ログインがまだ有効になっていない。Secret の反映待ち）
-    let res;
-    for (let n = 0; n < 6; n++) {
-      res = await ctx.request.post(`${WEB}/api/auth/sign-in/email`, {
-        headers: {
-          origin: WEB,
-          'content-type': 'application/json',
-          'x-test-login-token': process.env.TEST_LOGIN_TOKEN,
-          'user-agent': 'docunavi-prod-browse/1.0',
-        },
-        data: { email: process.env.TEST_LOGIN_EMAIL, password: process.env.TEST_LOGIN_PASSWORD },
-      });
-      if (res.status() !== 400) break;
-      await new Promise((r) => setTimeout(r, 10000));
-    }
+    const login = process.env.AUTH_LOGIN_ORIGIN;
+    const res = await ctx.request.post(`${login}/api/auth/sign-in/email`, {
+      headers: {
+        origin: WEB,
+        'content-type': 'application/json',
+        'x-test-login-token': process.env.TEST_LOGIN_TOKEN,
+        'user-agent': 'docunavi-prod-browse/1.0',
+      },
+      data: { email: process.env.TEST_LOGIN_EMAIL, password: process.env.TEST_LOGIN_PASSWORD },
+    });
     console.log('sign-in:', res.status());
     if (res.status() !== 200) process.exit(1);
+    // ログインの Cookie は確認用のリビジョンのホストに付くので、画面のホストへ移す。署名の鍵と DB が同じなので、画面からの要求でも通る
+    const domain = new URL(WEB).hostname;
+    await ctx.addCookies((await ctx.cookies(login)).map((cookie) => ({ ...cookie, domain })));
 
     const page = await ctx.newPage();
     fs.mkdirSync(SHOT_DIR, { recursive: true });

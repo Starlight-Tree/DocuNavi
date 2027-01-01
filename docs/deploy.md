@@ -54,17 +54,20 @@ GCP の操作は原則 gcloud CLI で行います（Cloud Code など GCP 用の
 
 **切り替えからあとの手順は `./scripts/release.sh <ビルド ID>` にまとめてあります**（ホストで、あなたが実行。2026-11-17 に追加）。
 
+最初に、資格確認（手順 6）の準備ができているかを、読むだけで確かめます。できていなければ、何も変えずに止まります。
+
 1. 承認待ちなら、承認する。
 2. ビルドの完了を待つ。
 3. 新リビジョンが 0% で、`/health` が 200 かを確かめる。
 4. 切り替えてよいかを確認する（**切り替え前の確認は、この 1 回だけ**）。
 5. 切り替える。
-6. 本番の資格確認をする。`scripts/prod_check.sh --chat` を呼び、テスト用ログインを一時的に有効にし、必ず削除する（単独の確認は [testing.md](testing.md) の「本番の /chat の自動テスト」）。
+6. 本番の資格確認をする。`scripts/prod_check.sh --chat` を呼び、認証サービスの確認用リビジョン（通信 0%）だけでテスト用ログインを有効にし、終わったら必ず消す（単独の確認は [testing.md](testing.md) の「本番の /chat の自動テスト」）。
 7. `pin-prod`・`pin-rollback` を付け替える。
 8. 戻すコマンドを表示する。
 
 `PREVIEW_DRY_RUN=1` で書き込みを実行せず確認でき、`--no-check` で資格確認（手順 6）を省けます。
 **実機の通しは 2026-11-17 に 1 回確認済み**（ビルド `05265f65`、承認 → 完了待ち → 0% と `/health` 200 → 切り替え → 資格確認〔403 → 200、LLM 1 回〕→ ピン留め。証拠等級 A）。この回は、承認と実行を、Claude がホストから、ユーザーの指示のもとで行いました。
+**未確認:** 資格確認（手順 6）は、2027-01-01 に今の認証と DB に合わせて直したあと、本番で動かしていません（[testing.md](testing.md)）。
 
 ### タグの名前（2026-11-17 に決定）
 
@@ -167,7 +170,7 @@ as_me gcloud run deploy docunavi-web --project docunavi-app --region asia-northe
 ```
 
 - 前の版へ戻すときは、「公開する・戻す」の `update-traffic` を `docunavi-web` に対して流します。
-- 認証（`docunavi-auth`）は、`cloudbuild-auth.yaml` でイメージを作り、`ops/alloydb/auth-service.yaml` の `IMAGE` を替えて `gcloud run services replace` で反映します（`auth-service.yaml` の冒頭のコメント）。
+- 認証（`docunavi-auth`）は、`cloudbuild-auth.yaml` でイメージを作り、`ops/alloydb/auth-service.yaml` の `IMAGE` を替えて `gcloud run services replace` で反映します（`auth-service.yaml` の冒頭のコメント）。100% が新しいリビジョンに移ったことを、`status.traffic` で確かめます（`scripts/prod_check.sh` のあとは、通信が前のリビジョンに固定されているため。`auth-service.yaml` の `traffic` で移る見込みだが、未確認）。
 - **画面の URL を変えるときは、4 か所をそろえます:** 認証の `BETTER_AUTH_URL`、API の `AUTH_BASE_URL` と `CORS_ORIGINS`、中継の `CORS_ORIGINS`、Google の OAuth クライアントの承認済みリダイレクト URI（`<画面の URL>/api/auth/callback/google`。Console でしか変えられない）。
 
 ## 公開する・戻す

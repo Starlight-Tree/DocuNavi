@@ -30,7 +30,7 @@ scripts/prod_run.sh --pg -e EMBEDDING_USE_VERTEXAI=true -e GOOGLE_CLOUD_PROJECT=
 ## 失敗したとき
 
 - `No valid login session found`: root で `docker exec` している。`scripts/prod_run.sh`（`-u vscode`）を使う。
-- 「ホストに infisical が無い」「コンテナに本番の認証が無い」は、誤りだった判断。ホストの Mac には infisical が無いが、コンテナの `vscode` ユーザーのログインが本番に届く（`prod_check.sh` と同じ経路）。
+- 「ホストに infisical が無い」「コンテナに本番の認証が無い」は、誤りだった判断。ホストの Mac には infisical が無いが、コンテナの `vscode` ユーザーのログインが本番に届く。
 - コンテナが止まっている・`.dev-local/infisical-ids.env` が無いときは、ユーザーに伝える（再ビルドの可能性に関わる変更は、自分でしない）。
 
 ## 関連

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # タグ push 配備（deploy/<タグ>）のあとの、本番への切り替えを 1 本にまとめる。
-# **ホストのターミナルで、あなたの ID で実行する**（書き込みの gcloud・wrangler のログインがホストにあるため。コンテナでは動かない）。
+# **ホストのターミナルで、あなたの ID で実行する**（書き込みの gcloud のログインがホストにあるため。コンテナでは動かない）。
 #
 #   ./scripts/release.sh <ビルド ID>              # 承認待ちなら承認 → 完了待ち → 確認 → 切り替え → 資格確認 → ピン留め
 #   ./scripts/release.sh <ビルド ID> --no-check   # 本番の /chat の自動確認（資格確認）を省く
@@ -11,15 +11,15 @@
 #   2. 新リビジョンが 0%、本番が別のリビジョンで 100% であることと、タグ付き URL の /health が 200 であることを確かめる
 #   3. 計画（切り替え・資格確認の副作用・ピン留め・戻し方）を示し、**ここで 1 回だけ**確認する
 #   4. 100% へ切り替える（scripts/preview.sh promote）→ 本番の /health
-#   5. 資格確認: scripts/prod_check.sh --chat を呼ぶ（テスト用ログインを一時的に有効にし、開発コンテナで scripts/prod_membership_check.sh を実行。
-#      終わったら、失敗・中断でも、テスト用ログインの Secret を削除する）
+#   5. 資格確認: scripts/prod_check.sh --chat を呼ぶ（認証サービスの確認用リビジョンだけでテスト用ログインを有効にし、開発コンテナで
+#      scripts/prod_membership_check.sh を実行。終わったら、失敗・中断でも、確認用リビジョンを消す）
 #   6. 通ったら、ピン留めを付け替える（pin-prod = 新イメージ、pin-rollback = 切り替え前のイメージ）
 #   7. 新リビジョン・戻し先・戻すコマンドを表示する。失敗したときは、戻すかどうかを聞く（自動では戻さない）
 #
-# 判断が要るのは切り替えだけ（手順 3）。Secret・トークンの値は表示しない（Infisical の値は、コンテナからパイプで wrangler に渡す）。
+# 判断が要るのは切り替えだけ（手順 3）。Secret・トークンの値は表示しない。
 # 本番のトラフィックは、この確認のあとにだけ動く。ガード（フック・権限）は外さない。
 # 環境変数: PROJECT_ID（既定 docunavi-app）、REGION（既定 asia-northeast1）、SERVICE（既定 docunavi）、AR_REPO（既定 cloud-run-source-deploy）、
-#   DEVCONTAINER（既定 docunavi-devcontainer）、AUTH_WORKER（既定 docunavi-api。表示用。実際の処理は prod_check.sh）
+#   DEVCONTAINER（既定 docunavi-devcontainer）
 set -euo pipefail
 
 # 書き込みなので、本人の ID で動かす（なりすましの設定が残っていたら外す）
@@ -31,7 +31,6 @@ REGION="${REGION:-asia-northeast1}"
 SERVICE="${SERVICE:-docunavi}"
 AR_REPO="${AR_REPO:-cloud-run-source-deploy}"
 DEVCONTAINER="${DEVCONTAINER:-docunavi-devcontainer}"
-AUTH_WORKER="${AUTH_WORKER:-docunavi-api}"
 DRY_RUN="${PREVIEW_DRY_RUN:-}"
 IMAGE_REPO="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/${SERVICE}"
 
@@ -82,9 +81,11 @@ done
 
 for c in gcloud curl python3; do command -v "$c" >/dev/null || die "$c が見つかりません"; done
 if [[ "$do_check" == true ]]; then
-  for c in docker npx; do command -v "$c" >/dev/null || die "$c が見つかりません（資格確認に要ります。省くなら --no-check）"; done
+  command -v docker >/dev/null || die "docker が見つかりません（資格確認に要ります。省くなら --no-check）"
   [[ "$(docker inspect -f '{{.State.Running}}' "$DEVCONTAINER" 2>/dev/null)" == true ]] \
     || die "開発コンテナ $DEVCONTAINER が動いていません（資格確認に要ります。省くなら --no-check）"
+  # 準備の不足（--setup の前・前回の残り）は、本番を切り替える前に見つける（読むだけ）
+  PREVIEW_DRY_RUN=1 "$HERE/prod_check.sh" --chat >/dev/null || die "資格確認の準備ができていません（省くなら --no-check）"
 fi
 
 # ---- 1. ビルド
@@ -170,8 +171,8 @@ echo "切り替え前（戻し先）: $cur_rev  ${cur_digest:0:19}…"
 echo "切り替え後          : $new_rev  ${new_digest:0:19}…（タグ ${run_tag}）"
 echo "1. 100% を $new_rev へ移す（scripts/preview.sh promote ${run_tag}）→ 本番の /health"
 if [[ "$do_check" == true ]]; then
-  echo "2. 資格確認（scripts/prod_check.sh --chat）: 本番 Worker $AUTH_WORKER のテスト用ログインを一時的に有効にする。"
-  echo "   本番 DB のテストユーザーに資格を一時的に付けて外す（access_audit に 2 行残る）。本番の LLM を 1 回呼ぶ（課金）。終わったら Secret を削除する"
+  echo "2. 資格確認（scripts/prod_check.sh --chat）: 認証サービスの確認用リビジョン（通信 0%）だけで、テスト用ログインを有効にする。"
+  echo "   本番 DB のテストユーザーに資格を一時的に付けて外す（access_audit に 2 行残る）。本番の LLM を 1 回呼ぶ（課金）。終わったら確認用リビジョンを消す"
 else
   echo "2. 資格確認は省く（--no-check）"
 fi
@@ -208,7 +209,7 @@ if [[ "$do_check" == true ]]; then
   check_rc=0
   "$HERE/prod_check.sh" --chat -y || check_rc=$?
   if [[ "$check_rc" != 0 ]]; then
-    echo "資格確認が合格しませんでした（終了コード $check_rc）。" >&2
+    echo "資格確認が合格しませんでした（終了コード ${check_rc}）。" >&2
     offer_rollback
     exit 1
   fi
@@ -225,4 +226,4 @@ echo
 echo "=== 完了 ==="
 echo "本番: ${new_rev}（100%）。戻し先: ${cur_rev}（0%）"
 echo "戻すコマンド: $rollback_cmd"
-echo "残り: 本番の画面での確認（画面は Worker docunavi 側）。メモリ・文書の更新は Claude に頼む"
+echo "残り: 本番の画面での確認（画面は Cloud Run docunavi-web）。メモリ・文書の更新は Claude に頼む"

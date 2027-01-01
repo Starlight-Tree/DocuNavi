@@ -112,9 +112,11 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 ## 本番の /chat の自動テスト（テスト専用ユーザー）
 
 **まとめて実行するなら、ホストで `./scripts/prod_check.sh --chat | --stream | --screen`**（`PREVIEW_DRY_RUN=1` で書き込みを実行せず確認できる）。
-テスト用ログインの有効化、利用資格の一時付与、確認、撤去、ログインの削除までを 1 コマンドで行い、後始末は失敗・中断でも行う（2026-11-17 に追加）。
+テスト用ログインの有効化、利用資格の一時付与、確認、撤去、ログインの片付けまでを 1 コマンドで行い、後始末は失敗・中断でも行う。
 
-| モード | 確かめること | スクリプトでの通しの実行 |
+**未確認:** 認証と DB を Cloud Run と AlloyDB Express に移したあと（2026-12-31）の、本番での通しの実行。2027-01-01 に、新しい構成に合わせて直した。確かめたのは、偽の `gcloud`・`docker` での流れと後始末（`tests/test_prod_check_script.py`）と、本番を読むだけの予行（`PREVIEW_DRY_RUN=1`）まで。下の表の「確認済み」は、移行の前の記録。
+
+| モード | 確かめること | スクリプトでの通しの実行（移行の前） |
 |---|---|---|
 | `--chat` | `/chat` が、資格なしで 403、付けて 200 | **確認済み**（2026-11-17、`release.sh` から。403 → 200、LLM 1 回。[deploy.md](deploy.md) の「タグ push で 0% 配備する」） |
 | `--stream` | `/chat/stream` の応答と、出典・引用 | **確認済み**（2026-11-17。200・出典 2 件・引用は原文どおり、資格とログインの撤去まで確認） |
@@ -122,34 +124,34 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 
 以下は、その中身。
 
-本番は `AUTH_MODE=required` で、`/chat` は Better Auth の JWT が要ります（Google ログインだけでは自動で叩けない）。そこで Worker `docunavi-api`（[workers/api/src/auth.ts](../workers/api/src/auth.ts)）に、**テスト専用のメール + パスワード認証**を、既定で無効のまま足してあります。
+本番は `AUTH_MODE=required` で、`/chat` は Better Auth の JWT が要ります（Google ログインだけでは自動で叩けない）。そこで認証サービス `docunavi-auth`（[workers/api/src/auth.ts](../workers/api/src/auth.ts)）に、**テスト専用のメール + パスワード認証**を、既定で無効のまま足してあります。
 
 | 項目 | 内容 |
 |---|---|
-| 有効になる条件 | Secret `TEST_LOGIN_TOKEN`（32 文字以上）と `TEST_LOGIN_EMAIL` の両方があるときだけ。外すと Google ログインだけに戻る（入口は 400 `EMAIL_PASSWORD_DISABLED`） |
+| 有効になる条件 | 環境変数 `TEST_LOGIN_TOKEN`（32 文字以上）と `TEST_LOGIN_EMAIL` の両方を持つリビジョンだけ。ほかのリビジョンは Google ログインだけ（入口は 400 `EMAIL_PASSWORD_DISABLED`） |
 | 有効な間の制限 | 登録・ログインとも、`TEST_LOGIN_EMAIL` の 1 アドレス**かつ**ヘッダー `x-test-login-token` が一致するときだけ（違えば 403）。一般の登録は開かない。メールは実在しないドメイン（例: `e2e-test@docunavi.invalid`） |
 | 権限 | ロールなしの `default`（`zahard` `cafe` `guides`）。Google ログインの一般の利用者と同じ |
 | JWT | `GET /api/auth/token`（ES256、15 分、`aud=docunavi`）を、Cloud Run の `/chat` に `Authorization: Bearer` で送る |
 | スクリプト | [scripts/prod_smoke_chat.py](../scripts/prod_smoke_chat.py)。既定はログインして JWT を取るだけ。`--send` で `/chat` を 1 回だけ叩く（本番の LLM・埋め込みを使う。課金）。`--create` は初回だけ |
 
-**運用（決定 2026-11-09、2026-12-26 に利用者が確定。スクリプトの内容は 2026-11-18 に読んで確認）:** テストユーザーは DB に**残し**、本番 Worker の `TEST_LOGIN_TOKEN` は**使うときだけ**入れて、終わったら**削除**します（平時は無効）。認証情報の原本は Infisical（`INFISICAL_PROJECT_ID_DEV` のプロジェクト、環境 `dev`）の `TEST_LOGIN_EMAIL` `TEST_LOGIN_PASSWORD` `TEST_LOGIN_TOKEN` です。JWT は保存せず、毎回サインインして取ります。
-有効にして無効に戻す経路は 2 つで、どちらもホストの利用者が実行します（Worker の Secret は本番への書き込みなので、エージェントは実行しない）。
+**運用（決定 2026-11-09、2026-12-26 に利用者が確定。入れる場所は 2027-01-01 に決定）:** テスト用ログインは、**使うときだけ**、利用者の通信が届かない確認用のリビジョンで有効にします。利用者が使うリビジョンでは、有効にしません。テストユーザーは DB に残します。
+実行するのは、ホストの利用者です（本番への書き込みなので、エージェントは実行しない）。
 
-| 経路 | 有効にする | 無効に戻す |
+| すること | コマンド | 中身 |
 |---|---|---|
-| `./scripts/prod_check.sh`（`--chat` `--stream` `--screen` `--browse`） | `TEST_LOGIN_EMAIL` と `TEST_LOGIN_TOKEN` の両方を `wrangler secret put` | 終了時に**必ず**、両方を `secret delete` し、`secret list` に `TEST_LOGIN` が残っていないことを確かめる（最大 3 回。残れば警告）。**実行前から有効だった場合も、終わると無効になる** |
-| `bash workers/api/test-login.sh on` / `off`（手で実行） | `on`: 同じ 2 つを入れる | `off`: `TEST_LOGIN_TOKEN` だけを削除する（`TEST_LOGIN_EMAIL` は残るが、トークンが無ければ無効） |
+| 準備（最初の 1 回と、値を替えたとき） | `./scripts/prod_check.sh --setup` | Infisical の値を、Secret Manager の `test-login-email`・`test-login-token` に入れ、`docunavi-auth` に読む権限を付ける |
+| 確認 | `./scripts/prod_check.sh --chat` など | 下の 1〜4 |
+| 片付けだけ | `./scripts/prod_check.sh --cleanup` | 途中で止まって、確認用のリビジョンか利用資格が残ったとき。残っている間は、次の確認は始まらない |
 
-**本番 Worker にいま設定されているかは、2026-12-26 の時点で未確認です**（ホストで `bash workers/api/test-login.sh status` を実行すると、Secret の名前だけが見える）。
+1. `docunavi-auth` に、通信 0%・タグ `test-login` の確認用リビジョンを作り、Secret の 2 つを渡す。
+2. タグの URL でログインして JWT を取り、本番の API か画面を確かめる（画面では、ログインの Cookie を画面のホストへ移す）。
+3. タグを外し、2 つの Secret を外した 0% のリビジョンを作ってから、確認用リビジョンを消す。残っていないことまで確かめる。
+4. **通信は、確認の前のリビジョンに固定されたままになる。** 次に認証を配備したら、新しいリビジョンへ移ったことを確かめる（[deploy.md](deploy.md) の認証の配備）。
 
-手順（`test-login.sh` を使う場合。運用者がホストのターミナルで）:
+- **値の原本:** Infisical（`INFISICAL_PROJECT_ID_DEV` のプロジェクト、環境 `dev`）の `TEST_LOGIN_EMAIL` `TEST_LOGIN_PASSWORD` `TEST_LOGIN_TOKEN`。JWT は保存せず、毎回サインインして取ります。
+- **テストユーザーを消すとき（復元できない）:** 本番 DB の `user` `account` `session` の該当行を SQL で削除します。
 
-1. 有効にする: `bash workers/api/test-login.sh on`（Infisical の値を `wrangler secret put` に標準入力で渡す。要 `wrangler login --device`）。
-2. テストする: `infisical sm run --silent --projectId "$INFISICAL_PROJECT_ID_DEV" --env=dev -- python scripts/prod_smoke_chat.py --send`（ユーザーが無いときだけ `--create`）。
-3. **終わったら無効にする:** `bash workers/api/test-login.sh off`（`TEST_LOGIN_TOKEN` を削除。入口は 400 に戻る）。`status` で Secret の名前を確かめられます。`prod_check.sh` を使った場合は、スクリプトが無効に戻します（上の表）。
-4. テストユーザーを消すとき（復元できない）: 本番 DB の `user` `account` `session` の該当行を SQL で削除します。
-
-**利用資格（`MEMBERSHIP_MODE=enforce`）の自動確認:** 開発コンテナで `bash scripts/prod_membership_check.sh`（`--deny-only` なら、手順 1 だけで課金なし）。テストユーザーで、次を行います。
+**利用資格（`MEMBERSHIP_MODE=enforce`）の自動確認:** `--chat` が、開発コンテナで `scripts/prod_membership_check.sh` を動かします。本番の DB へは、その間だけ動かす AlloyDB Auth Proxy を通してつなぎます。テストユーザーで、次を行います。
 
 1. 資格なしは `/chat` が 403
 2. 一時的に `member add`
@@ -158,11 +160,10 @@ RAG の精度は `tests/rag_eval_cases.py`（関連 21 件・無関係 8 件）�
 
 - **待つ理由:** 各インスタンスが判定を `ACCESS_CACHE_TTL_SECONDS`（既定 60 秒）控え、「資格なし」の控えは付与で消えないため。
 - **課金:** 手順 3 は本番の LLM を 1 回呼ぶ。
-- **前提:** 上の `TEST_LOGIN_TOKEN` が有効なこと（`prod_check.sh --chat` は、有効化から後始末までを自分で行う）。
-- **結果:** 本番で合格を確認した（2026-11-16）。
+- **結果:** 本番で合格を確認した（2026-11-16。移行の前）。
 - **確かめていない:** 実際の Google ログインの経路。大きな変更のあとだけ、本人が画面でチャットを 1 回送って確かめる（決定 2026-11-16。パスワードの一般公開や保存済みセッションは足さない）。
 
 テスト用ログインの限界と検証:
 
-- **限界:** Workers のレート制限はメモリ上で、インスタンス間では効きません。総当たりへの備えは、長いパスワードと、テストの間だけ有効にすることに頼っています。
-- **検証の状況:** ローカル（2026-11-08）で、無効時は 400、有効時はトークン無し・違うトークン・別のメールが 403、正しい組み合わせで登録・ログイン・JWT 取得、その JWT をアプリ（`AUTH_MODE=required`）が受理することを確認しました。**本番でも確認しました（2026-11-09）:** 登録・ログイン・JWT 発行・`/chat` 200。
+- **限界:** 確認の間は、タグの URL を知っていれば、だれでもログインの入口に届きます。レート制限はメモリ上で、インスタンス間では効きません。総当たりへの備えは、長いパスワードとトークン、テストの間だけ有効にすることに頼っています。
+- **検証の状況:** ローカル（2026-11-08）で、無効時は 400、有効時はトークン無し・違うトークン・別のメールが 403、正しい組み合わせで登録・ログイン・JWT 取得、その JWT をアプリ（`AUTH_MODE=required`）が受理することを確認しました。**本番でも確認しました（2026-11-09。移行の前）:** 登録・ログイン・JWT 発行・`/chat` 200。

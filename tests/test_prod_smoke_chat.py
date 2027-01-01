@@ -1,5 +1,6 @@
-"""scripts/prod_smoke_chat.py の純粋な部分（SSE の解析と、引用の検査）。ネットワークは使わない。"""
+"""scripts/prod_smoke_chat.py の純粋な部分（SSE の解析と、引用の検査）と、ログインの送り先。ネットワークは使わない。"""
 
+import base64
 import importlib.util
 import json
 from pathlib import Path
@@ -44,3 +45,30 @@ def test_check_citations_matches_the_screen_rule():
         (1, None, "番号のみ"),
         (2, "30日 前", "原文どおり"),  # 空白を除いて比べる
     ]
+
+
+def test_login_goes_to_the_check_revision_and_chat_goes_to_the_api(monkeypatch, capsys):
+    login, web, api = "https://test-login---auth.example", "https://web.example", "https://api.example"
+    for name, value in {
+        "TEST_LOGIN_EMAIL": "e2e@example.invalid",
+        "TEST_LOGIN_PASSWORD": "p" * 24,
+        "TEST_LOGIN_TOKEN": "t" * 32,
+        "AUTH_LOGIN_ORIGIN": login,
+        "AUTH_WEB_ORIGIN": web,
+        "API_URL": api,
+    }.items():
+        monkeypatch.setenv(name, value)
+    claims = base64.urlsafe_b64encode(json.dumps({"aud": "docunavi", "iat": 0, "exp": 900, "sub": "u"}).encode())
+    sent = []
+
+    def fake_request(_opener, url, *, body=None, headers=None):
+        sent.append((url, (headers or {}).get("origin")))
+        return 200, json.dumps({"token": f"h.{claims.decode().rstrip('=')}.s", "reply": "回答"}).encode()
+
+    monkeypatch.setattr(smoke, "_request", fake_request)
+    monkeypatch.setattr("sys.argv", ["prod_smoke_chat.py", "--send"])
+    assert smoke.main() == 0
+    # Better Auth は、送り元（origin）が公開の画面の URL であることを確かめる
+    assert sent == [(f"{login}/api/auth/sign-in/email", web), (f"{login}/api/auth/token", web), (f"{api}/chat", None)]
+    out = capsys.readouterr().out
+    assert "p" * 24 not in out and "t" * 32 not in out
