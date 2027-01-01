@@ -46,7 +46,7 @@ description: gcloud・gh・GitHub MCP・MCP（app-docunavi）・Infisical・Goog
 
 - **正本は Infisical `docunavi-local`**（ID は環境変数 `INFISICAL_PROJECT_ID_LOCAL`・環境 `dev`・パス `/`）。`workers/api/.dev.vars` は手で書かず、`scripts/dev.sh start|vars` で作る（権限 600）。
 - **実 API の `GEMINI_API_KEY` も同じ保存先**で、API のプロセスの環境変数にだけ渡す（画面・Worker・ログ・引数には出さない）。新しいキーは発行せず、本番のキーは変えない。無料・有料は、変数名では決めず、`gemini-key-info` と `ack-gemini` で確かめて承認を得る。
-- **本番（Worker `docunavi-api`。Infisical `docunavi-prod`）と同じ Google Secret を共用**するので、更新は両方の保存先と実行環境をそろえる。必ず先にここを参照し、再利用する。Secret の追加・ローテーション・無効化は自動でせず、理由と影響を示して承認を得る。
+- **本番（Cloud Run `docunavi-auth`。Infisical `docunavi-prod`）と同じ Google Secret を共用**するので、更新は両方の保存先と実行環境をそろえる。必ず先にここを参照し、再利用する。Secret の追加・ローテーション・無効化は自動でせず、理由と影響を示して承認を得る。
   取れないときは「無い」と即断せず、組織・ID・環境・パス・権限を確認する（手順は `docs/development.md`「Google ログインの設定」）。値は文書・メモリー・Git に書かない。
 - 保管・ローテーション・期限の方針は [.claude/rules/secrets.md](../../rules/secrets.md)。
 

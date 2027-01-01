@@ -44,7 +44,7 @@ paths:
 - `app/search/vector.py`: 本物の LLM では `DB_BACKEND=pg` + `DATABASE_URL` と `GEMINI_API_KEY` が必須（本番は pg）。起動時に DB の資料と埋め込みの状態を検査し、合わなければ起動を失敗させる。
   失敗しても別の経路には戻らず、API は 503 の固定文を返す。モックモード（キー未設定）は資料を検索しない固定の返答。設計は `docs/search-design.md`
 - `app/history.py`: `DB_BACKEND=pg` なら Postgres、`d1` で `D1_API_URL` があれば D1（データ用 Worker 経由。本番の D1 は撤去済みで、テストの偽 Worker 用に残したコード）、空ならメモリ。開けなければ起動を失敗させ、メモリへは切り替えない。削除コマンドは `app/history_admin.py`（既定は件数の表示だけ、`--apply` で削除。アプリからは使わない）
-- `app/auth.py`: `AUTH_MODE=off`（既定）は匿名、`required` は `/chat` と `/chat/stream` に Better Auth（Worker `docunavi-api`。Google ログイン）が発行した JWT（JWKS の ES256/RS256 だけ。`exp` `iss` `aud` `sub` 必須）を要求し、
+- `app/auth.py`: `AUTH_MODE=off`（既定）は匿名、`required` は `/chat` と `/chat/stream` に Better Auth（Cloud Run `docunavi-auth`。Google ログイン）が発行した JWT（JWKS の ES256/RS256 だけ。`exp` `iss` `aud` `sub` 必須）を要求し、
   履歴のキーを `<sub>:<thread_id>` にする（`sub` 以外から利用者 ID を取らない）。公開鍵が無ければ共有秘密には切り替えず、起動を失敗させる。
   本番は 2026-11-08 から Better Auth。**未確認:** トークン期限切れ後の更新の記録に残る確認（`docs/configuration.md` の「ログイン（認証）」）
 - `app/access.py` / `app/scope.py`: ロール別の資料グループ制御（`ACCESS_MODE=off`（既定）/`shadow`/`enforce`）。検索は `scope` が必須（`Scope.ALL` は明示。MCP は運用者専用で全グループ）。本番は 2026-10-26 から `enforce`（`docs/configuration.md` の「資料グループのアクセス制御」）

@@ -13,7 +13,7 @@
   意図して違うのは、`/health`（`{"status":"ok"}` だけ。Python は `mode` `history` も返す）と、CORS（完全一致の許可だけ・`*` を許さない・`Access-Control-Max-Age` は 7200 秒〔Python は 600〕）。
 - **認証は自分で検証する**（JWKS の ES256 / RS256。`exp` `iss` `aud` `sub` 必須。`alg=none`・HS256 は受け付けない）。Python 側の検証は外さない。トークン・Authorization ヘッダーはログに出さない。
 - **権限は fail-closed。** `ACCESS_MODE=enforce` で引けなければ 503（制限なしには倒れない）。見える範囲が 0 件なら 403。範囲の外のグループは、SQL で絞ったうえで、返す前にもう一度確かめる。
-- **DB は PgBouncer（トランザクションモード）越し**（本番のアプリはプール側 `pooled.db.prisma.io`）なので、`pgx` は `QueryExecModeExec`（準備済み文なし）。Python の `prepare_threshold=None` と同じ理由。
+- **`pgx` は `QueryExecModeExec`（準備済み文なし）。** PgBouncer のトランザクションモード越しの接続でも動くように。Python の `prepare_threshold=None` と同じ。
 - **エラー本文は固定メッセージ。** 例外の文字列・接続先・SQL を応答とログに出さない（型の名前だけ）。
 - **見えないものは「無い」のと同じ 404。** 見えないグループの資料の本文・PDF・画像は、存在しない資料と同じ 404 と同じ文。`{id}` が不正なら FastAPI と同じ 422（pydantic の整数の読み方まで合わせた）。順序も同じ: 認証 → 利用資格 → 範囲（503）→ `{id}` の検査（422）→ 見えるグループが 0 件なら 403 → DB（503）→ 404。
 - **PDF は、名前とハッシュが DB と合うものだけを返す**（`pdfstore.go`。`/file` は毎回確かめる。`/chunks` の `original_pdf` は、DB の `original_verified_at` を先に見て、無ければその場で確かめる〔r2 は結果を 600 秒 / 60 秒だけ控える。読めなかった結果は控えない〕）。R2 を読めないときは、ローカルへ切り替えず 503。
@@ -59,5 +59,5 @@ READ_API_CMP_DATABASE_URL=postgresql://…/readapi_cmp .venv/bin/python ops/read
 
 - 実装: 上の全経路、JWT 検証、`ACCESS_MODE` / `MEMBERSHIP_MODE`、CORS、`pgx` の接続プール、R2 の読み取り（SigV4 を標準ライブラリで署名）。`Dockerfile` と `cloudbuild.yaml`（イメージのビルドだけ。配備はしない）。画面の切り替えは `frontend/src/api/chat.ts` の `readEndpoint` / `readThreadsEndpoint`（`NEXT_PUBLIC_READ_BASE_URL` / `NEXT_PUBLIC_READ_THREADS_BASE_URL`。空なら Python の API のまま）。
 - 検証（証拠等級 A。ローカル）: 単体テスト（`-race`）、実 DB の検査、Python と Go の応答の比較（`testdata/compare.py`〔認証 off。`ACCESS_MODE` 3 通り〕・`compare_auth.py`〔資格・権限 4 通り × トークン 9 種類 × 33 経路。実在の PDF での 200 / 409 / 404 を含む〕）で、本文・ヘッダー・状態まで一致した。**SigV4 の署名は、botocore が同じ要求に付ける値と一致する**（`r2_test.go`）。題名の補完（`--backfill-titles`）は、実 Postgres（jsonb）で流して、Python（本体を復号）と Go（`title` だけ）の一覧が一致することを確かめた。イメージは、ローカルでビルドして起動し、`/health` が 200 を返すことを確かめた（その後に削除）。
-- **未確認:** 本番（Cloud Run・Prisma Postgres のプール越し）での動作と速さ。PgBouncer 越しでの `QueryExecModeExec` の動作。**実際の R2 への接続**（偽の S3 サーバーと、署名の照合だけ。実 R2 には接続していない）。Cloud Run のイメージの配備。`updated_at` は、DB の時刻をミリ秒に切り捨てて出す（Python と同じ。ミリ秒の境目の値だけ、Python は 1 ms ずれうる）。
+- **未確認:** 本番（Cloud Run・AlloyDB Auth Proxy 経由）での動作と速さ。PgBouncer 越しでの `QueryExecModeExec` の動作。**実際の R2 への接続**（偽の S3 サーバーと、署名の照合だけ。実 R2 には接続していない）。Cloud Run のイメージの配備。`updated_at` は、DB の時刻をミリ秒に切り捨てて出す（Python と同じ。ミリ秒の境目の値だけ、Python は 1 ms ずれうる）。
 - 意図して違う点: `/threads` は題名が未保存の会話を「（題名なし）」にする（上）。`/threads` で DB が無いとき、Python はメモリの履歴を返すが、Go は空の一覧。`/documents/` のように末尾が `/` のパスは、Python は 307 で転送するが、Go は 404。`Access-Control-Max-Age` は 7200 秒。

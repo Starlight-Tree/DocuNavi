@@ -2,10 +2,10 @@
 
 Project-wide rules: root [CLAUDE.md](../CLAUDE.md). Usage, env vars, E2E and spec notes: [README.md](README.md). UI/UX changes: root CLAUDE.md "UI/UX" and `.claude/rules/ui-review.md` (mock approval first).
 
-- Served by the Cloudflare Worker `docunavi` (OpenNext). A push to `main` does not reach production (the user runs `deploy.yml` manually).
+- Served by Cloud Run `docunavi-web` (Next.js standalone). A push to `main` does not reach production ([docs/deploy.md](../docs/deploy.md) 「画面を配備する」; each deploy needs the user's approval).
 - The API is another origin: FastAPI on Cloud Run; only `/chat/stream` goes through the Go SSE relay `ops/sse-relay/`.
 - **The UI is an SPA rendered only in the browser** (`app/client-app.tsx` loads `src/Root.tsx` with `ssr: false`). Add no server-side processing (Server Component fetching, Route Handlers, Server Actions). The only two exceptions ([ADR 0013](../docs/decisions/0013-pdf-via-same-origin-relay.md)):
-  - `app/api/auth/[...all]/route.ts`: only relays `/api/auth/*` to the data Worker.
+  - `app/api/auth/[...all]/route.ts`: only relays `/api/auth/*` to the auth service.
   - `app/api/documents/[id]/file/route.ts`: only fetches the PDF from the API, with the JWT from the cookie as Bearer, and returns the body unchanged. The API decides permissions.
 
 ## Layers

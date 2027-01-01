@@ -127,7 +127,7 @@ Go の SSE 中継を採用し、かつ Go と Python の間でサーバースト
 次のどれかが実際の要件になったとき。組織、課金・有料プラン、役割ごとの権限、運用の管理画面（SQL と DB の標準ツールで足りなくなったとき）。
 
 入れるときの前提:
-- 認証の窓口は Better Auth（Worker `docunavi-api`）のまま。Django は JWT の `sub` を外部 ID として扱い、自前のユーザー表・セッション認証は使わない（二重管理になる）。
+- 認証の窓口は Better Auth（Cloud Run `docunavi-auth`）のまま。Django は JWT の `sub` を外部 ID として扱い、自前のユーザー表・セッション認証は使わない（二重管理になる）。
 - 同じ Postgres を共有するときは、スキーマごとにマイグレーションの持ち主を分ける（`chatbot` は今のリポジトリ、新しい `saas` などは Django 側）。
 
 例外（2026-10-26 に決定。[decisions/0003](decisions/0003-django-only-for-operator-admin.md)）: **運用者 1 人専用の管理画面に限り、Django 自身の運用者ログイン（`django.contrib.auth`）を使う。** この管理画面（`docunavi-admin`）は 2026-11-08 に廃止済みで、製品にこの例外を使うものは無い（試作 `ops/django-saas/` は製品に入っていない）。

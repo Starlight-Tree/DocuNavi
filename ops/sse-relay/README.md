@@ -1,6 +1,6 @@
 # SSE 中継
 
-Go（標準ライブラリだけ）で作った、FastAPI の前に置く SSE の中継。**Cloud Run（`docunavi-sse-relay`）に配備済みで、本番の画面（Worker `docunavi`）の `/chat/stream` はこの中継を通る**（2026-10-25 から。環境変数 `NEXT_PUBLIC_STREAM_BASE_URL`。2026-11-08 までは Vercel の画面）。Compose には、まだ入れていない（CI は、`go vet` と `-race` のテストを実行する）。
+Go（標準ライブラリだけ）で作った、FastAPI の前に置く SSE の中継。**Cloud Run（`docunavi-sse-relay`）に配備済みで、本番の画面（Cloud Run `docunavi-web`）の `/chat/stream` はこの中継を通る**（2026-10-25 から。環境変数 `NEXT_PUBLIC_STREAM_BASE_URL`。2026-11-08 までは Vercel の画面）。Compose には、まだ入れていない（CI は、`go vet` と `-race` のテストを実行する）。
 目的と測定の結果: [docs/target-architecture.md](../../docs/target-architecture.md) の「Go の SSE 中継の測定」。目的は 22〜31 秒の短縮ではない
 （原因は検索と Gemini の初期処理で、中継では縮まらない）。長い接続の安定、切断時の上流の取り消し、同時接続が増えたときの備え。
 

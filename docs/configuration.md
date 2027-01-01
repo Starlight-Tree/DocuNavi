@@ -266,7 +266,7 @@ update documents set target = 'minato-coffee' where id = 6;
 
 **旧版（`target` を知らないバックエンド）へ戻すと危険です**（2026-11-03 に、一時 Postgres 17 で確認）。`target` 付きの会話を旧コードで続けると、(1) 検索に `target` が渡らず**全資料を探す**（範囲が広がる）、(2) その 1 ターンで保存されていた `target` が**チェックポイントから消える**。
 
-- 新しい画面の公開を止める（Worker `docunavi` を前の版へ戻す）ことは安全です（バックエンドは旧 UI の `collection` だけの送信も受ける）。**バックエンドを旧版へ戻す**ことは別の操作です。
+- 新しい画面の公開を止める（Cloud Run `docunavi-web` を前のリビジョンへ戻す）ことは安全です（バックエンドは旧 UI の `collection` だけの送信も受ける）。**バックエンドを旧版へ戻す**ことは別の操作です。
 - 旧版へ戻してよいのは、`target` 付きの会話が 0 件のときだけです。戻す前に読み取りで確かめます。ただし、旧 DB で使った SQL の条件 `checkpoint->'channel_values'->>'target' is not null` は、いまの `checkpoints` では動きません（`checkpoint` 列は msgpack の `bytea`。`db/migrations/0001_schema.sql`、`app/pg_saver.py`）。いまの表で `thread_id` を数える道具は、リポジトリにありません（2026-12-26 に確認）。
   0 でないときは「`target` 対応の 1 つ前のリビジョン」へ戻すか、新しいリビジョンを直して出します。
 - 配備の順序: ① DB のマイグレーション → ② バックエンド（Cloud Run。`GET /documents` が `target` 列を読むので①が先）→ ③ バックフィル（承認ごとに 1 回）→ ④ 画面（`/targets` が 404 の間は、画面は対象の機能を出さない）。

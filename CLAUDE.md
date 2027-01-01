@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Rules for AI agents working on DocuNavi: a RAG chatbot over documents (setting documents for the fictional planet 「ザーハード」, and PDFs). Backend: FastAPI + LangGraph + Gemini. Frontend: Next.js + React + TypeScript, served by the Cloudflare Worker `docunavi` (FastAPI serves no UI).
+Rules for AI agents working on DocuNavi: a RAG chatbot over documents (setting documents for the fictional planet 「ザーハード」, and PDFs). Backend: FastAPI + LangGraph + Gemini. Frontend: Next.js + React + TypeScript, served by Cloud Run `docunavi-web` (FastAPI serves no UI).
 
 ## Read before implementing
 
@@ -24,8 +24,8 @@ Rules for AI agents working on DocuNavi: a RAG chatbot over documents (setting d
 
 ## Architecture
 
-- Code layout, flow and where things run: [docs/architecture.md](docs/architecture.md). Production: UI on Worker `docunavi`, API on Cloud Run (FastAPI), DB on Prisma Postgres, auth by Better Auth on Worker `docunavi-api`.
-- Go read API (for speed; the UI calls it directly; chat and parsing stay in Python): [ADR 0017](docs/decisions/0017-go-read-api-for-speed.md), code in [ops/read-api/](ops/read-api/README.md). `/chunks` `/file` `/hero` `/threads` are implemented but not deployed; deployment and production writes wait until the Prisma limit lifts (2026-12 or later).
+- Code layout, flow and where things run: [docs/architecture.md](docs/architecture.md). Production: UI, API (FastAPI) and auth (Better Auth, `docunavi-auth`) on Cloud Run, DB on AlloyDB Express ([ADR 0018](docs/decisions/0018-alloydb-express-and-auth-on-cloud-run.md)).
+- Go read API (for speed; the UI calls it directly; chat and parsing stay in Python): [ADR 0017](docs/decisions/0017-go-read-api-for-speed.md), code in [ops/read-api/](ops/read-api/README.md). `/chunks` `/file` `/hero` `/threads` are implemented but not deployed.
 - Target architecture and the conditions for adopting Go, Django, etc.: [docs/target-architecture.md](docs/target-architecture.md). **Before adding a service, language, framework, DB or infrastructure, read it and ask the user.**
 - Invariants of `app/` modules (no fallback to another path or to memory on failure; user ID only from `sub`; `scope` required; ...): [.claude/rules/app-api.md](.claude/rules/app-api.md) (loaded when touching `app/**`) and `app/CLAUDE.md`.
 
@@ -33,7 +33,7 @@ Rules for AI agents working on DocuNavi: a RAG chatbot over documents (setting d
 
 - **Never expose or commit keys.** `.env` holds real keys: never display, log or commit values. `.env` is denied by `Read(./.env)` in `.claude/settings.json`; do not open it through Bash either. If denied, do not work around it (other phrasing, a script): tell the user. Never compare real key values; check with the `AIza…` pattern.
 - **Error bodies are fixed messages.** Never put exception strings or server paths in API responses.
-- **The API serves no UI.** The UI is the Worker `docunavi` (`frontend`). Add no catch-all route such as `/{path}` (it breaks the API's 405s and redirects).
+- **The API serves no UI.** The UI is Cloud Run `docunavi-web` (`frontend`). Add no catch-all route such as `/{path}` (it breaks the API's 405s and redirects).
 - Details of the next five: [.claude/rules/app-api.md](.claude/rules/app-api.md).
   - **Ask before changing LLM calls (hedging, fallback, paid key):** extra attempts add tokens, and a model change affects cost and quality. Fallback and paid-key switching are optional and off by default.
   - **Never set `temperature`.**

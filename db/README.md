@@ -1,6 +1,6 @@
 # db/（Postgres のスキーマと適用）
 
-Postgres（本番は Prisma Postgres）の表は、`db/migrations/` の SQL だけで作る。アプリのコードから DDL を流さない（`app/CLAUDE.md`）。
+Postgres（本番は AlloyDB Express）の表は、`db/migrations/` の SQL だけで作る。アプリのコードから DDL を流さない（`app/CLAUDE.md`）。
 
 | 置き場所 | 役割 |
 |---|---|
@@ -10,7 +10,7 @@ Postgres（本番は Prisma Postgres）の表は、`db/migrations/` の SQL だ�
 
 ## 適用
 
-- 既定の接続先は、本番の Prisma Postgres（`MIGRATE_TARGET=prisma`。`DIRECT_URL` を読む）。何も書かない一覧でも、本番へ問い合わせる。ほかの DB へは、`MIGRATE_TARGET` で切り替える（`migrate.py` の冒頭）。
+- 既定の接続先は、2026-12-31 まで本番だった Prisma Postgres（`MIGRATE_TARGET=prisma`。`DIRECT_URL` を読む）。今の本番（AlloyDB Express）などへは、`MIGRATE_TARGET` で切り替える（`migrate.py` の冒頭）。何も書かない一覧でも、接続先へ問い合わせる。
 - `python db/migrate.py` は、適用済みと未適用を一覧するだけ（何も書かない）。`python db/migrate.py --apply` で、未適用のファイルを順に適用する。
 - 本番への適用は、操作ごとに承認を得てから（手順は、スキル `.claude/skills/prod-db/SKILL.md` と `scripts/prod_run.sh`。構成は [docs/architecture.md](../docs/architecture.md)）。
 - `0008` は列の追加ではなく、対象・資料種別の名前の CHECK の置き換え。合わない名前が登録済みなら、表ごとの件数を出して止まり、何も変えない。適用の前に、次の読み取りが 2 行とも 0 件であることを確かめる。

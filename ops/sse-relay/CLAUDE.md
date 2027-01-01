@@ -2,7 +2,7 @@
 
 Project-wide rules: root [CLAUDE.md](../../CLAUDE.md). Status, production measurements and redeploy prerequisites: [README.md](README.md). Why Go, and under what conditions: `docs/target-architecture.md` 「Go の SSE 中継」 and `docs/go-architecture-plan.md`.
 
-A small service that only relays `POST /chat/stream` from the UI (Worker `docunavi`) to FastAPI. Standard library only. **Deployed to Cloud Run as `docunavi-sse-relay`; the production UI goes through it.** Add no new path, auth or business logic.
+A small service that only relays `POST /chat/stream` from the UI (Cloud Run `docunavi-web`) to FastAPI. Standard library only. **Deployed to Cloud Run as `docunavi-sse-relay`; the production UI goes through it.** Add no new path, auth or business logic.
 
 ## Layout (a single `main.go`; do not split)
 
