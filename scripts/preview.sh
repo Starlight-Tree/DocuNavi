@@ -90,7 +90,7 @@ case "$cmd" in
     commit="${args[1]:-$(short_sha)}"
     check_commit "$commit"
     head_sha="$(short_sha)"
-    [[ "$head_sha" == "$commit"* || "$commit" == "$head_sha"* ]] || die "ビルドの入力は作業ツリー（HEAD = $head_sha）です。指定のコミット $commit と一致しません"
+    [[ "$head_sha" == "$commit"* || "$commit" == "$head_sha"* ]] || die "ビルドの入力は作業ツリー（HEAD = ${head_sha}）です。指定のコミット $commit と一致しません"
     git diff --quiet HEAD -- || die "追跡中のファイルに未コミットの変更があります。コミットしてからビルドしてください"
     image="$(image_for "$head_sha")"
     echo "IMAGE=$image"

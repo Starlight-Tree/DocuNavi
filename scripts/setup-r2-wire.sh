@@ -94,7 +94,7 @@ verify() {
   local ok=true
   echo "== 実行用 SA（想定: 存在する）"
   "$GCLOUD" iam service-accounts describe "$sa" --project "$project" --format='value(email,disabled)' || ok=false
-  echo "== Job（想定: 3 つ。引数が固定、実行用 SA が $sa、イメージが digest 固定）"
+  echo "== Job（想定: 3 つ。引数が固定、実行用 SA が ${sa}、イメージが digest 固定）"
   for m in "${modes[@]}"; do
     "$GCLOUD" run jobs describe "r2-wire-$m" --region "$region" --project "$project" \
       --format='value(name,spec.template.spec.template.spec.serviceAccountName,spec.template.spec.template.spec.containers[0].args,spec.template.spec.template.spec.containers[0].image)' || ok=false
@@ -124,11 +124,11 @@ if [[ "$verify_only" == true ]]; then
   exit $?
 fi
 
-echo "プロジェクト:         $project（リージョン $region）"
-echo "実行用 SA:            $sa（キーは作らない。プロジェクト全体のロールは付けない）"
+echo "プロジェクト:         ${project}（リージョン ${region}）"
+echo "実行用 SA:            ${sa}（キーは作らない。プロジェクト全体のロールは付けない）"
 echo "権限:                 サービス $service に roles/run.developer、$run_sa に roles/iam.serviceAccountUser、Secret $secret に roles/secretmanager.viewer（値は読めない）、"
 echo "                      イメージのリポジトリ $repo に roles/artifactregistry.reader（サービスの更新時に、Cloud Run が呼び出し側の読み取りを確かめる）"
-echo "イメージ:             $image（Cloud Build で作り、digest を固定して配備）"
+echo "イメージ:             ${image}（Cloud Build で作り、digest を固定して配備）"
 echo "Job（引数を固定）:    ${modes[*]/#/r2-wire-}"
 echo "Job を実行できる主体: あなたの ID だけ"
 echo "設定:                 R2_ACCOUNT_ID=${cf_account} R2_BUCKET=${bucket} GCP_PROJECT_ID=${project} SERVICE_NAME=${service}"
@@ -143,7 +143,7 @@ fi
 
 if ! "$GCLOUD" iam service-accounts describe "$sa" --project "$project" >/dev/null 2>&1; then
   "$GCLOUD" iam service-accounts create "$sa_name" --display-name="R2 wiring (Cloud Run Job)" --project "$project"
-  echo "作成しました: $sa（反映を待ちます）"
+  echo "作成しました: ${sa}（反映を待ちます）"
   for _ in $(seq 1 12); do
     "$GCLOUD" iam service-accounts describe "$sa" --project "$project" >/dev/null 2>&1 && break
     sleep 5
@@ -161,16 +161,16 @@ retry() {
 }
 retry "$GCLOUD" run services add-iam-policy-binding "$service" --project "$project" --region "$region" \
   --member="serviceAccount:${sa}" --role=roles/run.developer
-echo "付与しました: run.developer -> サービス $service（$sa）"
+echo "付与しました: run.developer -> サービス ${service}（${sa}）"
 retry "$GCLOUD" iam service-accounts add-iam-policy-binding "$run_sa" --project "$project" \
   --member="serviceAccount:${sa}" --role=roles/iam.serviceAccountUser
-echo "付与しました: serviceAccountUser -> $run_sa（$sa）"
+echo "付与しました: serviceAccountUser -> ${run_sa}（${sa}）"
 retry "$GCLOUD" secrets add-iam-policy-binding "$secret" --project "$project" \
   --member="serviceAccount:${sa}" --role=roles/secretmanager.viewer
-echo "付与しました: secretmanager.viewer -> $secret（$sa）"
+echo "付与しました: secretmanager.viewer -> ${secret}（${sa}）"
 retry "$GCLOUD" artifacts repositories add-iam-policy-binding "$repo" --project "$project" --location "$region" \
   --member="serviceAccount:${sa}" --role=roles/artifactregistry.reader
-echo "付与しました: artifactregistry.reader -> リポジトリ $repo（$sa）"
+echo "付与しました: artifactregistry.reader -> リポジトリ ${repo}（${sa}）"
 
 if ! "$GCLOUD" artifacts docker images describe "$image" --project "$project" >/dev/null 2>&1; then
   "$GCLOUD" builds submit "$src_dir" --tag "$image" --project "$project"

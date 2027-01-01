@@ -61,10 +61,10 @@ run_service_account="${run_sa_name}@${project}.iam.gserviceaccount.com"
 roles=(roles/run.sourceDeveloper roles/logging.viewer)
 
 echo "プロジェクト:         $project"
-echo "サービスアカウント:   $service_account（デプロイ用。無ければ作成）"
+echo "サービスアカウント:   ${service_account}（デプロイ用。無ければ作成）"
 echo "付与するロール:       ${roles[*]}（プロジェクト）"
 echo "実行用 SA への許可:   $service_account に roles/iam.serviceAccountUser（$run_service_account に対して。無ければ飛ばす）"
-echo "トークン発行を許可:   $member（roles/iam.serviceAccountTokenCreator を、このサービスアカウントに対して）"
+echo "トークン発行を許可:   ${member}（roles/iam.serviceAccountTokenCreator を、このサービスアカウントに対して）"
 echo "注意: サービスの公開（allUsers への roles/run.invoker）と API の有効化は、付与しない。本人の ID で行う。"
 if [[ "$assume_yes" != true ]]; then
   read -r -p "実行しますか？ [y/N] " answer
@@ -84,7 +84,7 @@ done
 if gcloud iam service-accounts describe "$run_service_account" --project "$project" >/dev/null 2>&1; then
   gcloud iam service-accounts add-iam-policy-binding "$run_service_account" \
     --member="serviceAccount:${service_account}" --role=roles/iam.serviceAccountUser --project "$project" >/dev/null
-  echo "付与しました: roles/iam.serviceAccountUser -> $service_account（$run_service_account に対して）"
+  echo "付与しました: roles/iam.serviceAccountUser -> ${service_account}（$run_service_account に対して）"
 else
   echo "実行用サービスアカウント $run_service_account が無いので、serviceAccountUser は飛ばしました。" >&2
   echo "作成してから、このスクリプトをもう一度実行してください（docs/deploy.md の「準備」）。" >&2

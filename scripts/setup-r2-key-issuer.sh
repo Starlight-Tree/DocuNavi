@@ -111,7 +111,7 @@ image="${image_base}:${src_sha:0:12}"
 
 verify() {
   local ok=true m got
-  echo "== 実行用サービスアカウント（$sa）"
+  echo "== 実行用サービスアカウント（${sa}）"
   "$GCLOUD" iam service-accounts describe "$sa" --project "$project" --format='value(email,disabled)' || ok=false
   echo "-- このサービスアカウントを使える人（actAs / TokenCreator）。想定: 本人だけ。agent-deployer・閲覧専用 ID が無いこと"
   "$GCLOUD" iam service-accounts get-iam-policy "$sa" --project "$project" --format='table(bindings.role,bindings.members.flatten())' || true
@@ -141,7 +141,7 @@ verify() {
   echo "== 一致確認の Job r2-verify（作成済み。このスクリプトは作らない・変えない）"
   "$GCLOUD" run jobs describe r2-verify --region "$region" --project "$project" \
     --format='value(spec.template.spec.template.spec.serviceAccountName,spec.template.spec.template.spec.containers[0].image,spec.template.spec.template.spec.containers[0].command,spec.template.spec.template.spec.containers[0].args)' || true
-  echo "-- r2-ingest-rw / r2-app-read の権限（想定: ingest-rw を読めるのは $sa と $uploader_sa。app-read を読めるのは $sa と $run_sa）"
+  echo "-- r2-ingest-rw / r2-app-read の権限（想定: ingest-rw を読めるのは $sa と ${uploader_sa}。app-read を読めるのは $sa と ${run_sa}）"
   "$GCLOUD" secrets get-iam-policy r2-ingest-rw --project "$project" --format='table(bindings.role,bindings.members.flatten())' || true
   "$GCLOUD" secrets get-iam-policy r2-app-read --project "$project" --format='table(bindings.role,bindings.members.flatten())' || true
 
@@ -152,7 +152,7 @@ verify() {
     --filter="bindings.members:serviceAccount:${scheduler_sa}" --format='value(bindings.role)' || true
   for entry in "${schedules[@]}"; do
     IFS='|' read -r s_name s_cron s_job <<<"$entry"
-    echo "-- $s_name（想定: [$s_cron] -> $s_job）"
+    echo "-- ${s_name}（想定: [$s_cron] -> ${s_job}）"
     "$GCLOUD" scheduler jobs describe "$s_name" --location "$region" --project "$project" \
       --format='value(name,schedule,timeZone,state,httpTarget.uri,httpTarget.oauthToken.serviceAccountEmail,lastAttemptTime,status.code)' || ok=false
   done
@@ -174,16 +174,16 @@ if [[ "$verify_only" == true ]]; then
   exit $?
 fi
 
-echo "プロジェクト:         $project（リージョン $region）"
-echo "実行用 SA:            $sa（キーは作らない。プロジェクト全体のロールは付けない）"
+echo "プロジェクト:         ${project}（リージョン ${region}）"
+echo "実行用 SA:            ${sa}（キーは作らない。プロジェクト全体のロールは付けない）"
 echo "Secret の入れ物:      ${all_secrets[*]}（無ければ作成。値は入れない）"
 echo "Secret の権限:        $sa に secretAccessor（3 つ）と secretVersionAdder（${out_secrets[*]}）"
-echo "イメージ:             $image（Cloud Build で作り、digest を固定して配備）"
+echo "イメージ:             ${image}（Cloud Build で作り、digest を固定して配備）"
 echo "Job（引数を固定）:    ${modes[*]/#/r2-}"
 echo "Job の権限:           手で実行できるのは本人だけ（ほかの ID には run.invoker を付けない。Scheduler の分は下）"
-echo "取り込み用:           SA $uploader_sa（r2-ingest-rw の secretAccessor だけ）、$run_sa に r2-app-read の secretAccessor。r2-issue-ingest-rw は本人だけ実行"
+echo "取り込み用:           SA ${uploader_sa}（r2-ingest-rw の secretAccessor だけ）、$run_sa に r2-app-read の secretAccessor。r2-issue-ingest-rw は本人だけ実行"
 echo "一致確認:             Job r2-verify は作成済みのまま触らない"
-echo "自動ローテーション:   SA $scheduler_sa（プロジェクトのロールは無し。次の Job の run.invoker だけ）と Cloud Scheduler の Job 3 つ（$tz）"
+echo "自動ローテーション:   SA ${scheduler_sa}（プロジェクトのロールは無し。次の Job の run.invoker だけ）と Cloud Scheduler の Job 3 つ（${tz}）"
 for entry in "${schedules[@]}"; do
   IFS='|' read -r s_name s_cron s_job <<<"$entry"
   echo "                      $s_name  [$s_cron]  -> $s_job"
@@ -202,7 +202,7 @@ fi
 
 if ! "$GCLOUD" iam service-accounts describe "$sa" --project "$project" >/dev/null 2>&1; then
   "$GCLOUD" iam service-accounts create "$sa_name" --display-name="R2 key issuer (Cloud Run Job)" --project "$project"
-  echo "作成しました: $sa（反映を待ちます）"
+  echo "作成しました: ${sa}（反映を待ちます）"
   for _ in $(seq 1 12); do
     "$GCLOUD" iam service-accounts describe "$sa" --project "$project" >/dev/null 2>&1 && break
     sleep 5
@@ -245,7 +245,7 @@ done
 # --- 取り込み用の SA ---
 if ! "$GCLOUD" iam service-accounts describe "$uploader_sa" --project "$project" >/dev/null 2>&1; then
   "$GCLOUD" iam service-accounts create r2-uploader --display-name="R2 PDF uploader (Cloud Run Job)" --project "$project"
-  echo "作成しました: $uploader_sa（反映を待ちます）"
+  echo "作成しました: ${uploader_sa}（反映を待ちます）"
   for _ in $(seq 1 12); do
     "$GCLOUD" iam service-accounts describe "$uploader_sa" --project "$project" >/dev/null 2>&1 && break
     sleep 5
@@ -256,15 +256,15 @@ for attempt in 1 2 3 4 5 6; do
     --member="serviceAccount:${uploader_sa}" --role=roles/secretmanager.secretAccessor >/dev/null && break
   [[ $attempt -lt 6 ]] && sleep 10
 done
-echo "付与しました: secretAccessor -> r2-ingest-rw（$uploader_sa）"
+echo "付与しました: secretAccessor -> r2-ingest-rw（${uploader_sa}）"
 "$GCLOUD" secrets add-iam-policy-binding r2-app-read --project "$project" \
   --member="serviceAccount:${run_sa}" --role=roles/secretmanager.secretAccessor >/dev/null
-echo "付与しました: secretAccessor -> r2-app-read（$run_sa）"
+echo "付与しました: secretAccessor -> r2-app-read（${run_sa}）"
 
 # --- 自動ローテーション（Cloud Scheduler）---
 if ! "$GCLOUD" iam service-accounts describe "$scheduler_sa" --project "$project" >/dev/null 2>&1; then
   "$GCLOUD" iam service-accounts create r2-scheduler --display-name="R2 key rotation scheduler (Cloud Scheduler)" --project "$project"
-  echo "作成しました: $scheduler_sa（反映を待ちます）"
+  echo "作成しました: ${scheduler_sa}（反映を待ちます）"
   for _ in $(seq 1 12); do
     "$GCLOUD" iam service-accounts describe "$scheduler_sa" --project "$project" >/dev/null 2>&1 && break
     sleep 5
@@ -277,7 +277,7 @@ for entry in "${schedules[@]}"; do
       --member="serviceAccount:${scheduler_sa}" --role=roles/run.invoker >/dev/null && break
     [[ $attempt -lt 6 ]] && sleep 10
   done
-  echo "付与しました: run.invoker -> $s_job（$scheduler_sa）"
+  echo "付与しました: run.invoker -> ${s_job}（${scheduler_sa}）"
   s_uri="https://run.googleapis.com/v2/projects/${project}/locations/${region}/jobs/${s_job}:run"
   if "$GCLOUD" scheduler jobs describe "$s_name" --location "$region" --project "$project" >/dev/null 2>&1; then
     s_verb=update
@@ -291,4 +291,4 @@ for entry in "${schedules[@]}"; do
   echo "設定しました: $s_name [$s_cron] -> $s_job"
 done
 
-echo "完了しました。次: 親トークンを入れる（./scripts/store-cloudflare-parent-token.sh $project）→ $0 $project --cloudflare-account … --verify"
+echo "完了しました。次: 親トークンを入れる（./scripts/store-cloudflare-parent-token.sh ${project}）→ $0 $project --cloudflare-account … --verify"
