@@ -14,10 +14,9 @@ test('質問を送ると、偽の検索の出典つきの回答が画面に出�
 
   // 偽の LLM の返答（tests/fakes.py の SearchingMockLLM）
   await expect(page.getByText('資料から該当箇所が見つかりました。')).toBeVisible();
-  // コピーの隣の「N 件のソース」を開くと、一覧に資料名とページが出る（FakeSearch が返した値）
+  // 一覧の資料名とページは、FakeSearch が返した値
   await page.getByRole('button', { name: /^\d+ 件のソース/ }).click();
   await expect(page.getByRole('region', { name: '参照資料' }).getByRole('button', { name: /ザーハード1\.pdf/ })).toBeVisible();
-  // 回答が終わり、送信できる状態に戻る
   await expect(input).toBeEnabled();
 });
 
@@ -64,20 +63,17 @@ test('対象を選んで質問すると、その対象の出典が出る。会�
   await expect(references.getByRole('button', { name: /ザーハード1\.pdf/ })).toBeVisible();
   await expect(input).toBeEnabled();
 
-  // 会話の途中で別の対象を選ぶと、確認が出る。初期フォーカスは「いまの会話を続ける」
   await pickTarget(page, /^みなとコーヒー/);
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'いまの会話を続ける' })).toBeFocused();
 
-  // Esc で閉じると、対象は変わらず、フォーカスはメニューのボタンに戻る。会話も残る
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(targetButton(page)).toBeFocused();
   await expect(targetButton(page)).toContainText('ザーハード');
   await expect(page.getByText('資料から該当箇所が見つかりました。')).toBeVisible();
 
-  // 「新しい会話にする」で、会話を閉じて新しい対象で始める。入力欄にフォーカスが移る
   await pickTarget(page, /^みなとコーヒー/);
   await dialog.getByRole('button', { name: '新しい会話にする' }).click();
   await expect(dialog).toBeHidden();
@@ -118,7 +114,7 @@ test('資料一覧の対象の選択は一覧を絞るだけ。資料ごとの�
   const summary = page.locator('.docs-summary');
   await expect(summary).toHaveText('全8件');
   await expect(page.getByRole('checkbox', { name: '準備中の資料 を回答に使う' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: '選択', exact: true })).toHaveCount(0); // 「選択 ▾」のメニューは無い
+  await expect(page.getByRole('button', { name: '選択', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'すべて選択' })).toHaveCount(0); // 一部選択のときだけ出る
 
   // 対象を選んでも、一覧が絞られるだけで、選択は変わらない。見出しのチェックはこのページだけに効く
@@ -153,7 +149,6 @@ test('選んだ資料にザーハードが無ければ、その質問は該当�
   await expect(page.locator('.docs-summary')).toHaveText('0件選択中');
   await expect(page.getByRole('group', { name: '回答に使う資料' }).getByRole('status')).toContainText('1 件も選ばれていない');
 
-  // 0 件では送れない
   await chatLink(page).click();
   await page.getByRole('textbox', { name: 'メッセージ' }).fill('ザーハードの大気について教えて');
   await expect(page.getByRole('button', { name: '送信' })).toBeDisabled();
@@ -203,7 +198,7 @@ test('対象を選んだ会話で「すべて選択」を押すと、資料一�
   await docsLink.click(page);
   // 対象を選んだ会話では、その対象の資料にチェックが付く
   await expect(page.locator('.docs-summary')).toHaveText('3件選択中');
-  const reset = page.getByRole('button', { name: 'すべて選択' }); // 確認を閉じたあと、フォーカスはこのボタンに戻る
+  const reset = page.getByRole('button', { name: 'すべて選択' });
   await reset.click();
   const dialog = page.getByRole('alertdialog');
   await expect(dialog.getByRole('button', { name: 'いまの会話を続ける' })).toBeFocused();
@@ -215,7 +210,7 @@ test('対象を選んだ会話で「すべて選択」を押すと、資料一�
 
   await reset.click();
   await dialog.getByRole('button', { name: '新しい会話にする' }).click();
-  await expect(page).toHaveURL(/tab=documents/); // 資料一覧に留まる
+  await expect(page).toHaveURL(/tab=documents/);
   await expect(page.locator('.docs-summary')).toHaveText('全8件');
   await chatLink(page).click();
   await expect(targetButton(page)).toContainText('すべての資料');
@@ -306,7 +301,7 @@ test('PC: 左サイドバーを閉じると、アイコンだけの細いレー�
   await expect.poll(() => chatIcon.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('"チャット"');
   await expect.poll(() => chatIcon.evaluate((el) => getComputedStyle(el, '::after').opacity)).toBe('1');
 
-  // レールのアイコンで資料一覧へ移り、ロゴでチャットへ戻る。入力途中の文は残る
+  // レールのアイコンで資料一覧へ移り、チャットへ戻る。入力途中の文は残る
   await knowledgeIcon.click();
   await expect(page).toHaveURL(/tab=documents/);
   await expect(facet(page, '対象')).toBeVisible();
@@ -333,7 +328,6 @@ test('PC: 左サイドバーを閉じると、アイコンだけの細いレー�
   const logoClosed = await centerOf('.ws-rail-logo');
   await sidebar.click({ position: { x: 3, y: 300 } });
   await expect(rail).toBeHidden();
-  // 開閉でロゴの位置は動かない
   expect(await centerOf('.ws-brand-icon:visible')).toEqual(logoClosed);
   await expect(page.getByRole('heading', { name: '会話の履歴' })).toBeVisible();
   expect((await sidebar.boundingBox())!.width).toBeGreaterThan(railWidth);

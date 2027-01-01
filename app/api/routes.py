@@ -183,7 +183,7 @@ def get_graph(mock: bool):
 def _graph_for(mock: bool, checkpointer):
     # mock をキーにキャッシュするので、キー設定後は自動で Gemini 側のグラフに切り替わる。
     # checkpointer もキーに含める: 履歴の保存先は起動時（lifespan）に決まり、終了時に閉じるので、
-    # 閉じた後のグラフを使い回さないため。None は従来どおりのメモリ（グラフごとの MemorySaver）
+    # 閉じた後のグラフを使い回さないため。None はメモリ（グラフごとの MemorySaver）
     return build_graph(checkpointer=checkpointer)
 
 
@@ -351,7 +351,7 @@ async def _until_disconnect(request: Request) -> None:
             if message["type"] == "http.disconnect":
                 return
     except Exception:
-        # 監視の失敗は LLM 呼び出しを止める理由にならない。切断を検知できないだけで、従来と同じ挙動になる
+        # 監視の失敗は LLM 呼び出しを止める理由にならない（切断を検知できないだけ）
         logger.warning("クライアントの切断を監視できませんでした。LLM 呼び出しの完了を待ちます", exc_info=True)
         await asyncio.Event().wait()  # 切断とは扱わない。結果待ちの側が取り消す
 

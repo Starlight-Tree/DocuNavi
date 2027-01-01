@@ -30,7 +30,7 @@ export function DisplayNameDialog({ initial, onSave, onClose }: DisplayNameDialo
       return;
     }
     if (checked.name === initial.trim()) {
-      onClose(); // 変わっていなければ、保存せずに閉じる
+      onClose();
       return;
     }
     setSaving(true);

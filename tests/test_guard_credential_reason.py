@@ -81,7 +81,7 @@ def test_other_denies_do_not_claim_a_matched_word(command):
 @pytest.mark.parametrize(
     "command",
     [
-        "findmnt",  # パスを含まない確認は、これまでどおり通る
+        "findmnt",  # パスを含まない確認は通る
         "findmnt -T /workspaces/docunavi",
         'echo ".config/gcloud"',  # 文章に書くだけなら止めない
         "git commit -m 'document ~/.config/gcloud handling'",

@@ -13,7 +13,7 @@ export function hideOpenCitation(text: string): string {
   return text.replace(OPEN_TAIL, '');
 }
 
-/** 引用を消した本文（コピー用）。引用は、画面の出典と対になるもので、コピーした文章には要らない。 */
+/** 引用を消した本文（画面の表示とコピーに使う）。引用は、画面の出典と対になるもので、コピーした文章には要らない。 */
 export function stripCitations(text: string): string {
   // 語句の中に「」があっても消す（`」]` で閉じるまでが語句）。本文に残さないことを優先する
   return text.replace(/\[\d{1,3}(?:「[^\n]{1,200}?」)?\]/g, '');

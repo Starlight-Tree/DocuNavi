@@ -63,7 +63,7 @@ function mockAnswer(scope: ChatScope, text: string, seq: number): ChatMessage {
 
 /**
  * 「対象」「資料種別」の UI モック。資料ライブラリ（検索・対象・資料種別 + 詳細フィルター）と、チャットの質問対象（上の帯のメニュー）を、
- * 架空データで確認する。通信・保存・認証は使わない。本体の画面には触れない（承認後に、同じ構成で本体へ移す）。
+ * 架空データで確認する。通信・保存・認証は使わない。本体の画面には触れない。
  */
 export default function ClassificationMock() {
   const [scenario, setScenario] = useState('normal');

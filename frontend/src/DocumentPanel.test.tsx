@@ -281,7 +281,6 @@ describe('出典を押して右のパネルを開く', () => {
     await user.click(panel.getByRole('button', { name: '抽出テキストを見る' }));
     expect(viewer).not.toBeVisible();
     await user.click((await chips())[0]!);
-    // 出典から開くと PDF に戻り、出典のページへ移る
     await waitFor(() => expect(window.location.search).toBe('?tab=chat&doc=7&view=pdf&page=1&chunk=0'));
     expect(await atPage(1)).toBeInTheDocument();
     expect(viewer).toBeVisible();
@@ -323,7 +322,7 @@ describe('出典を押して右のパネルを開く', () => {
     await openKnowledge(user);
 
     expect(window.location.search).toBe('?tab=documents&doc=7&view=pdf&page=3&chunk=1');
-    expect(await findPanel()).toBe(panelBefore); // 画面を移っても、同じパネルのまま
+    expect(await findPanel()).toBe(panelBefore);
     expect(pdfViewer()).toBeVisible();
     // 根拠のチャンクの強調は、抽出テキストへ移ると出る
     await user.click(panel.getByRole('button', { name: '抽出テキストを見る' }));
@@ -591,11 +590,9 @@ describe('資料ビューア: 表示の切り替え・メタ情報・根拠の�
     expect(panel.queryByText('根拠の箇所')).not.toBeInTheDocument();
     expect(panel.getAllByRole('listitem')).toHaveLength(2);
 
-    // 関係図では出さない
     await user.click(panel.getByRole('button', { name: '関係図を見る' }));
     expect(panel.queryByText(CITE_MISS)).not.toBeInTheDocument();
 
-    // 資料一覧から別の資料を開いたときは、この案内を引き継がない
     await openKnowledge(user);
     await user.click(within(screen.getByRole('table')).getByRole('button', { name: 'cafe_store_guide.pdf を開く' }));
     const cafe = within(await screen.findByRole('complementary', { name: '資料: cafe_store_guide.pdf' }));

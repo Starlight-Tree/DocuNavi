@@ -27,7 +27,7 @@ pytestmark = pytest.mark.usefixtures("approved_pdfs")
 
 RESULTS = ROOT / "evals" / "results"
 QUESTIONS = ROOT / "evals" / "questions.yaml"
-# 退行の検知が読む baseline は `*_current*.json`（今の PDF・今の質問での BM25 の実測。PDF や質問を変えたら上書きして取り直す）。
+# 退行の検知が読む baseline は `*_current*.json` と `baseline_bm25_menu.json`（今の PDF・今の質問での BM25 の実測。PDF や質問を変えたら上書きして取り直す）。
 # ほかの baseline_bm25_*.json は、その時点の記録（上書きしない）
 ZAHARD_BASELINES = ["baseline_bm25_zahard_current.json", "baseline_bm25_zahard_current_k2.json"]
 
@@ -916,7 +916,7 @@ def test_a_group_is_returned_whole_when_one_of_its_rows_matches():
     assert name == "g.pdf"
     lines = text.split("\n")
     assert lines[1:6] == list(TABLE)  # 表全体が、行の順のまま
-    assert "前置きの文です。" in lines and "後置きの文です。" in lines  # 前後の文は、これまでどおり付く
+    assert "前置きの文です。" in lines and "後置きの文です。" in lines  # 前後の文も付く
 
 
 def test_without_a_group_only_the_matching_row_and_its_neighbours_are_returned():

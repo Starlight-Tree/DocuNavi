@@ -549,7 +549,6 @@ describe('チャット UI: ストリーミング', () => {
     stream.push({ type: 'text-delta', id: 't0', delta: 'ザーハードの' });
 
     const log = screen.getByRole('log');
-    // 本文が届き始めたら、待機表示は消えて、本文が増えていく
     expect(await within(log).findByText('ザーハードの')).toBeInTheDocument();
     expect(screen.queryByText('回答を作成しています…')).not.toBeInTheDocument();
     expect(log).toHaveAttribute('aria-busy', 'true');
@@ -568,7 +567,6 @@ describe('チャット UI: ストリーミング', () => {
     stream.push({ type: 'finish' });
     stream.finish();
 
-    // 完了すると、出典とコピーが付き、停止ボタンは消える
     expect(await screen.findByRole('button', { name: /^1 件のソース/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'この回答をコピー' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '停止' })).not.toBeInTheDocument();
@@ -629,7 +627,6 @@ describe('チャット UI: ストリーミング', () => {
     expect((chatInits()[0]?.signal as AbortSignal).aborted).toBe(true);
     expect(screen.getByText('はじめに、')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    // 次の発言を送れる
     await user.type(input, '続き');
     expect(screen.getByRole('button', { name: '送信' })).toBeEnabled();
   });

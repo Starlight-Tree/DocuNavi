@@ -214,7 +214,6 @@ def test_a_new_conversation_can_choose_any_scope_even_with_a_thread_id_that_has_
 
 
 def test_the_scope_is_per_user_conversation_not_per_thread_id(client, search):
-    # 別の会話は別の検索対象でよい
     a, b = str(uuid.uuid4()), str(uuid.uuid4())
     assert chat(client, a, "zahard").status_code == 200
     assert chat(client, b, "cafe").status_code == 200
@@ -306,7 +305,7 @@ def test_a_failure_reading_the_scope_is_a_fixed_503_without_the_exception_text(c
 
 
 def test_the_memory_saver_keeps_the_scope_between_requests(client, search):
-    # 履歴がメモリのとき（テスト・ローカル）も、DB のとき（AsyncPostgresSaver）と同じく、状態に残る
+    # 履歴がメモリのとき（テスト・ローカル）も、DB のとき（PgSaver）と同じく、状態に残る
     thread = str(uuid.uuid4())
     chat(client, thread, "cafe")
     values = routes.get_graph(True).get_state({"configurable": {"thread_id": thread}}).values

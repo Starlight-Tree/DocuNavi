@@ -4,9 +4,9 @@
  */
 
 export interface AuthUser {
-  /** 画面に出す名前（メールアドレス）。取れなければ null。 */
+  /** メールアドレス（表示名が無ければ、画面に出す名前にもなる）。取れなければ null。 */
   email: string | null;
-  /** Google の表示名（初回ログイン時の値）。無ければ null か省略。 */
+  /** 表示名（初めは Google の表示名。`updateName` で変えられる）。無ければ null か省略。 */
   name?: string | null | undefined;
   /** プロフィール画像の URL（Google のアイコン）。無ければ null か省略。 */
   image?: string | null | undefined;

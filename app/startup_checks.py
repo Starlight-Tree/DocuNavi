@@ -1,12 +1,12 @@
 """起動時の DB の検査を、1 回の問い合わせにまとめる。
 
 本番は `ACCESS_MODE=enforce` と本物の LLM なので、起動のたびに「ロール表の確認」（`app/access.py`）と「資料と埋め込みの確認」
-（`app/search/vector.py`）の 2 回、DB に問い合わせていた。Prisma Postgres の Free は 1 SQL = 1 operation で数えるので、起動（コールドスタート）
+（`app/search/vector.py`）の 2 回、DB に問い合わせることになる。まとめて、起動（コールドスタート）
 ごとに 1 回ぶん減らす。検査の中身と判定は、それぞれのモジュールが持つ。ここでは SQL をつなぐだけで、判定を複製しない。
 
 - 両方が有効で、接続プールが開いているときだけ、まとめる。それ以外（ACCESS_MODE=off、モックモード、接続なし）は、従来どおり単独で確かめる。
 - まとめた問い合わせが失敗したら、単独の検査をやり直す（原因に合った固定のメッセージで、起動を失敗させるため）。失敗する起動だけが SQL を余分に使う。
-- 検査の SQL を増やさない。足すなら、`PROBE_COLUMNS_SQL`（access）か `VERIFY_SQL`（vector）の中に混ぜる（起動のたびの operations が増える）。
+- 検査の SQL を増やさない。足すなら、`PROBE_COLUMNS_SQL`（access）か `VERIFY_SQL`（vector）の中に混ぜる（起動のたびの問い合わせが増える）。
 """
 
 import logging

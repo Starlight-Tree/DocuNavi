@@ -8,7 +8,6 @@ export const MSG_ERROR = '資料を開けませんでした。しばらく待っ
 
 /**
  * 参照資料のカードから、資料のパネルを開く。開いている最中のカード（`opening`、`sources` の添字）と、失敗の種類を持つ。
- * 回答の下のカードと、参照資料の専用ページが同じ開き方を使う。
  */
 export function useOpenReference(sources: SourceDoc[]) {
   const openSource = useOpenSource();

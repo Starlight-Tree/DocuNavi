@@ -1,7 +1,7 @@
 package main
 
-// DB（Postgres）への読み取り。接続は pgx。アプリは本番で PgBouncer（トランザクションモード）越しにつなぐので、
-// サーバー側の準備済み文を使わない QueryExecModeExec にする（Python の prepare_threshold=None と同じ理由）。
+// DB（Postgres）への読み取り。接続は pgx。
+// サーバー側の準備済み文を使わない QueryExecModeExec にする（Python の prepare_threshold=None と同じ）。
 // SQL は app/api/collections.py・classifications.py・access.py を Postgres の書き方に直したもの（json_each の代わりに text[] と ANY）。
 
 import (

@@ -186,7 +186,6 @@ class _LeakDetector:
 
     def __init__(self, secret: str, min_run: int) -> None:
         self._target = _squash(_normalize(secret))
-        # secret が短いときは、その長さを閾値にする
         self.threshold = min(min_run, len(self._target))
         # SequenceMatcher は 2 番目の列（b）の下準備を持ち続けるので、変わらない secret を b に置く
         self._matcher = SequenceMatcher(None, "", self._target, autojunk=False)

@@ -1032,7 +1032,6 @@ def test_round4_false_positives_pass(command):
 @pytest.mark.parametrize(
     "command",
     [
-        # 上の修正で、実行している CLI まで通してしまわないこと
         "sudo gh run list",
         "sudo bash -c 'gh run list'",
         "sudo bash -c 'cd /tmp && gh run list'",

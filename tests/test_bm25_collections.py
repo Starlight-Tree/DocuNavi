@@ -44,7 +44,7 @@ def pdf_dir(tmp_path, monkeypatch):
 
 
 def test_app_pdf_is_the_one_the_cafe_baseline_measured():
-    # storage/pdf/ の PDF は評価用の PDF の写し。食い違うと、評価の baseline が、アプリの検索を測っていないことになる
+    # storage/pdf/ の PDF は評価用の PDF の写し。食い違うと、評価の baseline が、アプリの資料を測っていないことになる
     app_pdf = APP_CAFE / "cafe_store_guide.pdf"
     eval_pdf = EVAL_CAFE / "cafe_store_guide.pdf"
     assert hashlib.sha256(app_pdf.read_bytes()).hexdigest() == hashlib.sha256(eval_pdf.read_bytes()).hexdigest()

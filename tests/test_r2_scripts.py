@@ -297,7 +297,7 @@ def test_the_scheduler_service_account_has_no_project_role_and_no_secret_access(
 
 
 def test_setup_needs_no_alert_address_and_the_check_phrases_match_the_code(sandbox) -> None:
-    result = run(sandbox, SETUP, *SETUP_ARGS, "-y", stub=True)  # ALERT_EMAIL なしで動く（通知は作らない）
+    result = run(sandbox, SETUP, *SETUP_ARGS, "-y", stub=True)  # 通知先のメールなしで動く（通知は作らない）
     assert result.returncode == 0, result.stderr
     # 通知は無いので、警告の文言は r2-check のログで読む。コードが出す文言であること
     source = (ROOT / "ops" / "r2_key_issuer" / "main.py").read_text()
@@ -333,7 +333,7 @@ def test_wire_setup_creates_three_jobs_and_least_privilege_and_does_not_touch_th
         assert "@sha256:abc123" in line and "--max-retries=0" in line and "R2_ACCOUNT_ID=ACCT" in line
     # サービスを変える操作は、スクリプトの中に無い（Job を実行したときだけ変わる）
     assert not any(line.startswith(("run deploy", "run services update", "run jobs execute")) for line in log)
-    # 権限は 3 つだけ。閲覧専用の ID に Job の実行権限は付けない
+    # 権限は 4 つだけ。閲覧専用の ID に Job の実行権限は付けない
     bindings = [line for line in log if "add-iam-policy-binding" in line]
     assert len(bindings) == 4
     assert any("run services add-iam-policy-binding docunavi" in b and "roles/run.developer" in b for b in bindings)

@@ -93,7 +93,6 @@ async function panel() {
   return within(await screen.findByRole('complementary', { name: /^資料:/ }));
 }
 
-/** サイドバーの「資料」で、資料一覧を開く。 */
 async function openDocuments(user: ReturnType<typeof userEvent.setup>) {
   await openKnowledge(user);
 }
@@ -709,7 +708,7 @@ describe('画面の状態は URL が持つ', () => {
     window.history.back();
 
     expect(await screen.findByRole('textbox', { name: 'メッセージ' })).toBeVisible();
-    expect(screen.getByRole('button', { name: '新しい会話' })).toBeVisible(); // チャットに戻った（タブは無いので、ヘッダーの切り替わりで見る）
+    expect(screen.getByRole('button', { name: '新しい会話' })).toBeVisible();
   });
 
   it('資料を開くと doc が付き、再読み込みしても同じ資料が開く。一覧に戻ると doc が外れる', async () => {

@@ -41,7 +41,6 @@ export function useMenu<Menu extends HTMLElement>({ items, focusOnOpen, homeEnd 
     // 開いた・閉じたときだけ動かす（ほかの値は、部品ごとに固定）
   }, [open]);
 
-  /** 閉じる。`restore` なら、フォーカスをボタンへ戻す。 */
   const close = (restore: boolean) => {
     setOpen(false);
     if (restore) buttonRef.current?.focus();

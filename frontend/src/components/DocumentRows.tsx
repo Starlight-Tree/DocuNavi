@@ -15,7 +15,7 @@ export interface DocumentSelection {
   onChange: (next: ReadonlySet<number>) => void;
   /** 「すべて選択」（`trigger` は、確認を閉じたあとにフォーカスを戻す先）。 */
   onReset: (trigger: HTMLElement) => void;
-  /** すでに全資料が対象（「すべて選択」を押せない）。 */
+  /** すでに全資料が対象（「すべて選択」を出さない）。 */
   isAll: boolean;
 }
 
@@ -41,7 +41,6 @@ function DocumentStatus({ document }: { document: DocumentSummary }) {
 }
 
 interface DocumentRowsProps {
-  /** いまの並び順と、列名を押したときの変更。 */
   sort: SortKey;
   onSort: (column: SortColumn) => void;
   documents: DocumentSummary[];
@@ -52,7 +51,7 @@ interface DocumentRowsProps {
   selection?: DocumentSelection | undefined;
 }
 
-/** 並び替えができる列名。押すと「最初の向き → 逆向き → 既定」。並べている列だけ矢印を出す（`aria-sort` も付ける）。 */
+/** 並び替えができる列名。押すと「最初の向き → 逆向き → 既定」。 */
 function SortableHeader({ column, sort, onSort, className, children }: { column: SortColumn; sort: SortKey; onSort: (column: SortColumn) => void; className?: string; children: ReactNode }) {
   const state = sortState(sort);
   const current = state?.column === column ? state.direction : undefined;

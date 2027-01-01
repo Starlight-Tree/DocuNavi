@@ -21,7 +21,6 @@ export function DocumentPanel({ target }: { target: PanelTarget }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const current = pages.find((p) => p.page === page) ?? pages[0];
 
-  // 根拠の箇所が見える位置までスクロールする
   useEffect(() => {
     bodyRef.current?.querySelector<HTMLElement>('[data-focus="true"]')?.scrollIntoView?.({ block: 'center' });
   }, [page, target]);

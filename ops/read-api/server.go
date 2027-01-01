@@ -4,7 +4,7 @@ package main
 // （FastAPI と同じ {"detail": ...} の JSON）。応答の JSON は app/api/collections.py・classifications.py と同じ形・同じ順序の項目。
 //
 // ヘッダーの扱いも Python と同じ:
-//   - 成功と、DB の失敗の 503 には Cache-Control: no-store を付ける
+//   - 成功と、DB の失敗の 503 には Cache-Control: no-store を付ける（/documents 以下の 503 と、/threads・/health には付けない）
 //   - 認証・資格・権限（403・401・503）のエラーには付けない（Python では、依存の中で起きるので、ハンドラーが付けたヘッダーが載らない）
 //   - 401 には WWW-Authenticate: Bearer
 

@@ -50,7 +50,7 @@ def test_pushes_the_image_before_deploying() -> None:
 
 
 def test_builds_the_api_image_without_build_args() -> None:
-    # 画面は Cloudflare の Worker `docunavi`（frontend）が配信する。イメージに画面の設定（ビルド引数）は要らず、秘密も渡さない
+    # 画面は Cloud Run の `docunavi-web`（frontend）が配信する。イメージに画面の設定（ビルド引数）は要らず、秘密も渡さない
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert not re.search(r"^ARG ", dockerfile, flags=re.MULTILINE)
     assert "--build-arg" not in _step("build")["args"]
@@ -119,7 +119,7 @@ def test_tag_check_rejects_malformed_names(tmp_path: Path) -> None:
 
 
 def test_tag_check_rejects_old_format_tags(tmp_path: Path) -> None:
-    # 2026-11-17 より前の 4 つ。再配備で同じ名前を push しても止まる（既存のタグ自体は変更しない）
+    # 2026-11-17 より前の旧形式の名前。再配備で同じ名前を push しても止まる（既存のタグ自体は変更しない）
     for name in [
         "deploy/py314-1116",
         "deploy/suggest-20261117",

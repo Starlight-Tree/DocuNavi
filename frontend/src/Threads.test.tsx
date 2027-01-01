@@ -252,7 +252,7 @@ describe('会話の一覧', () => {
 
     const log = await screen.findByRole('log', { name: '会話' });
     await within(log).findByText('ザーハードの大気は？');
-    // 去年の日付なので年も付く。時刻のある質問だけに 1 つ（端末のタイムゾーンで時刻は変わるので、形だけ確かめる）
+    // 今年の日付ではないので年も付く。時刻のある質問だけに 1 つ（端末のタイムゾーンで時刻は変わるので、形だけ確かめる）
     expect(log.querySelectorAll('time')).toHaveLength(1);
     expect(log.querySelector('time')).toHaveTextContent(/^2025年11月14日 \d{1,2}:\d\d$/);
     expect(log.querySelector('time')).toHaveAttribute('datetime', '2025-11-14T12:00:00+00:00');

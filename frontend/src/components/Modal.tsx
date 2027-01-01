@@ -19,7 +19,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
 
 /**
  * 共通のダイアログ。Esc で閉じ、Tab は中で循環し、閉じたら開く前の要素へフォーカスを戻す。
- * 背景の画面は、呼び出し側（MockApp）が `inert` にして、操作と読み上げから外す。
+ * 背景の画面は、呼び出し側（App・MockApp）が `inert` にして、操作と読み上げから外す。
  */
 export function Modal({ title, description, initialFocus, closeOnBackdrop = true, width = 'narrow', onClose, children }: ModalProps) {
   const titleId = useId();

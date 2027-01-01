@@ -42,7 +42,6 @@ export function ChatView() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // 新しい発言・回答が増えたら、最新が見える位置までスクロールする
   const messageCount = thread.messages.length;
   useEffect(() => {
     const list = listRef.current;

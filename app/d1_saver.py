@@ -179,7 +179,7 @@ class D1Saver(BaseCheckpointSaver[str]):
         if not writes:
             return
         verb = "INSERT OR REPLACE" if all(w[0] in WRITES_IDX_MAP for w in writes) else "INSERT OR IGNORE"
-        # 1 回の書き込み（通常 1〜3 件）を、複数行の 1 本の INSERT にする（1 件ずつだと、件数だけ operations を使う）
+        # 1 回の書き込み（通常 1〜3 件）を、複数行の 1 本の INSERT にする（1 件ずつだと、件数だけ SQL が増える）
         thread_id = str(config["configurable"]["thread_id"])
         ns = str(config["configurable"]["checkpoint_ns"])
         checkpoint_id = str(config["configurable"]["checkpoint_id"])

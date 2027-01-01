@@ -30,7 +30,6 @@ export function ScopeConfirm({ targetLabel, generating, onConfirm, onCancel }: S
       return;
     }
     if (event.key !== 'Tab') return;
-    // 帯の中で循環させる（先頭の Shift+Tab は末尾へ、末尾の Tab は先頭へ）
     const first = keepRef.current;
     const last = confirmRef.current;
     if (!first || !last) return;

@@ -115,7 +115,6 @@ function ChatScreen() {
   }, [chat.threadId]);
   const removeThread = async (threadId: string) => {
     const failure = await threads.remove(threadId);
-    // 開いている会話を消したら、画面も最初の状態に戻す
     if (failure === null && threadId === openThreadId.current) chat.reset();
     return failure;
   };
@@ -142,7 +141,6 @@ function ChatScreen() {
         onChangeName={signedIn ? () => setNameDialogOpen(true) : undefined}
         onSignOut={signedIn ? () => void signOut() : undefined}
         onNewConversation={() => {
-          // いまの会話と検索範囲を閉じて、チャットで新しく始める
           chat.reset();
           goChat();
         }}
@@ -151,7 +149,7 @@ function ChatScreen() {
         rail={rail}
         railToggleRef={reopenRef}
         onExpand={() => toggleSide(true)}
-        // 確認は出さない。いまの会話と回答対象のまま、チャットへ移る（回答対象を変えるのは、資料一覧のボタンと入力欄のチップ）
+        // 確認は出さない。いまの会話と回答対象のまま、チャットへ移る（回答対象を変えるのは、資料一覧のチェック・「すべて選択」と、入力欄のチップ）
         onGoChat={goChat}
         onGoDocuments={() => navigate({ tab: 'documents' })}
         knowledgeInMenu
@@ -162,7 +160,6 @@ function ChatScreen() {
             currentId={chat.threadId}
             busy={chat.pending}
             onSelect={(threadId) => {
-              // 資料一覧を見ていても、選んだ会話はチャットで開く
               if (view !== 'chat') navigate({ tab: 'chat' });
               // 生成中に、いまの会話を開き直さない（resume は生成を止め、途中の回答を捨てる）
               if (chat.pending && threadId === chat.threadId) return;
@@ -175,8 +172,7 @@ function ChatScreen() {
       />
       {/* 拡大中は、パネルが上に重なる。下のチャット・資料一覧は作り直さず、操作と読み上げだけ外す */}
       <div className="ws-main" inert={panelOpen && expanded}>
-        {/* サイドバーを閉じている間も、再表示のボタンは残す（チャットでも資料一覧でも、同じ場所） */}
-        {/* 帯は常設。左に再表示のボタン（閉じている間だけ）。テーマの切り替えは、サイドバー下部のアカウントメニューの中 */}
+        {/* 帯は常設。左に再表示のボタン（狭い幅で閉じている間だけ。PC 幅ではレールにある）。テーマの切り替えは、サイドバー下部のアカウントメニューの中 */}
         <div className="ws-main-bar">
           {!sideOpen && !rail && (
             <button ref={reopenRef} type="button" className="ws-icon-btn" aria-label="サイドバーを開く" onClick={() => toggleSide(true)}>

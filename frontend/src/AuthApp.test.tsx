@@ -78,13 +78,13 @@ describe('ログイン: 画面', () => {
     const { user } = setup(fakeAuth());
 
     const account = await screen.findByRole('button', { name: 'アカウントメニュー' });
-    expect(account).toHaveAttribute('title', 'アカウントメニュー'); // ホバーの表示
+    expect(account).toHaveAttribute('title', 'アカウントメニュー');
     expect(account.querySelector('.ws-account-avatar svg')).not.toBeNull(); // イニシャルではなく人型アイコン
-    expect(account.querySelector('.ws-account-avatar')?.textContent).toBe(''); // 文字は入れない
+    expect(account.querySelector('.ws-account-avatar')?.textContent).toBe('');
     expect(screen.queryByRole('menuitem', { name: 'ログアウト' })).not.toBeInTheDocument();
     await user.click(account);
     expect(screen.getByRole('menuitem', { name: 'ログアウト' })).toBeInTheDocument();
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['ナレッジ', '表示名を変更', 'ログアウト']); // ログイン中は、ナレッジ・表示名の変更・ログアウトの順
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['ナレッジ', '表示名を変更', 'ログアウト']);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menuitem', { name: 'ログアウト' })).not.toBeInTheDocument();
     expect(account).toHaveFocus();

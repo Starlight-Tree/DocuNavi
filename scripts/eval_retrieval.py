@@ -42,8 +42,8 @@ SCOPE_KINDS = ("off_topic", "on_topic_absent")
 EVIDENCE_MODES = ("any", "all")
 
 # (質問, 上位何ファイルまで, 資料, 資料群) -> [(ファイル名, 本文)]。モードを足すときはここに登録する。
-# 資料は (ファイル名 -> 本文) の 1 つの資料群。None なら storage/chunk/（ザーハード）。
-# 資料群（名前 -> 資料）を渡すと、アプリの検索と同じに、資料群ごとに採点して合わせる
+# 資料は (ファイル名 -> 本文) の 1 つの資料群。None なら storage/chunk/ の .txt。
+# 資料群（名前 -> 資料）を渡すと、資料群ごとに採点して合わせる
 Search = Callable[..., list[tuple[str, str]]]
 
 

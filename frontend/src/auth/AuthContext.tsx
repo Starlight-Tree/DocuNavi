@@ -90,7 +90,6 @@ export function AuthProvider({ client, children }: AuthProviderProps) {
       );
     };
     const unsubscribe = client.onChange(apply);
-    // 戻り先の ?code= の交換が終わるまで待ってから、最初の状態を決める
     client
       .getUser()
       .then(apply)

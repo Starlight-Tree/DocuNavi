@@ -1,4 +1,4 @@
-"""ログイン（Better Auth（Worker `docunavi-api`）が発行した JWT の検証）。
+"""ログイン（Better Auth（Cloud Run の `docunavi-auth`）が発行した JWT の検証）。
 
 `AUTH_MODE=off`（既定）なら何も確かめず、従来どおり匿名で動く。`AUTH_MODE=required` のときは、`/chat` と
 `/chat/stream` が `Authorization: Bearer <access_token>` を要求し、署名・有効期限・発行元・対象・`sub` を確かめる。
@@ -221,7 +221,7 @@ async def verify_auth_config() -> None:
             f"JWKS を取得できませんでした ({type(exc).__name__})。AUTH_BASE_URL を確認してください。"
         ) from exc
     if count == 0:
-        # 共有秘密（HS256）の旧方式のプロジェクトは、ここが空になる。黙って別の検証方式へ切り替えない
+        # 公開鍵（ES256 / RS256）が 1 つも無い。黙って共有秘密（HS256）による検証へ切り替えない
         raise AuthConfigError(
             "JWKS に公開鍵（ES256 / RS256）がありません。Better Auth の jwt プラグイン（ES256）の鍵を確認してください"
             "（共有秘密による検証には切り替えません）。"

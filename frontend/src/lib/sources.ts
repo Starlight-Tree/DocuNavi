@@ -9,15 +9,14 @@ export interface SourceDoc {
   page?: number;
   /** ページをまたぐ表の最終ページ。 */
   pageEnd?: number;
-  /** PDF のページラベル（表紙・i・1・A-1 など。表示用）。リンクと照合は `page`（通し番号）を使う。無い PDF・古い応答では無い。 */
   pageLabel?: string;
-  /** `pageEnd` のページラベル。 */
+  /** 1 位との類似度の差が大きい 2 件目以降。出典カードには出さない。サーバーが送らなければ無い。 */
   pageEndLabel?: string;
   /** 1 位との類似度の差が大きい 2 件目以降。出典カードには出さない（抜粋の一覧には残す）。サーバーが送らなければ無い。 */
   weak?: boolean;
   /** その資料の資料グループ（検索範囲に渡す名前）。サーバーが送ってこなかった・未設定のときは無い。 */
   collection?: string;
-  /** その資料の ID（`documents.id`）。サーバーが送ってこなかった（古い応答）ときは無い。あれば、資料一覧を引かずに開ける。 */
+  /** その資料の ID（`documents.id`）。サーバーが送ってこなかった（古い応答）ときは無い。あれば、ファイル名でなく ID で資料を探す。 */
   documentId?: number;
   /** 資料の題名（`documents.title`）。画面の表示用で、キーはファイル名（`name`）のまま。送ってこなかった（古い応答・保存前の古い会話）・題名が無いときは無い。 */
   title?: string;
@@ -42,7 +41,6 @@ export interface SourceRef {
   suggestedQuestions?: string[];
 }
 
-/** 画面に出す資料の名前。題名があれば題名、無ければファイル名。 */
 export function sourceLabel(source: Pick<SourceDoc, 'name' | 'title'>): string {
   return source.title ?? source.name;
 }
@@ -130,7 +128,7 @@ const parseQuestions = (value: unknown): string[] | undefined => {
 };
 
 /**
- * サーバーの `sources`（信用しない入力）を読む。配列でなければ undefined（古い応答。画面は突き合わせにフォールバックする）。
+ * サーバーの `sources`（信用しない入力）を読む。配列でなければ undefined（古い応答。ページは付けない）。
  * ページが 1 以上の整数でなければ null にして表示しない。`page_end` は `page` より大きいときだけ使う。
  */
 export function parseSourceRefs(value: unknown): SourceRef[] | undefined {

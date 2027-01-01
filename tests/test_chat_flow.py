@@ -16,7 +16,7 @@ from app.agents.graph import MOCK_REPLY
 from app.api import routes
 from tests.fakes import FakeSearch
 
-# ツール出力は "[ファイル名.pdf]\n本文" の繰り返し
+# ツール出力は "[番号] ファイル名.pdf\n本文" の繰り返し
 _SOURCE_HEAD = re.compile(r"(?m)^\[\d+\] ([^\n]+\.pdf)$")
 _NOT_FOUND_QUESTION = "xyzqwerty"
 
@@ -76,7 +76,6 @@ def test_chat_assigns_uuid_thread_id_when_omitted(client):
     first = _chat(client, "ザーハードの大気について教えて").json()["thread_id"]
     second = _chat(client, "ザーハードの大気について教えて").json()["thread_id"]
 
-    # UUID として解釈でき、呼び出しごとに別の会話として採番される
     assert str(uuid.UUID(first)) == first
     assert str(uuid.UUID(second)) == second
     assert first != second
@@ -104,7 +103,6 @@ def test_rag_returns_sources_from_chunks(client, searching_llm, question, expect
     assert expected_chunk in names
     assert all(name in FakeSearch.FILE_NAMES for name in names)
 
-    # 回答には根拠にした資料名が出典として載る
     assert "出典" in body["reply"]
     for name in names:
         assert name in body["reply"]
@@ -139,7 +137,6 @@ def test_same_thread_accumulates_history(client):
     _chat(client, second_q, thread_id)
     after_second = len(_state_values(thread_id)["messages"])
 
-    # 2 ターン目でも 1 ターン目の履歴が残り、その後ろに追記される
     assert after_second > after_first
     assert _human_texts(thread_id) == [first_q, second_q]
 

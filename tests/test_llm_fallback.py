@@ -118,7 +118,7 @@ def test_when_the_fallback_fails_too_the_original_failure_is_raised():
     with pytest.raises(Unavailable) as info:
         call(primary, fallback)
 
-    assert info.value is original  # 呼び出し側（API のエラー変換）には、これまでと同じ失敗が見える
+    assert info.value is original  # 呼び出し側（API のエラー変換）には、主モデルの失敗が見える
     assert fallback.count == 1
 
 

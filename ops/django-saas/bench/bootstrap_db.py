@@ -47,7 +47,7 @@ def main() -> None:
             "REVOKE ALL ON SCHEMA chatbot FROM PUBLIC",
             "REVOKE ALL ON SCHEMA saas FROM PUBLIC",
             "REVOKE ALL ON SCHEMA public FROM PUBLIC",
-            # 身代わりの表（本番の chatbot スキーマの形を簡略にしたもの。外部キー・索引・CHECK 制約を含む）
+            # 身代わりの表（旧 DB の chatbot スキーマの形を簡略にしたもの。外部キー・索引・CHECK 制約を含む）
             """CREATE TABLE IF NOT EXISTS chatbot.documents (
                  id bigserial PRIMARY KEY,
                  name text NOT NULL UNIQUE,

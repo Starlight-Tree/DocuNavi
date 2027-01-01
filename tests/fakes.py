@@ -81,7 +81,7 @@ class FakeSearch:
         target: str | None = None,
         document_ids: Sequence[int] | None = None,
     ) -> list[Hit]:
-        # scope・target・document_ids は受け取るだけで見ない（範囲を見る偽物は GroupedFakeSearch）。collection も従来どおり見ない
+        # scope・collection・target・document_ids は受け取るだけで見ない（範囲を見る偽物は GroupedFakeSearch）
         hits = [
             Hit(name, text, page) for keywords, name, text, page in self.CHUNKS if any(k in query for k in keywords)
         ]

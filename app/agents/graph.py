@@ -33,7 +33,7 @@ from app.agents.guardrails import (
     sanitize_output,
 )
 
-# 定義は llm.py へ移した。以前からの `from app.agents.graph import …` を通すため、同じ名前をここでも読めるようにする
+# `from app.agents.graph import …` を通すため、llm.py の名前をここでも読めるようにする
 from app.agents.llm import (  # noqa: F401
     ANSWER_GEMINI,
     ANSWER_WORKERS_AI,
@@ -72,7 +72,7 @@ from app.agents.llm import (  # noqa: F401
     use_vertex_ai,
 )
 
-# 定義は prompts.py へ移した。以前からの `from app.agents.graph import …` を通すため、同じ名前をここでも読めるようにする
+# `from app.agents.graph import …` を通すため、prompts.py の名前をここでも読めるようにする
 from app.agents.prompts import (  # noqa: F401
     CITATION_RULE,
     DIRECT_SYSTEM_PROMPT,
@@ -109,15 +109,15 @@ SEARCH_LIMIT_REPLY = (
 
 # POST /chat/stream だけが config["configurable"][STREAM_TOKENS_KEY] = True にする。真のとき、エージェントは
 # LLM の応答をチャンクごとに受け、本文を逐次ガードに通して、カスタムストリーム（stream_mode="custom"）へ流す。
-# 偽のとき（/chat）は従来どおり ainvoke で完成した応答を 1 回で受ける
+# 偽のとき（/chat）は ainvoke で完成した応答を 1 回で受ける
 STREAM_TOKENS_KEY = "stream_tokens"
 # カスタムストリームへ流すイベント（dict の "type"）
 EVENT_TEXT = "text"  # {"type": "text", "text": 利用者へ送ってよい本文の断片}
 EVENT_TURN_END = "turn_end"  # {"type": "turn_end"} LLM の 1 回の応答の本文の終わり
 EVENT_STATUS = "status"  # {"type": "status", "phase": PHASE_*} いま何をしているか（画面の待機表示用。履歴には入らない）
-PHASE_ANALYZING = "analyzing"  # 質問を読み、検索が要るかを LLM が決めている（最初の LLM 呼び出し）
+PHASE_ANALYZING = "analyzing"  # 質問を読み、検索が要るか（direct では、追質問の検索語）を LLM が決めている
 PHASE_SEARCHING = "searching"  # 資料を検索している（ツールの実行）
-PHASE_GENERATING = "generating"  # 検索の結果を受けて、回答を LLM が作っている（2 回目の LLM 呼び出し）
+PHASE_GENERATING = "generating"  # 検索の結果を受けて、回答を LLM が作っている
 
 
 # ログに出す、フォールバックのモデルの呼び名（モデル名が分からないとき）
@@ -602,7 +602,7 @@ class _ChatNodes:
             },
         }
         result = await self.tool_node.ainvoke({**state, "messages": messages}, tool_config)
-        # 出典・本文は従来どおり、最後の検索だけを残す（見つからなければ空）
+        # 出典・本文は、最後の検索だけを残す（見つからなければ空）
         numbered, found, raw = _number_results(result["messages"])
         hit_count = len(found)  # 足す前の結果は数えない（「該当する資料がありません」の判定は、今回の検索だけで行う）
         if carry and numbered and isinstance(numbered[-1], ToolMessage) and isinstance(numbered[-1].content, str):
@@ -743,7 +743,6 @@ def build_graph(
         builder.add_edge("retrieve", "agent")
     else:
         builder.add_conditional_edges("guard_input", nodes.route_after_guard, {"agent": "agent", END: END})
-    # ツール呼び出しがあれば tools へ、なければ出力ガードを通して終了
     builder.add_conditional_edges("agent", tools_condition, {"tools": "tools", END: "guard_output"})
     builder.add_edge("tools", "agent")
     builder.add_edge("guard_output", END)

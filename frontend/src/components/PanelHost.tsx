@@ -30,7 +30,6 @@ export function PanelHost({ list, onReload, expanded, onToggleExpand, onClosed }
     if (unknownDoc) navigate({ doc: null }, 'replace');
   }, [unknownDoc, navigate]);
 
-  // 閉じる。開く前に押していた要素が残っていれば、フォーカスを戻す
   const close = () => {
     navigate({ doc: null });
     onClosed();

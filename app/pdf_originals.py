@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 # PDF の置き場（リポジトリ直下の storage/pdf/）。直下のディレクトリが資料群で、その下に PDF を置く。検索には使わない（検索は DB だけを読む）
 PDF_DIR = Path(__file__).resolve().parents[1] / "storage" / "pdf"
 
-# PDF として読む上限。いまの PDF は 100 KB 前後。応答はメモリに載せるので、これを超えるものは返さない
+# PDF として読む上限。応答はメモリに載せるので、これを超えるものは返さない
 MAX_ORIGINAL_BYTES = 20 * 1024 * 1024
 
 Reason = Literal["missing", "mismatch", "unavailable"]

@@ -5,7 +5,6 @@
  */
 import type { CollectionInfo } from '../api/collections';
 
-/** グループの表示名。一覧（catalog）に無ければ、名前そのもの。 */
 export function collectionLabel(collection: string, catalog?: ReadonlyArray<CollectionInfo>): string {
   return catalog?.find((c) => c.name === collection)?.label ?? collection;
 }

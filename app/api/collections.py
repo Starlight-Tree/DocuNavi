@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/collections")
 
-# 暴走した件数を返さないための上限（いまのグループは 3 つ）
+# 暴走した件数を返さないための上限
 _MAX_COLLECTIONS = 200
 
 _DETAIL_NOT_READY = "資料グループの情報がまだ用意されていません。"

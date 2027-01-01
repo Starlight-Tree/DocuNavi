@@ -4,7 +4,7 @@ package main
 //   - AUTH_MODE=required のときだけ。匿名（off）の会話には持ち主がなく、一覧にすると他人の会話が見えるので、404（認証 → 利用資格の順に確かめたあと）
 //   - 資料の範囲（ACCESS_MODE）は見ない。見えるグループが 0 件でも 403 にしない（Python の current_member と同じ）
 //   - 題名は、保存時に checkpoints.metadata の title へ入れた値（app/thread_title.py）。Go はチェックポイント本体（msgpack）を復号しない。
-//     title が無い古い会話は「（題名なし）」として返す。**画面を Go へ向ける前に、python -m app.history_admin --backfill-titles で埋める**
+//     title が無い古い会話は「（題名なし）」として返す。**画面を Go へ向ける前に、python -m app.history_admin --backfill-titles --apply で埋める**
 //   - 会話の発言（/threads/{id}/messages）と削除（DELETE）は、Python の API のまま（この経路では 404）
 
 import (

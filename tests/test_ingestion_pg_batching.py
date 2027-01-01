@@ -1,4 +1,4 @@
-"""Postgres での、まとめ書き・まとめ読みの確認（Prisma Postgres の operations は SQL 1 本が 1。件数に比例させない）。
+"""Postgres での、まとめ書き・まとめ読みの確認（SQL の本数を、件数に比例させない）。
 
 本物の Postgres（`PG_TEST_URL`）があるときだけ動く。使い捨てのデータベースを作る（tests/test_history_pg_backend.py の `pg_url`）。
 """

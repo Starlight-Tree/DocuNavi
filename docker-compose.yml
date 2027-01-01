@@ -66,7 +66,7 @@ services:
   # ホスト側は 3010（コンテナの中は 3000 のまま）。3000 は、開発コンテナの中の scripts/dev.sh の画面が使う（2026-12-29 に移した）。
   # /chat /health /documents /threads は、next.config.ts の rewrites が、サービス名 api（Compose 内の名前解決）へ転送する
   # （API_PROXY_TARGET。NEXT_PUBLIC_API_BASE_URL は空にして、ブラウザーからは同じオリジンに見せる）。
-  # api が healthy になってから起動する。本番の画面は Cloudflare の Worker が配信し、api（Cloud Run）は画面を配信しない。
+  # api が healthy になってから起動する。本番の画面は Cloud Run の `docunavi-web` が配信し、api（Cloud Run）は画面を配信しない。
   frontend:
     image: node:24-slim
     container_name: docunavi-frontend

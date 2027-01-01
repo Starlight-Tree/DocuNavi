@@ -52,7 +52,7 @@ DEFAULT_QUERY_REWRITE_TIMEOUT_SECONDS = 3.0
 DEFAULT_MAX_SEARCHES_PER_TURN = 2
 
 RETRIEVAL_DIRECT = "direct"  # 質問ごとに、graph が先に検索して LLM を 1 回呼ぶ（既定）
-RETRIEVAL_AGENT = "agent"  # 従来: LLM が検索するかを決め（1 回目）、結果を受けて回答する（2 回目）
+RETRIEVAL_AGENT = "agent"  # LLM が検索するかを決め（1 回目）、結果を受けて回答する（2 回目）
 _THINKING_LEVELS = frozenset({"minimal", "low", "medium", "high"})
 
 

@@ -105,9 +105,7 @@ export const EMPTY_FILTER: DocumentFilter = {
 export interface FilterContext {
   /** 「7 日以内」などの基準にする、いまの時刻。 */
   now: Date;
-  /** 対象の表示名。 */
   targetLabel: (target: string) => string;
-  /** 資料種別の表示名。 */
   docTypeLabel: (docType: string) => string;
   /** 選択肢の並び順（識別名の列。一覧の並び順）。載っていない識別名は、その後ろに名前順で並べる。 */
   targetOrder?: readonly string[];

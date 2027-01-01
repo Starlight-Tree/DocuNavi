@@ -3,7 +3,7 @@ import type { Page, Route } from '@playwright/test';
 import { E2E_NAME, installAuthMock } from './support/auth-mock';
 
 // 認証のシナリオ。実ブラウザー + 本物の Better Auth クライアント + 偽の認証サーバー（page.route）。
-// バックエンドは AUTH_MODE=off の偽のアプリ（トークンは検証しない）。実 Worker・実 Google は呼ばない。
+// バックエンドは AUTH_MODE=off の偽のアプリ（トークンは検証しない）。実際の認証サービス・実 Google は呼ばない。
 // 画面（:3101）と API（:8100）は別オリジン。page.route で返す偽の応答には、CORS のヘッダーを付ける必要がある。
 // 本物の Better Auth との相性（応答の形・Cookie・JWT の期限）は、ここでは確かめられない。
 const DOCUMENTS = [
@@ -82,7 +82,6 @@ test('ログインして戻ると、ログイン前の画面の状態（資料�
 
   await signIn.click();
 
-  // ログインして戻ると、メールアドレスが出て、絞り込みの付いた資料一覧が開く
   await expect(page.locator('.ws-account-name')).toHaveText(E2E_NAME);
   await expect(page.getByRole('main', { name: 'ナレッジ' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'カフェのメニュー を開く' })).toBeVisible();
@@ -146,7 +145,6 @@ test('トークンを取り直せないと、ログイン画面に戻り、送�
   auth.token = 'rejected'; // ログインのあと、セッションが無効になった
   await ask(page, 'ザーハードの大気について教えて');
 
-  // ログイン画面に戻る
   await expect(page.getByRole('button', { name: 'Google でログイン' })).toBeVisible();
   await expect(page.locator('.ws-account-name')).toHaveCount(0);
   await expect(page.getByText(ANSWER)).toHaveCount(0);

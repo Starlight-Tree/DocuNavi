@@ -11,6 +11,6 @@
 **/.dev.vars
 **/.gcloud-token*
 
-# 画面は Cloudflare の Worker が配信する。API のイメージには要らない（.dockerignore と同じ）
+# 画面は Cloud Run の `docunavi-web` が配信する。API のイメージには要らない（.dockerignore と同じ）
 frontend/
 **/node_modules/

@@ -86,7 +86,6 @@ def test_unrelated_queries_find_nothing(case):
 
 
 def test_returned_text_is_much_smaller_than_whole_files():
-    # 全文を返していた旧実装では 1 回の検索で 1 ファイル ≈ 700 文字 × 2 を返していた。
     # 文単位に絞れていること（= 無関係な文を LLM に渡していないこと）を確認する
     texts = zahard_texts()
     total_chars = len(texts) and max(len(text) for text in texts.values())
@@ -117,7 +116,7 @@ def test_search_chunks_contract(case):
 
 
 def test_zahard_collection_is_the_three_pdfs_and_is_cached():
-    # ザーハードの資料は PDF（storage/pdf/zahard/）。アプリは起動時に 1 回だけ読む
+    # ザーハードの資料は PDF（storage/pdf/zahard/）。読むのは 1 回だけ（2 回目からはキャッシュ）
     assert set(zahard_texts()) == set(ZAHARD_FILES)
     assert set(tools.load_collections()["zahard"]) == set(ZAHARD_FILES)
     assert tools._load_pdf_collections() is tools._load_pdf_collections()

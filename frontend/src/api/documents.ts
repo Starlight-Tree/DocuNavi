@@ -175,9 +175,9 @@ export async function fetchDocumentChunks(
 }
 
 /**
- * iframe に渡す PDF の URL。<iframe src> は Authorization を送れないので、認証ありの構成では、同じオリジンの中継
+ * PDF の URL（PDF.js が取る）。認証ありの構成では、同じオリジンの中継
  * （frontend の app/api/documents/{id}/file。Cookie から取った JWT で API を呼ぶ。ADR 0013）を指す。`name` は保存名の元（中継が整えて
- * Content-Disposition にする）。認証なしの構成（`useRelay` が false）は、API をそのまま指す（認証が要らないので iframe が読める。保存名は API が決める）。
+ * Content-Disposition にする）。認証なしの構成（`useRelay` が false）は、API をそのまま指す（認証が要らないので、そのまま読める。保存名は API が決める）。
  */
 export function documentPdfUrl(id: number, name: string, useRelay: boolean): string {
   if (!useRelay) return endpoint(`/documents/${id}/file`);

@@ -1,7 +1,7 @@
-"""PostgreSQL（Prisma Postgres）への接続。`app/d1.py`（D1 = SQLite を HTTP 越しに呼ぶ）と同じ形の口を、psycopg で実装する。
+"""PostgreSQL への接続。`app/d1.py`（D1 = SQLite を HTTP 越しに呼ぶ）と同じ形の口を、psycopg で実装する。
 
 `DB_BACKEND=pg` のときだけ使う（既定は `d1`。`app/history.py` の `new_pool()` と、ここの `sync_client()` が切り替える）。
-環境変数: `DATABASE_URL`（Postgres の接続文字列。アプリはプール側 `pooled.db.prisma.io`、取り込みの CLI は直接 `db.prisma.io`）。値はログに出さない。
+環境変数: `DATABASE_URL`（Postgres の接続文字列。本番は AlloyDB Auth Proxy の `127.0.0.1:5432`）。値はログに出さない。
 `DATABASE_POOL_MAX_SIZE`（1 プロセスの接続プールの上限。既定 3。1 以上の整数。取り込みなどの CLI は `SyncPg` で 1 接続）。
 
 アプリの SQL は SQLite の書き方のまま渡される。`translate()` が、使っている構文だけを Postgres に直す（D1 を外すときに、SQL 自体を直してここを消す）:
@@ -52,7 +52,7 @@ _PARAM_IS_NULL = re.compile(r"(%\(\w+\)s|\?)\s+IS\s+(NOT\s+)?NULL", re.IGNORECAS
 
 
 class _Counter:
-    """1 リクエストが流した SQL の本数（Prisma Postgres の operations の見積り）。ContextVar に入れて共有する（子タスクにも届く）。"""
+    """1 リクエストが流した SQL の本数。ContextVar に入れて共有する（子タスクにも届く）。"""
 
     n = 0
 
@@ -254,7 +254,7 @@ class PgPool:
     """`D1Pool` と同じ口（open / close / connection / batch / vectors_query）。`batch` は 1 トランザクション。"""
 
     def __init__(self, url: str, *, max_size: int = 3) -> None:
-        # PgBouncer（transaction モード）越しなので、サーバー側のプリペアドステートメントは使わない（prepare_threshold=None）
+        # サーバー側のプリペアドステートメントは使わない（prepare_threshold=None。PgBouncer の transaction モード越しの接続でも動くように）
         self._pool = AsyncConnectionPool(
             url,
             min_size=1,
@@ -315,7 +315,7 @@ class SyncPg:
         if not self._url:
             raise D1Error("DATABASE_URL が設定されていません")
         self._conn: psycopg.Connection | None = None
-        self.statements = 0  # 流した SQL の本数（Prisma Postgres の operations の見積り。取り込みの CLI が最後に出す）
+        self.statements = 0  # 流した SQL の本数（取り込みの CLI が最後に出す）
 
     def __enter__(self) -> "SyncPg":
         try:

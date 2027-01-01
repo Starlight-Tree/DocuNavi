@@ -35,9 +35,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/threads")
 
-# 一覧に出す会話の上限（新しい順）。題名のために会話ごとに履歴を読むので、件数を抑える
+# 一覧に出す会話の上限（新しい順）
 MAX_THREADS = 50
-# 題名を読む同時数。接続プールの借り出しを占有しない（チャットが待たされない）ための上限
+# 題名を読む同時数（履歴がメモリのときだけ使う。DB のときは 1 回の問い合わせで取る）
 _TITLE_CONCURRENCY = 3
 
 _DETAIL_NOT_AVAILABLE = "会話の一覧は、ログイン（AUTH_MODE=required）のときだけ使えます。"
@@ -46,12 +46,13 @@ _DETAIL_UNAVAILABLE = "会話履歴を操作できませんでした。しばら
 
 # 一覧の元になる、会話ごとの最初と最後のチェックポイントの時刻と、題名を、1 回で取る。
 # 題名は、保存時に metadata（jsonb）の `title` へ入れた値（`app/thread_title.py`）。あれば本体（checkpoint。msgpack で 1 件 十数 KB）は返さない（NULL）。
-# 無い行（この機能より前の行）だけ、本体を返して復号する（題名の元）。2026-11-25 の本番ログで /threads が p50 782 ms だった（原因は推定。転送量・復号）ための変更。
+# 転送量と復号を減らすため（2026-11-25 の本番ログで /threads が p50 782 ms。原因は推定）。
+# 無い行（この機能より前の行）だけ、本体を返して復号する（題名の元）。
 # checkpoint は bytea で持つので、時刻は checkpoints.created_at（timestamptz。`app/pg.py` が UNIX ミリ秒にして返す）を使う。
-# prefix は `<利用者 ID>:`（UUID で検証済み）。LIKE のワイルドカードを含まないので、先頭一致に使える。
+# prefix は `<利用者 ID>:`。利用者 ID は LIKE のワイルドカードの `_` を含みうるので、先頭一致は substr で比べる。
 # 最新 = checkpoint_id の最大（`aget_tuple` の `ORDER BY checkpoint_id DESC LIMIT 1` と同じ列・同じ照合順序。主キーなので 1 行に決まる）。
 # 集計で最大の ID を取り、主キー（thread_id, checkpoint_ns, checkpoint_id）で本体を引く（LATERAL は使わない）。
-# 外側の ORDER BY は必須（CTE の並びは JOIN のあとに保証されない）。同時刻のときは thread_id の昇順（従来と同じ）。
+# 外側の ORDER BY は必須（CTE の並びは JOIN のあとに保証されない）。同時刻のときは thread_id の昇順。
 _LIST_SQL = (
     "WITH recent AS ("
     " SELECT thread_id, min(created_at) AS created_at, max(created_at) AS updated_at, max(checkpoint_id) AS latest_id"

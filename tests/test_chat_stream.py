@@ -223,7 +223,6 @@ def test_chat_endpoint_response_is_unchanged_by_status_events(client, searching_
 
 
 def test_stream_final_text_and_context_match_chat(client, searching_llm):
-    # 同じ質問は、/chat の reply と /chat/stream の最後のテキスト部分が一致し、context も同じ
     reference = client.post("/chat", json={"message": QUESTION, "thread_id": "ref-1"}).json()
 
     _, chunks, _, _ = stream_chat(client, thread_id="stream-2")
@@ -262,7 +261,6 @@ def test_new_conversation_gets_a_thread_id_and_it_continues(client):
 
     assert done
     assert second[0]["messageMetadata"]["thread_id"] == thread_id
-    # 同じ会話の履歴に、2 往復ぶんが積まれている
     graph = routes.get_graph(True)
     state = graph.get_state({"configurable": {"thread_id": thread_id}})
     assert len([m for m in state.values["messages"] if m.type == "human"]) == 2

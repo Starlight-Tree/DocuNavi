@@ -170,7 +170,7 @@ def test_prisma_target_does_not_run_the_cloudsql_checks(monkeypatch) -> None:
     migrate.connect(read_only=False)
     assert calls == []  # apply では、接続しただけで 1 クエリも流さない
     migrate.connect(read_only=True)
-    assert calls == ["set default_transaction_read_only = on"]  # 従来どおり
+    assert calls == ["set default_transaction_read_only = on"]
 
 
 def test_cloudsql_target_ignores_direct_url(monkeypatch) -> None:

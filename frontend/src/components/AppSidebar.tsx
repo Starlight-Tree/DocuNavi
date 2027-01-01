@@ -4,7 +4,6 @@ import type { Tab } from '../lib/urlState';
 import { AccountMenu } from './AccountMenu';
 
 interface AppSidebarProps {
-  /** いま開いている画面。 */
   view: Tab;
   /** 動作モード（`/health`）。分からなければ null。 */
   mode: string | null;

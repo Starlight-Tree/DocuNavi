@@ -305,7 +305,7 @@ def test_failed_responses_record_only_diagnostic_fields(monkeypatch):
     assert failed["status"] == 429
     assert failed["error_code"] == 429 and failed["error_status"] == "RESOURCE_EXHAUSTED"
     assert failed["headers"] == {"retry-after": "7", "x-ratelimit-remaining-requests": "0"}
-    # 成功した応答には、エラーの項目もヘッダーも付かない（既存の形のまま）
+    # 成功した応答には、エラーの項目もヘッダーも付かない
     assert set(ok) == {"seq", "model", "endpoint", "faked", "status", "seconds_to_response"}
     assert secret not in repr(injector.calls) and message not in repr(injector.calls)
 

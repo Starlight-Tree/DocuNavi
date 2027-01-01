@@ -68,7 +68,7 @@ _CORPUS_SQL = (
 )
 # Worker の CPU 時間（Free プランは 1 回 10 ms）に収めるため、D1 では写しを小分けで取る
 _CORPUS_PAGE = 250
-# Postgres は SQL の本数（Prisma Postgres の operations）で数えるので、1 回で取る（2,313 チャンクで 10 回 → 1 回）
+# Postgres では、SQL の本数を増やさないよう 1 回で取る（2,313 チャンクで 10 回 → 1 回）
 _CORPUS_PAGE_PG = 5000
 
 

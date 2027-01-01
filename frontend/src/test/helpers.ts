@@ -81,14 +81,12 @@ export function sseResponse(chunks: Chunk[], init: ResponseInit = {}): Response 
   return new Response(sseText(chunks), { status: 200, headers: SSE_HEADERS, ...init });
 }
 
-/** 正常な回答（SSE）。 */
 export function replyResponse(spec: ReplySpec = {}): Response {
   return sseResponse(replyChunks(spec));
 }
 
 export interface ControlledSse {
   response: Response;
-  /** チャンクを 1 つ送る。 */
   push: (chunk: Chunk) => void;
   /** [DONE] を送って閉じる。 */
   finish: () => void;
@@ -134,7 +132,7 @@ export type ThreadsHandler = (url: string, method: string, init: RequestInit) =>
 /** GET /collections への応答。既定は「サーバーが資料の DB を使っていない」（グループの機能が出ない）。 */
 export type CollectionsHandler = () => Response | Promise<Response>;
 
-/** GET /collections の正常な応答（4 つのグループ: 設定資料・店舗案内・規程・取扱説明書・準備中の資料・未登録の memo）。 */
+/** GET /collections の正常な応答（4 つのグループ: 設定資料・店舗案内・準備中の資料・未登録の memo）。 */
 export const COLLECTIONS_BODY = {
   configured: true,
   collections: [
@@ -158,7 +156,6 @@ export const TARGETS_BODY = {
   ],
 };
 
-/** GET /doc-types の正常な応答。 */
 export const DOC_TYPES_BODY = {
   configured: true,
   doc_types: [

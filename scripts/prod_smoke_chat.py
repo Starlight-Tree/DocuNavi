@@ -100,7 +100,7 @@ def _env(name: str) -> str:
 
 def _request(opener, url: str, *, body: dict | None = None, headers: dict | None = None):
     data = json.dumps(body).encode() if body is not None else None
-    # Python 既定の User-Agent は、Cloudflare の前段に弾かれる（error code 1010）。用途が分かる名前を付ける
+    # Python 既定の User-Agent ではなく、用途が分かる名前を付ける
     merged = {"user-agent": USER_AGENT, **(headers or {})}
     req = urllib.request.Request(url, data, merged, method="POST" if body is not None else "GET")
     try:

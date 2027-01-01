@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { afterEach } from 'vitest';
 import { buildSearch, currentStateSearch, parseUrlState, replaceUrlState } from './urlState';
 
-// 一覧の検索・絞り込み・並び替えが無いときの状態
 const NO_LIST_FILTER = { query: null, target: null, docType: null, status: null, pageBand: null, updatedBand: null, sort: null };
 
 describe('parseUrlState', () => {

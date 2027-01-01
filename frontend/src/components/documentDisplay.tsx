@@ -32,7 +32,6 @@ export function formatDate(value: string | null): string {
   return Number.isNaN(date.getTime()) ? '-' : DATE_FORMAT.format(date);
 }
 
-/** 題名があれば題名を主に、ファイル名を補助に出す。題名が無ければ、ファイル名だけ（同じ文字を 2 度出さない）。 */
 export function displayName(document: DocumentSummary): string {
   return document.title ?? document.source;
 }
@@ -45,7 +44,7 @@ export function pdfDownloadName(document: DocumentSummary): string {
   return pdfFileName(document.title ?? document.source.split('/').pop() ?? document.source);
 }
 
-/** `showFile` を false にすると、ファイル名を出さない（一覧は、同じ題名の資料を見分けるときだけ出す）。 */
+/** 題名があれば題名を主に、ファイル名を補助に出す。題名が無ければ、ファイル名だけ（同じ文字を 2 度出さない）。`showFile` を false にすると、補助のファイル名を出さない（一覧は、同じ題名の資料を見分けるときだけ出す）。 */
 export function DocumentName({ document, showFile = true }: { document: DocumentSummary; showFile?: boolean }) {
   return (
     <>

@@ -165,7 +165,7 @@ class D1Repository:
         names = sorted(set(sources))
         if not names:
             return
-        # 文書の行とチャンクのハッシュを 1 本で読む（Prisma Postgres の operations は SQL 1 本が 1。文書の数にも資料群の数にも比例させない）。
+        # 文書の行とチャンクのハッシュを 1 本で読む（SQL の本数を、文書の数にも資料群の数にも比例させない）。
         # チャンクの無い文書も 1 行返る（LEFT JOIN。chunk_hash が NULL）
         rows = self._db.execute(
             "SELECT d.id AS id, d.source AS source, d.content_hash AS content_hash, d.status AS status, d.pages AS pages, "
@@ -276,7 +276,7 @@ class D1Repository:
                     ),
                 )
             )
-        # 新しいチャンクは、1 本の複数行 INSERT にまとめる（1 件ずつだと、チャンクの数だけ operations を使う）
+        # 新しいチャンクは、1 本の複数行 INSERT にまとめる（1 件ずつだと、チャンクの数だけ SQL が増える）
         for i in range(0, len(insert), INSERT_ROWS):
             part = insert[i : i + INSERT_ROWS]
             values = ", ".join(["(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"] * len(part))

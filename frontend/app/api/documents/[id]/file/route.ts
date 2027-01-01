@@ -1,6 +1,5 @@
-// PDF（API の GET /documents/{id}/file）を、この画面と同じオリジンから iframe に渡す中継（ADR 0013）。
-// <iframe src> は Authorization を送れず、Blob URL では内蔵ビューアの保存名が UUID になる。同じオリジンの URL にして、
-// Content-Disposition の filename*（資料名）を効かせる。
+// PDF（API の GET /documents/{id}/file）を、この画面と同じオリジンから返す中継（ADR 0013）。PDF.js の表示と、「保存」のリンクが使う。
+// リンクは Authorization を送れず、保存名（download）は同じオリジンでだけ効くので、同じオリジンの URL にする。
 // 流れ: ブラウザーの Cookie だけで /api/auth/token の JWT を取り、API には Bearer だけで GET し、本文は読まずにそのまま返す。
 // 権限は API が毎回決める（ここでは判断しない）。失敗時は API の本文を通さず、固定の日本語の HTML を返す。
 // 中継先 AUTH_PROXY_TARGET・FILE_PROXY_TARGET はビルド時に埋め込む（next.config.ts の env）。FILE_PROXY_TARGET が空なら 404。

@@ -15,7 +15,6 @@ const BASE = {
   'aria-hidden': true,
 } as const;
 
-/** ×（閉じる）。 */
 export function CloseIcon() {
   return (
     <svg {...BASE}>
@@ -42,7 +41,6 @@ export function CollapseIcon() {
   );
 }
 
-/** ゴミ箱（削除）。 */
 export function TrashIcon() {
   return (
     <svg {...BASE}>

@@ -22,9 +22,9 @@ export function isSessionRejected(status: number | undefined): boolean {
 const REFRESH_MARGIN_SECONDS = 60;
 
 /**
- * Better Auth（Google ログイン。データ用 Worker の /api/auth/*）の AuthClient。
+ * Better Auth（Google ログイン。認証サービスの /api/auth/*）の AuthClient。
  *
- * - セッションは Cookie（同じオリジン。画面の Worker が /api/auth/* をデータ用 Worker へ中継する）。
+ * - セッションは Cookie（同じオリジン。画面のサーバーが /api/auth/* を認証サービスへ中継する）。
  * - バックエンド（Cloud Run）へ送るアクセストークンは、`/api/auth/token` が返す短命の JWT（ES256、15 分）。期限の少し前に取り直す。
  */
 export function createBetterAuth(baseURL: string): AuthClient {

@@ -270,7 +270,7 @@ def test_the_safety_check_accepts_the_local_vertex_setup() -> None:
         {"EMBEDDING_USE_VERTEXAI": "false"},
         {"DB_BACKEND": "d1"},
         {"DATABASE_URL": ""},
-        {"DATABASE_URL": "postgresql://u:pw@db.prisma.io:5432/postgres"},  # 本番の DB
+        {"DATABASE_URL": "postgresql://u:pw@db.prisma.io:5432/postgres"},  # 手元の Postgres ではない DB
         {"CHAT_SMALLTALK_SKIP": "on"},
     ],
 )

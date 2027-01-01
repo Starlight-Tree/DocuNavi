@@ -18,7 +18,7 @@ export type DetailView = 'pdf' | 'text' | 'graph';
 
 export interface UrlState {
   tab: Tab;
-  /** 開いている資料の ID。一覧を見ているときは null。 */
+  /** 右のパネルに開いている資料の ID。開いていないときは null。 */
   doc: number | null;
   /** 資料の詳細の表示。指定が無ければ null（画面側が既定を決める）。 */
   view: DetailView | null;
@@ -26,7 +26,7 @@ export interface UrlState {
   item: string | null;
   /** PDF で開くページ（1 始まり）。出典が持つページで、表示を切り替えても残す（「PDF」に切り替えたとき、そのページを開く）。 */
   page: number | null;
-  /** 抽出テキストで根拠として強調するチャンクの番号（`chunk_index`）。出典を押して開いたときだけ付く。 */
+  /** 根拠として強調するチャンクの番号（`chunk_index`）。出典を押して開いたときだけ付く。 */
   chunk: number | null;
   /** 一覧の絞り込み（対象の識別名。`UNCLASSIFIED` は未分類）。資料一覧のタブだけで意味がある（以下の 2 つも同じ）。 */
   target: string | null;
@@ -41,9 +41,7 @@ export interface UrlState {
   query: string | null;
   /** 一覧の状態の絞り込み（`ready` など）。 */
   status: string | null;
-  /** 一覧のページ数の帯での絞り込み。 */
   pageBand: PageBand | null;
-  /** 一覧の更新の新しさでの絞り込み。 */
   updatedBand: UpdatedBand | null;
   /** 一覧の並び替え。null はサーバーの順（`default`）。 */
   sort: Exclude<SortKey, 'default'> | null;

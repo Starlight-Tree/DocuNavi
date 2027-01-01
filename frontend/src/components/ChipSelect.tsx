@@ -33,7 +33,7 @@ export function ChipSelect({ label, value, options, onSelect, active = false }: 
   });
   const menuId = useId();
   const current = options.find((o) => o.value === value);
-  // チップには値の名前だけを出す（件数は、見出しの「N件の資料」・「検索結果 N件」と重なる）。件数は、メニューの各項目とツールチップで読める
+  // チップには値の名前だけを出す（件数は、見出しの「全N件」・「検索結果 N件」と重なる）。件数は、メニューの各項目とツールチップで読める
   const text = current?.label ?? '';
   const title = current ? (current.count !== undefined ? `${current.label} (${current.count})` : current.label) : undefined;
 

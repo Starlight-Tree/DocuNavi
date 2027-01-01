@@ -27,7 +27,6 @@ export function useMock(): MockContextValue {
 export function MockProvider({ initialView = 'chat', children }: { initialView?: View; children: ReactNode }) {
   const [state, dispatch] = useReducer(mockReducer, undefined, () => createInitialState(Date.now(), initialView));
 
-  // 取り込み中の資料か通知があるあいだだけ、時計を進める
   const needsTick = state.toasts.length > 0 || state.docs.some((d) => d.status === 'processing');
   useEffect(() => {
     if (!needsTick) return;

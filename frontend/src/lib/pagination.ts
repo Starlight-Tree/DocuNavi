@@ -4,7 +4,6 @@
 export const PAGE_SIZE = 25;
 
 export interface Page<T> {
-  /** このページの行。 */
   rows: T[];
   /** 1 始まり。範囲外の指定は、最初・最後のページに丸める。 */
   page: number;

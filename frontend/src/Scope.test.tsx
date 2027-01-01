@@ -426,11 +426,9 @@ describe('回答対象: 資料ごとの選択（資料一覧のチェックボ�
     await openDocuments(user);
 
     await chooseFacet(user, '対象', 'zahard');
-    // 絞り込んだだけでは何も変わらない
     expect(await summaryText()).toBe('検索結果 2件');
     expect(resetButton()).not.toBeInTheDocument();
 
-    // 表示中の 2 件だけ解除する
     await user.click(await headerCheck('このページの 2 件を全選択・解除'));
     expect(await summaryText()).toBe('検索結果 2件 · 2件選択中');
 

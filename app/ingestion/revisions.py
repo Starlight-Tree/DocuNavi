@@ -62,7 +62,7 @@ def parse_revisions(data: bytes) -> dict[str, str]:
         raise RevisionsError("版の一覧の 1 行目は「source,revision」にしてください。")
     revisions: dict[str, str] = {}
     for number, row in enumerate(rows[1:], start=2):
-        if not any(cell.strip() for cell in row):  # 空行
+        if not any(cell.strip() for cell in row):
             continue
         if len(row) != 2:
             raise RevisionsError(f"版の一覧の {number} 行目は、2 列（source,revision）にしてください。")

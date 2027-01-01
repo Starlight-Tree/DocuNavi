@@ -1,6 +1,6 @@
 import type { PdfSpanPart } from './pdfText';
 
-/** 根拠の語句の強調（<mark>）につける class。見た目は `shell.css`。 */
+/** 根拠の語句の強調（<mark>）につける class。見た目は `styles.css`。 */
 export const PDF_MARK_CLASS = 'pdf-span-mark';
 
 export interface PdfHighlight {

@@ -97,7 +97,7 @@ export function DocumentPanel({ document, view, page, chunk, expanded, onToggleE
           取り込み用のファイルパスは、常時は出さず、題名に重ねたときの説明にだけ残す */}
       <header className="ws-panel-head ws-panel-head-doc">
         <div className="ws-panel-titles">
-          {/* 版（「初版」「改訂 2」など）。題名の上の小さな文字（以前「資料」の見出しがあった位置）。取り込みの版の一覧の値で、無い資料には何も出さない */}
+          {/* 版（「初版」「改訂 2」など）。題名の上の小さな文字。取り込みの版の一覧の値で、無い資料には何も出さない */}
           {document.revision && <p className="ws-panel-revision">{document.revision}</p>}
           <h2 className="ws-panel-title" title={document.title ? `${name}\n${document.source}` : name}>
             <DocumentName document={document} showFile={false} />

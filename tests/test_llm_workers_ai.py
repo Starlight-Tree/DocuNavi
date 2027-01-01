@@ -483,7 +483,7 @@ def test_workers_ai_answers_only_and_search_stays(
     final = ask(build_graph(), "ザーハードの大気について教えてください", "workers")
 
     assert final["messages"][-1].content == "Workers AI の回答"
-    assert len(workers.calls) == 1 and gemini.calls == []  # 検索（偽）は従来どおり先に済み、Gemini は回答に使われない
+    assert len(workers.calls) == 1 and gemini.calls == []  # 検索（偽）は先に済み、Gemini は回答に使われない
     assert final["hit_count"] == 1 and final["sources"][0]["name"] == "ザーハード1.pdf"
 
 

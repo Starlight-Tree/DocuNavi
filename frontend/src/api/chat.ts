@@ -17,7 +17,7 @@ export interface ChatMetadata {
   mode?: string;
   /** 回答の根拠として検索された設定資料。未検索なら空文字。完了の直前に届く。 */
   context?: string;
-  /** context の出典と同じ順の {name, page, page_end, weak, collection}。完了の直前に届く。サーバーの値なので、使う前に `parseSourceRefs` で確かめる。 */
+  /** context の出典と同じ順の一覧。完了の直前に届く。サーバーの値なので、使う前に `parseSourceRefs` で確かめる。 */
   sources?: unknown;
   /** この会話の検索範囲（資料グループの名前。null は「すべて」）。完了の直前に届く。古いサーバーは送らない。サーバーの値なので、使う前に確かめる。 */
   collection?: unknown;

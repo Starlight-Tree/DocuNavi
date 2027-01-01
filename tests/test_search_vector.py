@@ -134,7 +134,7 @@ def call_tool(query: str):
     """ToolCall の形で呼ぶ（グラフの ToolNode と同じ）。ToolMessage の content が LLM に見える文面、artifact が画面に渡す出典。"""
     call = {"name": "search_documents", "args": {"query": query}, "id": "call-1", "type": "tool_call"}
     message = asyncio.run(search_documents.ainvoke(call, ALL_CONFIG))
-    # `_text`（グラフが番号を数え直すための本文）は、画面に渡す出典ではない。`test_numbering_*` は取り除く前を確かめる
+    # `_text`（グラフが番号を数え直すための本文）は、画面に渡す出典ではない
     if isinstance(message.artifact, list):
         message.artifact = [{k: v for k, v in item.items() if k != "_text"} for item in message.artifact]
     return message
@@ -233,7 +233,6 @@ def test_a_second_hit_far_below_the_first_is_marked_weak_but_still_goes_to_the_m
 
     message = call_tool("糸くずフィルターの掃除")
 
-    # 1 位 0.80 との差が 0.06（> WEAK_GAP）の 2 件目は弱く、差が 0.05 ちょうどの 3 件目は弱くない。LLM に渡す文面は 3 件とも変わらない
     # 点の高い順に top_k（2）件。0.80 と 0.75（差 0.05 ちょうど）はどちらも弱くない
     assert [s["weak"] for s in message.artifact] == [False, False]
     assert message.content.count("] aoba_aw820_manual.pdf\n") == 2
@@ -275,7 +274,7 @@ def test_page_labels_go_to_the_artifact_and_blank_or_odd_ones_become_none():
 
 
 def test_a_tool_message_with_an_artifact_survives_the_checkpoint_serializer():
-    # Postgres の履歴（AsyncPostgresSaver）が使う既定のシリアライザで、artifact つきの ToolMessage と sources が往復できる
+    # Postgres の履歴（PgSaver）が使う既定のシリアライザで、artifact つきの ToolMessage と sources が往復できる
     from langchain_core.messages import ToolMessage
     from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 

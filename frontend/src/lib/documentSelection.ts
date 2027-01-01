@@ -62,7 +62,6 @@ export function setShown(current: ReadonlySet<number>, shown: readonly DocumentS
   return next;
 }
 
-/** 1 件のチェックを付ける・外す。 */
 export function toggleOne(current: ReadonlySet<number>, id: number): Set<number> {
   const next = new Set(current);
   if (next.has(id)) next.delete(id);

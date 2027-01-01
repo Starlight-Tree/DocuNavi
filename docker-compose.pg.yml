@@ -1,7 +1,7 @@
 # ローカル開発用の Postgres（pgvector 入り）の db。定義は、ここの 1 か所だけ。
 # ふだんは、開発コンテナと一緒に起動する（.devcontainer/devcontainer.json の dockerComposeFile と runServices）。
 # 開発コンテナの中の scripts/dev.sh が、サービス名 db（5432）で繋ぐ。データはボリューム docunavi_pgdata（Docker 上の名前は docunavi_docunavi_pgdata）に残る。
-# 本番は Cloud Run + Prisma Postgres で、Compose は使わない（ローカル開発と CI だけ）。
+# 本番は Cloud Run + AlloyDB Express で、Compose は使わない（ローカル開発と CI だけ）。
 #
 # ホストの Compose の api（docker-compose.yml）を、この db につなぐ上書きも兼ねる。通常起動（docker-compose.yml だけ）には効かない。
 # db の設定を開発コンテナ経由の起動と同じにするため、docker-compose.pg-port.yml も重ねる（外すと、db のコンテナが作り直される。データは残る）。

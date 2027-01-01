@@ -566,7 +566,6 @@ async def call_with_fallback(
             failure = exc
         else:
             if trace is not None and trace.won:
-                # 並行して投げたフォールバックが、主モデルより先に応答した
                 _fallback_won_race(name, fallback_name, trace, breaker, on_fallback)
             elif breaker is not None:
                 breaker.primary_ok()
@@ -667,7 +666,6 @@ async def stream_with_fallback(
                 async for item in items:
                     if not sent:
                         if trace is not None and trace.won:
-                            # 並行して投げたフォールバックが、主モデルより先に最初のチャンクを返した
                             _fallback_won_race(name, fallback_name, trace, breaker, on_fallback)
                         elif breaker is not None:
                             breaker.primary_ok()

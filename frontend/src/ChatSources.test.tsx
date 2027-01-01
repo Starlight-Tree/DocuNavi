@@ -53,7 +53,6 @@ function installAnswerFetch(list: unknown = LIST, detail: unknown = DETAIL) {
   return fetchMock;
 }
 
-/** 原本の PDF がある資料の詳細（`original_pdf: true`）。 */
 const DETAIL_WITH_PDF = { ...DETAIL, original_pdf: true };
 
 async function ask(user: ReturnType<typeof userEvent.setup>) {
@@ -113,7 +112,6 @@ describe('出典チップ', () => {
     expect(marked).toHaveLength(1);
     expect(marked[0]).toHaveTextContent('第5条 入寮の申込みは、2 月 28 日までに行う。');
     expect(within(panel).getByText('根拠の箇所')).toBeInTheDocument();
-    // 会話は残る
     expect(screen.getByRole('log', { name: '会話' })).toBeVisible();
     expect(screen.getByRole('textbox', { name: 'メッセージ' })).toBeVisible();
   });
@@ -168,7 +166,6 @@ describe('出典チップ', () => {
     // チャンクを特定できているので、特定できなかった旨は出ない
     expect(within(panel).queryByText(MSG_CITE_MISS)).not.toBeInTheDocument();
 
-    // 「抽出テキストを見る」で移ると、根拠のチャンクを強調した抽出テキストが見え、PDF は隠れる（そのボタンは消え、「PDFを開く」が出る）
     await user.click(within(links).getByRole('button', { name: '抽出テキストを見る' }));
     await waitFor(() => expect(window.location.search).toContain('view=text'));
     expect(panel.querySelector('[data-focus="true"]')).toHaveTextContent('第5条 入寮の申込みは、2 月 28 日までに行う。');

@@ -7,7 +7,7 @@ import type { SourceDoc } from '../lib/sources';
 interface SourcesPanelProps {
   /** 出典の全件（`withPages` でページ・資料の ID を付けたもの。並びは、回答の文末の引用番号と同じ）。 */
   sources: SourceDoc[];
-  /** 資料のパネルを開く操作と、その状態（回答の本文の引用番号と共有する）。 */
+  /** 資料のパネルを開く操作と、その状態。 */
   reference: ReturnType<typeof useOpenReference>;
 }
 
@@ -26,7 +26,7 @@ function excerptText(text: string): string {
 /**
  * 回答の根拠にした資料の「N 件のソース」ボタン。回答の下の操作の行（コピーの隣）に置く。押すと一覧（資料名 + ページ + 根拠の抜粋）のポップオーバーが開き、
  * 一覧は、回答の欄の右端に揃えた縦長のパネルで開く（上下はボタンの高さの近く）。項目を押すと、右のパネルで該当箇所を開く（一覧は閉じる）。外を押す・Esc で閉じる。
- * 回答の文末の引用番号（本文の上付きの番号。`AssistantAnswer`）は、ここのカードの番号と同じ（出典の並びの n 番目）。
+ * LLM が回答の文末に付ける引用番号（`AssistantAnswer` が本文から消す）は、ここのカードの番号と同じ（出典の並びの n 番目）。
  * カードは回答全体の根拠の一覧で、番号の有無にかかわらず出す。
  * 出典の見出しが無い context（未検索・該当なしの定型文）では何も出さない。
  */
@@ -42,7 +42,6 @@ export function SourcesPanel({ sources, reference }: SourcesPanelProps) {
   const [place, setPlace] = useState<{ top: number; right: number } | null>(null);
   const items = referenceItems(sources);
 
-  // ポップオーバーの外を押したら閉じる
   useEffect(() => {
     if (!isOpen) return;
     const onPointerDown = (event: MouseEvent) => {

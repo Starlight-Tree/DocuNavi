@@ -35,7 +35,7 @@ _COLLECTION_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,40}")
 # 対象・資料種別の名前の形。DB の制約（db/migrations/0008_classification_name_check.sql）と同じ
 _CLASSIFICATION_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 _MAX_ID = 9_223_372_036_854_775_807
-# 暴走した件数を返さないための上限（いまの資料は 3 文書・68 チャンク）
+# 暴走した件数を返さないための上限
 _MAX_DOCUMENTS = 500
 _MAX_CHUNKS = 2000
 

@@ -1,5 +1,5 @@
 /**
- * 会話の一覧と削除（GET /threads、DELETE /threads/{id}）。ログイン中（AUTH_MODE=required）の本人の会話だけが対象。
+ * 会話の一覧・発言・削除（GET /threads、GET /threads/{id}/messages、DELETE /threads/{id}）。ログイン中（AUTH_MODE=required）の本人の会話だけが対象。
  * 認証のために、fetch は呼び出し側から受け取る（createAuthedFetch で包んだもの）。
  */
 import { CLASSIFICATION_NAME_PATTERN } from './classifications';
@@ -44,7 +44,7 @@ export interface ThreadMessage {
   sentAt?: string;
   /** assistant のみ。その回答の検索結果（`/chat/stream` の `messageMetadata.context` と同じ形）。出典が無い回答・古い API では無い。 */
   context?: string;
-  /** assistant のみ。`context` の出典と同じ順の {name, page, page_end, weak, collection, document_id, title}。サーバーの値なので、使う前に `parseSourceRefs` で確かめる。 */
+  /** assistant のみ。`context` の出典と同じ順の一覧。サーバーの値なので、使う前に `parseSourceRefs` で確かめる。 */
   sources?: unknown;
 }
 

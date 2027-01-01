@@ -1,6 +1,6 @@
 """会話履歴（LangGraph の checkpointer）の保存先。
 
-本番は `DB_BACKEND=pg`（Postgres + pgvector。Prisma Postgres）。起動時に `DATABASE_URL` へ接続して `PgSaver` の checkpointer を作り、終了時に閉じる
+本番は `DB_BACKEND=pg`（Postgres + pgvector。AlloyDB Express）。起動時に `DATABASE_URL` へ接続して `PgSaver` の checkpointer を作り、終了時に閉じる
 （`app/main.py` の lifespan）。本番の Cloud Run の環境変数が `DB_BACKEND` を明示しているかは、リポジトリからは未確認。
 `d1`（`DB_BACKEND` のコード上の既定）は退役済みで、テストの偽 DB（`tests/d1_fakes.py` の偽の D1 Worker）のために残る。`D1_API_URL` があれば、
 HTTP 経由でデータ用 Worker（撤去済み。テストでは偽物）に接続して `D1Saver` の checkpointer を作る。

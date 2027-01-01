@@ -1,6 +1,6 @@
 import type { BrowserContext, Request } from '@playwright/test';
 
-// 認証テスト用の、Better Auth（データ用 Worker の /api/auth/*）の偽物。ブラウザーが出す通信を page.route で受けて返す
+// 認証テスト用の、Better Auth（認証サービスの /api/auth/*）の偽物。ブラウザーが出す通信を page.route で受けて返す
 // （バックエンドは AUTH_MODE=off のまま）。偽の認証サーバーは存在しないホスト（.invalid）なので、取りこぼしがあっても実サービスには届かず、DNS で失敗する。
 // 127.0.0.1 以外への通信は、すべて止めて記録する（leaks）。テストの最後に空であることを確かめる。
 export const FAKE_AUTH_ORIGIN = 'https://auth.e2e.invalid';
@@ -63,7 +63,6 @@ function corsHeaders(request: Request): Record<string, string> {
   };
 }
 
-/** 偽の Better Auth を、このブラウザーコンテキストに取り付ける。 */
 export async function installAuthMock(context: BrowserContext, options: AuthMockOptions = {}): Promise<AuthMock> {
   const mock: AuthMock = { calls: [], leaks: [], signedIn: false, token: 'ok', accessTokens: [] };
 

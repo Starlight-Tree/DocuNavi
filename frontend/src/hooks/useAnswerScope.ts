@@ -15,7 +15,6 @@ const ALL_LABEL = 'すべての資料';
 const UNKNOWN_LABEL = 'この会話の対象';
 const SELECTED_LABEL = '選択した資料';
 
-/** メニューの 1 項目。 */
 export interface TargetMenuItem {
   key: string;
   scope: ChatScope;
@@ -36,7 +35,6 @@ interface PendingScope {
 
 interface AnswerScopeOptions {
   chat: UseChat;
-  /** いま開いている画面（チャットか資料一覧）。 */
   view: Tab;
   /** 資料の一覧（GET /documents）。右のパネル・資料一覧と共有するので、呼び出し側が取る。 */
   documentList: Loaded<DocumentList>;

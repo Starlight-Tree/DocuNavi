@@ -264,7 +264,7 @@ def test_the_env_default_is_direct_for_a_real_model_and_agent_for_the_mock(
     queries.clear()
     monkeypatch.setattr(graph_module, "create_llm", lambda: MockChatModel())
     final, _ = ask(build_graph(), "ザーハードの大気について")
-    assert queries == []  # モック（資料を検索しない）は、従来どおり固定の返答
+    assert queries == []  # モック（資料を検索しない）は、固定の返答
     assert final["messages"][-1].content == graph_module.MOCK_REPLY
 
 

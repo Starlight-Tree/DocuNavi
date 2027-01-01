@@ -1,4 +1,4 @@
-// 認証の API（データ用 Worker の /api/auth/*）を、この画面と同じオリジンから使えるようにする中継。
+// 認証の API（認証サービスの /api/auth/*）を、この画面と同じオリジンから使えるようにする中継。
 // next.config.ts の rewrites は 302 をサーバー内でたどり、Set-Cookie をブラウザーへ渡さない（ログインしても未ログインの画面に戻る）。
 // そのため、ここで redirect: 'manual' にして、ステータス・Location・Set-Cookie をそのまま返す。
 // 中継先 AUTH_PROXY_TARGET はビルド時に埋め込む（next.config.ts の env）。未設定なら 404。

@@ -72,7 +72,6 @@ interface Turn {
   usedFallback: number; // フォールバックのモデルへの要求
 }
 
-/** そのモデルの要求が 1 回でも本物で成功（200）したか。 */
 function answeredBy(turn: Turn, model: string): boolean {
   return turn.calls.some((c) => c.model === model && !c.faked && c.status === 200);
 }
@@ -213,7 +212,6 @@ test('主モデルで始めた会話を、フォールバックのモデルで�
       test.skip(true, inconclusive[0]);
     }
 
-    // 予算に達していたら、追加の質問はしない（結果を報告して止まる）
     const stopAfter1 = await budgetStop(request);
     if (stopAfter1) {
       inconclusive.push(`2 ターン目の前に予算に達した: ${stopAfter1}。追加の質問・再試行はしていない。`);

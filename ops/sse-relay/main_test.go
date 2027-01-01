@@ -39,7 +39,6 @@ func relayWithHeartbeat(t *testing.T, upstream http.Handler, h2c bool, heartbeat
 	return relay
 }
 
-// 上流の本文が、まとめず届いた分から順に届く。Authorization と本文も上流へ渡る。
 func TestRelayStreamsIncrementallyAndForwardsHeaders(t *testing.T) {
 	for _, h2c := range []bool{false, true} {
 		name := "h1"
@@ -83,7 +82,6 @@ func TestRelayStreamsIncrementallyAndForwardsHeaders(t *testing.T) {
 	}
 }
 
-// クライアントが切れると、上流のリクエストの context が取り消される。
 func TestRelayPropagatesClientDisconnect(t *testing.T) {
 	for _, h2c := range []bool{false, true} {
 		name := "h1"
@@ -204,7 +202,6 @@ func TestRelayKeepsTheFinalStatusAfterInformationalResponses(t *testing.T) {
 	}
 }
 
-// SSE の応答には X-Accel-Buffering: no が付く。SSE でない応答には付けない。
 func TestRelaySetsAccelBufferingOnlyForEventStream(t *testing.T) {
 	relay := relayTo(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Json") == "1" {
@@ -232,7 +229,6 @@ func TestRelaySetsAccelBufferingOnlyForEventStream(t *testing.T) {
 	}
 }
 
-// 上流が黙っている間、一定の間隔で ": ping" が届く。上流の本文はそのまま届く。
 func TestRelaySendsHeartbeatWhileUpstreamIsSilent(t *testing.T) {
 	for _, h2c := range []bool{false, true} {
 		name := "h1"
@@ -290,7 +286,6 @@ func TestRelaySendsHeartbeatWhileUpstreamIsSilent(t *testing.T) {
 	}
 }
 
-// ping は、イベントの途中（空行の前）には挟まない。
 func TestRelayHeartbeatNeverSplitsAnEvent(t *testing.T) {
 	relay := relayWithHeartbeat(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sseHeaders(w)
@@ -321,7 +316,6 @@ func TestRelayHeartbeatNeverSplitsAnEvent(t *testing.T) {
 	}
 }
 
-// heartbeat を 0 にすると、ping は送らない。SSE でない応答にも送らない。
 func TestRelayHeartbeatOffAndNotForPlainResponses(t *testing.T) {
 	cases := map[string]struct {
 		heartbeat time.Duration
@@ -420,7 +414,7 @@ func TestRelayAcceptsH2CAndPropagatesCancel(t *testing.T) {
 }
 
 // 上流がリクエスト本文を読み終えてすぐ応答し、少し続けて終わるとき、応答が途中で切れない。
-// HTTP/1.1 のサーバーが、本文を読み切る前に応答を書き始めると本文を閉じ、中継から上流への接続が切れていた（EnableFullDuplex で直す。以前は約 5〜10% で落ちた）。
+// HTTP/1.1 のサーバーは、本文を読み切る前に応答を書き始めると本文を閉じ、中継から上流への接続が切れる（EnableFullDuplex で防ぐ）。
 func TestRelayDoesNotAbortWhenUpstreamRespondsEarly(t *testing.T) {
 	relay := relayTo(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
@@ -573,7 +567,6 @@ func TestStreamLimiterNeverExceedsLimitUnderContention(t *testing.T) {
 	}
 }
 
-// 上限内は受け付け、超えた要求は待たせずに 503 で断る。切断すると枠が戻り、次の要求が通る。
 func TestRelayRejectsBeyondLimitAndFreesSlotOnDisconnect(t *testing.T) {
 	const limit = 3
 	logs := &logCapture{}
@@ -717,7 +710,6 @@ func TestRelayReleasesSlotWhenUpstreamFails(t *testing.T) {
 	}
 }
 
-// CORS の予備リクエスト（OPTIONS）は数えず、上限いっぱいでも上流へ届く。
 func TestRelayDoesNotCountOrRejectPreflight(t *testing.T) {
 	l := newStreamLimiter(1, t.Logf)
 	var preflight atomic.Int64
@@ -750,7 +742,6 @@ func TestRelayDoesNotCountOrRejectPreflight(t *testing.T) {
 	}
 }
 
-// 上限 0 は無制限（数えるだけで、断らない）。
 func TestRelayLimitZeroIsUnlimited(t *testing.T) {
 	l := newStreamLimiter(0, t.Logf)
 	relay := relayWithLimiter(t, holdStreams(nil), l)
@@ -1214,7 +1205,6 @@ func TestRateLimiterBoundsTheNumberOfKeysAndSweepsIdleOnes(t *testing.T) {
 	}
 }
 
-// 上流のイベントは、溜めず、受け取ってすぐ下流へ届く（上流がまだ生成中でも）。
 func TestRelayForwardsEachEventImmediatelyWhileUpstreamIsStillRunning(t *testing.T) {
 	release := make(chan struct{})
 	relay := relayWithOptions(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1242,7 +1232,6 @@ func TestRelayForwardsEachEventImmediatelyWhileUpstreamIsStillRunning(t *testing
 	}
 }
 
-// 下流が切れたら、本文の上限・レート制限を入れた状態でも、上流のリクエストはすぐ取り消される。
 func TestRelayCancelsUpstreamWhenDownstreamDisconnectsWithLimitsOn(t *testing.T) {
 	cancelled := make(chan struct{})
 	clock := &fakeClock{t: time.Unix(1_000_000, 0)}

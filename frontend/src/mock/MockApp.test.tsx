@@ -102,7 +102,6 @@ describe('質問・回答・出典', () => {
     const mark = panel.querySelector('mark');
     expect(mark).toHaveTextContent('発生日の翌月5日まで');
     expect(source).toHaveAttribute('aria-pressed', 'true');
-    // 会話は残っている
     expect(screen.getByText('経費の締め日はいつ？', { selector: '.ws-bubble' })).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
@@ -158,7 +157,7 @@ describe('アップロードと取り込み', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<MockApp />);
 
-    // 先に「製品仕様書_v2」だけを選ぶ（取り込み中のため選べないので、まず契約条件を選んでおく）
+    // 先に「契約条件」だけを選んでおく（「製品仕様書_v2」は取り込み中のため選べない）
     await user.click(screen.getByRole('button', { name: /質問対象/ }));
     await user.click(screen.getByRole('radio', { name: /資料を選択/ }));
     await user.click(screen.getByRole('checkbox', { name: /契約条件/ }));

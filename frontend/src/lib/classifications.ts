@@ -5,7 +5,6 @@
  */
 import type { ClassificationInfo } from '../api/classifications';
 
-/** 一覧の表示名。一覧（catalog）に無ければ、識別名そのもの。 */
 export function classificationLabel(name: string, catalog?: ReadonlyArray<ClassificationInfo>): string {
   return catalog?.find((c) => c.name === name)?.label ?? name;
 }

@@ -222,7 +222,7 @@ export function MessageList({
                         >
                           {copied?.ok ? <CheckIcon /> : <CopyIcon />}
                         </button>
-                        {/* 結果は、アイコンの形だけに頼らず、読み上げにも伝える（見える文字は出さない） */}
+                        {/* 結果は、アイコンの形だけに頼らず、読み上げにも伝える（見える文字は、失敗のときだけ出す） */}
                         <span role="status" className={copied?.ok === false ? 'icon-action-failed' : 'visually-hidden'}>
                           {copied ? (copied.ok ? 'コピーしました' : 'コピーできませんでした') : ''}
                         </span>

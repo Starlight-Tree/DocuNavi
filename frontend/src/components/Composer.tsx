@@ -19,7 +19,6 @@ interface ComposerProps {
   pending: boolean;
   /** 送信を受け付けたら true を返す。false のときは入力を消さない。 */
   onSend: (text: string) => boolean;
-  /** 回答の生成を止める。 */
   onStop: () => void;
   /** 入力欄の中（下の行の左）に置く、回答対象のチップ。渡さなければ何も出さない。 */
   scopeControl?: ReactNode;

@@ -562,7 +562,7 @@ def test_the_cafe_pdf_keeps_its_table_as_one_chunk_across_the_page_break(monkeyp
     pages = extract_pages(CAFE_PDF)
     chunks = chunk_pages(pages)
 
-    # 表は 2 つ: 先頭の目次（1 ページ）と、店舗一覧（ページをまたぐ）。2026-11-15 から、先頭に表紙と目次がある
+    # 表は 2 つ: 先頭の目次（1 ページ）と、店舗一覧（ページをまたぐ）
     contents, table = [c for c in chunks if c.kind == "table"]
     assert (contents.page, contents.page_label, contents.heading) == (2, "i", "目次")
     assert (table.page, table.page_end) == (
@@ -577,7 +577,6 @@ def test_the_cafe_pdf_keeps_its_table_as_one_chunk_across_the_page_break(monkeyp
     assert table.heading == "店舗一覧"
     # ページ番号は本文に入らない
     assert not any("3 / 4" in c.text or "4 / 4" in c.text for c in chunks)
-    # 2 回読んでも、同じチャンク・同じハッシュ
     assert [c.content_hash for c in chunks] == [c.content_hash for c in chunk_pages(extract_pages(CAFE_PDF))]
 
 
@@ -702,7 +701,7 @@ def test_cell_fragments_are_joined_without_a_space_between_digits_only():
     assert chunker._join_wrapped(["7:00-23:0", "0"], digits=True) == "7:00-23:00"
     assert chunker._join_wrapped(["Wrapped", "cell"], digits=True) == "Wrapped cell"
     assert chunker._join_wrapped(["第1", "期"], digits=True) == "第1期"
-    assert chunker._join_wrapped(["7:00-23:0", "0"]) == "7:00-23:0 0"  # 段落のつなぎ方は変えていない
+    assert chunker._join_wrapped(["7:00-23:0", "0"]) == "7:00-23:0 0"  # 段落のつなぎ方（digits なし）では、空白が入る
 
 
 GYM_GUIDE = Path(__file__).resolve().parents[1] / "evals" / "fixtures" / "gym" / "gym_guide.pdf"

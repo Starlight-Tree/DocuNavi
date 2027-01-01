@@ -1,4 +1,4 @@
-// docunavi-read: DocuNavi の読み取り API（Go）。資料グループ・対象・資料種別の一覧を、画面が直接呼ぶ。
+// docunavi-read: DocuNavi の読み取り API（Go）。資料グループ・対象・資料種別・資料・会話の一覧と、資料 1 件の本文・PDF・画像を、画面が直接呼ぶ。
 // 決定と範囲は docs/decisions/0017-go-read-api-for-speed.md。チャット・会話の発言・書き込みは Python の API に残す。
 package main
 
